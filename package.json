@@ -15,6 +15,7 @@
     "test:website": "tsx scripts/test-website-workflow-regressions.ts",
     "test:whatsapp": "tsx scripts/test-whatsapp-enquiry.ts",
     "test:preview": "tsx scripts/test-preview-blocker-fixes.ts",
+    "test:preview-auth-config": "tsx scripts/test-preview-auth-config.ts",
     "test:template-pricing": "tsx scripts/test-template-pricing.ts",
     "check:template-pricing-schedule": "tsx scripts/check-template-pricing-schedule.ts",
     "test:customer-experience": "tsx scripts/test-customer-pricing-experience.ts",

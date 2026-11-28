@@ -4,6 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {VERIFIED_PREVIEW_SUPABASE_URL} from './shared/previewAuthConfig';
+
+/** Build-time value from the broken Preview environment. Never used as an auth target. */
+const KNOWN_STALE_PREVIEW_REF = 'nflqxcrgwxoqvqvbvejsa';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -13,16 +17,19 @@ export default defineConfig(({mode}) => {
   const pagesBranch = String(process.env.CF_PAGES_BRANCH || '').trim();
   const isPreviewPagesBuild =
     process.env.CF_PAGES === '1' && pagesBranch.length > 0 && pagesBranch !== 'main';
-  const verifiedPreviewSupabaseUrl = 'https://nflqxcrgwxoqvqbveisq.supabase.co';
-  const buildSupabaseUrl = isPreviewPagesBuild
-    ? verifiedPreviewSupabaseUrl
-    : (
-      process.env.VITE_SUPABASE_URL ||
-      env.VITE_SUPABASE_URL ||
-      process.env.SUPABASE_URL ||
-      env.SUPABASE_URL ||
-      ''
-    ).trim();
+  const configuredBuildSupabaseUrl = (
+    process.env.VITE_SUPABASE_URL ||
+    env.VITE_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    env.SUPABASE_URL ||
+    ''
+  ).trim();
+  const hasStaleBuildRef = configuredBuildSupabaseUrl.includes(KNOWN_STALE_PREVIEW_REF);
+  // Stale Preview values are replaced at build time as defence in depth. The
+  // browser independently prefers /api/auth/config on every Preview host.
+  const buildSupabaseUrl = isPreviewPagesBuild || hasStaleBuildRef
+    ? VERIFIED_PREVIEW_SUPABASE_URL
+    : configuredBuildSupabaseUrl;
   const buildSupabaseAnonKey = (
     process.env.VITE_SUPABASE_ANON_KEY ||
     env.VITE_SUPABASE_ANON_KEY ||

@@ -1,4 +1,8 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import {
+  resolveBrowserSupabaseBootstrap,
+  shouldUseRuntimeSupabaseConfig,
+} from '../../shared/previewAuthConfig';
 
 // Types for Multi-Tenant Website Builder & Delivery System
 export type UserRole = 'platform_owner' | 'super_admin' | 'admin' | 'shop_owner' | 'delivery_boy' | 'customer' | 'support_agent';
@@ -151,12 +155,24 @@ function isUsableSupabaseConfig(url: string, anonKey: string): boolean {
 
 const buildSupabaseUrl = normalizeSupabaseUrl(String(import.meta.env.VITE_SUPABASE_URL || ''));
 const buildSupabaseAnonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+const browserHostname = typeof window === 'undefined' ? '' : window.location.hostname;
 
-export let isSupabaseConfigured: boolean = isUsableSupabaseConfig(buildSupabaseUrl, buildSupabaseAnonKey);
+// Preview must use the authoritative runtime config from /api/auth/config.
+// This covers the stable alias and every preview-* Pages deployment.
+const useRuntimeSupabaseConfig = shouldUseRuntimeSupabaseConfig(browserHostname);
+const initialSupabaseConfig = useRuntimeSupabaseConfig
+  ? null
+  : { url: buildSupabaseUrl, anonKey: buildSupabaseAnonKey };
 
-export let supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(buildSupabaseUrl, buildSupabaseAnonKey)
-  : null;
+export let isSupabaseConfigured: boolean = Boolean(
+  initialSupabaseConfig &&
+    isUsableSupabaseConfig(initialSupabaseConfig.url, initialSupabaseConfig.anonKey)
+);
+
+export let supabase: SupabaseClient | null =
+  initialSupabaseConfig && isSupabaseConfigured
+    ? createClient(initialSupabaseConfig.url, initialSupabaseConfig.anonKey)
+    : null;
 
 let runtimeInitPromise: Promise<SupabaseClient | null> | null = null;
 
@@ -166,8 +182,10 @@ export function getSupabaseClient(): SupabaseClient | null {
 
 /**
  * Ensures the Supabase browser client is initialized.
- * 1. Uses build-time VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY immediately if baked into the bundle.
- * 2. Otherwise fetches public client credentials from /api/auth/config (backed by Cloudflare Pages encrypted secrets).
+ * 1. On Preview, always uses public client credentials from /api/auth/config;
+ *    stale or unrelated build-time values are ignored and cannot override it.
+ * 2. Elsewhere, uses build-time VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
+ *    immediately if baked into the bundle.
  */
 export async function initSupabaseClient(): Promise<SupabaseClient | null> {
   if (supabase) return supabase;
@@ -189,10 +207,20 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
         supabaseUrl?: string;
         supabaseAnonKey?: string;
       };
-      const url = normalizeSupabaseUrl(String(data?.supabaseUrl || ''));
-      const anonKey = String(data?.supabaseAnonKey || '').trim();
-      if (data?.configured && isUsableSupabaseConfig(url, anonKey)) {
-        supabase = createClient(url, anonKey);
+      const runtimeConfig = {
+        url: normalizeSupabaseUrl(String(data?.supabaseUrl || '')),
+        anonKey: String(data?.supabaseAnonKey || '').trim(),
+      };
+      const effectiveConfig = resolveBrowserSupabaseBootstrap(
+        { url: buildSupabaseUrl, anonKey: buildSupabaseAnonKey },
+        runtimeConfig,
+        browserHostname
+      );
+      if (
+        data?.configured &&
+        isUsableSupabaseConfig(effectiveConfig.url, effectiveConfig.anonKey)
+      ) {
+        supabase = createClient(effectiveConfig.url, effectiveConfig.anonKey);
         isSupabaseConfigured = true;
         return supabase;
       }

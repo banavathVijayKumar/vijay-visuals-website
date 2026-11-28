@@ -22,6 +22,13 @@ import {
   PasswordResetRateLimitUnavailableError,
   authorizePasswordResetRequest,
 } from '../_passwordResetRateLimit';
+import {
+  isPreviewPagesHost,
+  isStablePreviewHost,
+  isStalePreviewSupabaseUrl,
+  resolveSupabaseBootstrap,
+  STABLE_PREVIEW_ORIGIN,
+} from '../../_previewSupabase';
 
 const GENERIC_RESET_MESSAGE =
   'If an account exists for this email, password reset instructions have been sent. Please check your inbox.';
@@ -37,7 +44,31 @@ function isValidEmail(raw: unknown): boolean {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function approvedOrigins(env: PagesContext['env']): string[] {
+function requestHostname(request?: Request): string {
+  if (!request) return '';
+  try {
+    // SECURITY: use only the TLS-verified request URL, never Host/Forwarded headers.
+    return new URL(request.url).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function approvedOrigins(
+  env: PagesContext['env'],
+  request?: Request
+): string[] {
+  const hostname = requestHostname(request);
+
+  // Exact stable Preview host: use only the reviewed code-level origin. The
+  // environment variable is deliberately ignored here and may be absent.
+  if (hostname && isStablePreviewHost(hostname)) {
+    return [STABLE_PREVIEW_ORIGIN];
+  }
+
+  // Other preview-* deployments must never request a Preview recovery callback.
+  if (hostname && isPreviewPagesHost(hostname)) return [];
+
   const configured = String((env as Record<string, unknown>)?.[ALLOWED_ORIGINS_ENV] || '');
   const origins: string[] = [];
   for (const raw of configured.split(',')) {
@@ -54,18 +85,31 @@ function approvedOrigins(env: PagesContext['env']): string[] {
       // Invalid entries are ignored; a missing/empty allowlist fails closed.
     }
   }
-  return origins;
+
+  // Non-Preview environments remain env-driven, but the requesting host must
+  // itself be an approved origin. Unapproved/lookalike hosts fail closed.
+  if (!hostname) return origins;
+  const hostMatch = origins.find((origin) =>
+    new URL(origin).hostname.toLowerCase().replace(/\.$/, '') === hostname
+  );
+  return hostMatch ? [hostMatch] : [];
 }
 
-function serverApprovedCallbackUrl(env: PagesContext['env']): string {
-  const origins = approvedOrigins(env);
+export function serverApprovedCallbackUrl(
+  env: PagesContext['env'],
+  request?: Request
+): string {
+  const origins = approvedOrigins(env, request);
   return origins.length ? `${origins[0]}/` : '';
 }
 
-function configuredSupabase(env: PagesContext['env']): { url: string; anonKey: string } {
-  const url = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const anonKey = String(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || '').trim();
-  return { url, anonKey };
+export function configuredSupabase(env: PagesContext['env']): { url: string; anonKey: string } {
+  // Same resolver as /api/auth/config and the browser runtime config endpoint.
+  const bootstrap = resolveSupabaseBootstrap(env);
+  return {
+    url: bootstrap.url.trim().replace(/\/+$/, ''),
+    anonKey: bootstrap.anonKey.trim(),
+  };
 }
 
 export async function onRequestOptions(): Promise<Response> {
@@ -84,9 +128,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     // Required configuration is checked BEFORE consuming a rate-limit allowance.
-    const callbackUrl = serverApprovedCallbackUrl(env);
+    const callbackUrl = serverApprovedCallbackUrl(env, request);
     const { url, anonKey } = configuredSupabase(env);
-    if (!callbackUrl || !url || !anonKey) {
+    if (!callbackUrl || !url || !anonKey || isStalePreviewSupabaseUrl(url)) {
       return json(
         {
           ok: false,

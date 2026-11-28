@@ -1,0 +1,341 @@
+// Regression coverage for the Preview auth configuration repair.
+// Run: npx tsx scripts/test-preview-auth-config.ts
+// All provider calls are stubbed; this script sends no email and changes no data.
+
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import {
+  STABLE_PREVIEW_ORIGIN,
+  VERIFIED_PREVIEW_SUPABASE_URL,
+  isPreviewPagesHost,
+  isStablePreviewHost,
+  isVerifiedPreviewSupabaseUrl,
+  normalizeSupabaseProjectRef,
+  resolveBrowserSupabaseBootstrap,
+  shouldUseRuntimeSupabaseConfig,
+} from '../shared/previewAuthConfig';
+import {
+  KNOWN_STALE_PREVIEW_REF,
+  VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  isStalePreviewSupabaseUrl,
+  resolveSupabaseBootstrap,
+} from '../functions/api/_previewSupabase';
+import { onRequestGet as authConfigGet } from '../functions/api/auth/config';
+import {
+  approvedOrigins,
+  configuredSupabase,
+  onRequestPost as passwordResetPost,
+  serverApprovedCallbackUrl,
+} from '../functions/api/auth/password/reset-request';
+
+const PASSWORD_RESET_ALLOWED_ORIGINS = 'PASSWORD_RESET_ALLOWED_ORIGINS';
+const BROKEN_ENV = {
+  SUPABASE_URL: `https://${KNOWN_STALE_PREVIEW_REF}.supabase.co`,
+  VITE_SUPABASE_URL: `https://${KNOWN_STALE_PREVIEW_REF}.supabase.co`,
+  SUPABASE_ANON_KEY: 'stale-anon-key-value',
+  VITE_SUPABASE_ANON_KEY: 'stale-anon-key-value',
+};
+const API_CONFIG_ENV = {
+  SUPABASE_URL: VERIFIED_PREVIEW_SUPABASE_URL,
+  VITE_SUPABASE_URL: VERIFIED_PREVIEW_SUPABASE_URL,
+  SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+};
+
+let passed = 0;
+const pending: Promise<void>[] = [];
+
+function test(name: string, fn: () => void | Promise<void>): void {
+  pending.push(
+    (async () => {
+      await fn();
+      passed += 1;
+      console.log(`PASS ${name}`);
+    })()
+  );
+}
+
+function previewRequest(path = '/'): Request {
+  return new Request(`${STABLE_PREVIEW_ORIGIN}${path}`);
+}
+
+function fakeDb(): never {
+  const statement = {
+    bind: () => ({
+      async run() {
+        return { meta: { changes: 1 } };
+      },
+      async first() {
+        return { hit_count: 1 };
+      },
+    }),
+  };
+  return { prepare: () => statement } as never;
+}
+
+function resetRequest(
+  origin: string = STABLE_PREVIEW_ORIGIN,
+  clientRedirect?: string
+): Request {
+  return new Request(`${origin}/api/auth/password/reset-request`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    // Synthetic address only; the provider call is stubbed and no mail is sent.
+    body: JSON.stringify({
+      email: 'preview-reset-test@example.invalid',
+      ...(clientRedirect ? { redirectTo: clientRedirect } : {}),
+    }),
+  });
+}
+
+test('stable preview origin and stale project ref are pinned', () => {
+  assert.equal(
+    STABLE_PREVIEW_ORIGIN,
+    'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev'
+  );
+  assert.equal(KNOWN_STALE_PREVIEW_REF, 'nflqxcrgwxoqvqvbvejsa');
+  assert.equal(normalizeSupabaseProjectRef(BROKEN_ENV.SUPABASE_URL), KNOWN_STALE_PREVIEW_REF);
+  assert.equal(
+    normalizeSupabaseProjectRef(VERIFIED_PREVIEW_SUPABASE_URL),
+    'nflqxcrgwxoqvqbveisq'
+  );
+});
+
+test('server rejects stale Supabase URL and accepts verified project', () => {
+  assert.equal(isStalePreviewSupabaseUrl(BROKEN_ENV.VITE_SUPABASE_URL), true);
+  assert.equal(isStalePreviewSupabaseUrl(VERIFIED_PREVIEW_SUPABASE_URL), false);
+  assert.equal(isVerifiedPreviewSupabaseUrl(VERIFIED_PREVIEW_SUPABASE_URL), true);
+  assert.equal(isVerifiedPreviewSupabaseUrl(BROKEN_ENV.VITE_SUPABASE_URL), false);
+});
+
+test('preview hosts are detected without relying on build-time config', () => {
+  const stableHost = new URL(STABLE_PREVIEW_ORIGIN).hostname;
+  assert.equal(isStablePreviewHost(stableHost), true);
+  assert.equal(isPreviewPagesHost(stableHost), true);
+  assert.equal(isPreviewPagesHost('preview-other-branch.pages.dev'), true);
+  assert.equal(isPreviewPagesHost('example.com'), false);
+  assert.equal(shouldUseRuntimeSupabaseConfig(stableHost), true);
+  assert.equal(shouldUseRuntimeSupabaseConfig('example.com'), false);
+});
+
+test('stale build-time values cannot override runtime config on Preview', () => {
+  const staleBuild = {
+    url: BROKEN_ENV.VITE_SUPABASE_URL,
+    anonKey: BROKEN_ENV.VITE_SUPABASE_ANON_KEY,
+  };
+  const runtime = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(
+      staleBuild,
+      runtime,
+      new URL(STABLE_PREVIEW_ORIGIN).hostname
+    ),
+    runtime
+  );
+});
+
+test('wrong runtime project fails closed on Preview instead of using build config', () => {
+  const build = {
+    url: BROKEN_ENV.VITE_SUPABASE_URL,
+    anonKey: BROKEN_ENV.VITE_SUPABASE_ANON_KEY,
+  };
+  const wrongRuntime = {
+    url: 'https://wrong-project.supabase.co',
+    anonKey: 'wrong-project-anon-key',
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(
+      build,
+      wrongRuntime,
+      new URL(STABLE_PREVIEW_ORIGIN).hostname
+    ),
+    { url: '', anonKey: '' }
+  );
+});
+
+test('non-preview hosts keep valid build-time config', () => {
+  const build = { url: 'https://customer-project.supabase.co', anonKey: 'customer-anon-key' };
+  const runtime = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  assert.deepEqual(resolveBrowserSupabaseBootstrap(build, runtime, 'example.com'), build);
+});
+
+test('server resolver converts stale env to verified Preview project', () => {
+  const resolved = resolveSupabaseBootstrap(BROKEN_ENV);
+  assert.equal(resolved.url, VERIFIED_PREVIEW_SUPABASE_URL);
+  assert.equal(resolved.anonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+  assert.equal(resolved.usedPreviewFallback, true);
+  assert.equal(isStalePreviewSupabaseUrl(resolved.url), false);
+});
+
+test('password reset uses the same bootstrap as /api/auth/config', () => {
+  const resolved = configuredSupabase(BROKEN_ENV);
+  assert.equal(resolved.url, VERIFIED_PREVIEW_SUPABASE_URL);
+  assert.equal(resolved.anonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+  assert.deepEqual(configuredSupabase(API_CONFIG_ENV), {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  });
+});
+
+test('login config endpoint serves verified Preview project from stale env', async () => {
+  const response = await authConfigGet({
+    request: previewRequest('/api/auth/config'),
+    env: BROKEN_ENV,
+  } as never);
+  const data = (await response.json()) as {
+    configured?: boolean;
+    supabaseUrl?: string;
+    supabaseAnonKey?: string;
+  };
+  assert.equal(response.status, 200);
+  assert.equal(data.configured, true);
+  assert.equal(data.supabaseUrl, VERIFIED_PREVIEW_SUPABASE_URL);
+  assert.equal(data.supabaseAnonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+});
+
+test('exact stable Preview host uses code-level allowlist with no env var', () => {
+  const env = {};
+  assert.deepEqual(approvedOrigins(env, previewRequest()), [STABLE_PREVIEW_ORIGIN]);
+  assert.equal(serverApprovedCallbackUrl(env, previewRequest()), `${STABLE_PREVIEW_ORIGIN}/`);
+});
+
+test('exact stable Preview host ignores every configured env origin', () => {
+  const env = {
+    [PASSWORD_RESET_ALLOWED_ORIGINS]: [
+      'https://vijay-visuals-site.pages.dev',
+      STABLE_PREVIEW_ORIGIN,
+      'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev.evil.example',
+      `${STABLE_PREVIEW_ORIGIN}/callback`,
+      'http://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev',
+    ].join(','),
+  };
+  assert.deepEqual(approvedOrigins(env, previewRequest()), [STABLE_PREVIEW_ORIGIN]);
+  assert.equal(serverApprovedCallbackUrl(env, previewRequest()), `${STABLE_PREVIEW_ORIGIN}/`);
+});
+
+test('arbitrary Preview host is rejected even with stable origin configured', () => {
+  const env = { [PASSWORD_RESET_ALLOWED_ORIGINS]: STABLE_PREVIEW_ORIGIN };
+  const request = new Request('https://preview-other-branch.pages.dev/');
+  assert.deepEqual(approvedOrigins(env, request), []);
+  assert.equal(serverApprovedCallbackUrl(env, request), '');
+});
+
+test('lookalike stable Preview host is rejected', () => {
+  const env = { [PASSWORD_RESET_ALLOWED_ORIGINS]: STABLE_PREVIEW_ORIGIN };
+  const request = new Request(`${STABLE_PREVIEW_ORIGIN}.evil.example/`);
+  assert.deepEqual(approvedOrigins(env, request), []);
+  assert.equal(serverApprovedCallbackUrl(env, request), '');
+});
+
+test('non-Preview host remains env-driven when its origin is approved', () => {
+  const productionOrigin = 'https://vijay-visuals-site.pages.dev';
+  const env = { [PASSWORD_RESET_ALLOWED_ORIGINS]: productionOrigin };
+  const request = new Request(productionOrigin);
+  assert.deepEqual(approvedOrigins(env, request), [productionOrigin]);
+  assert.equal(serverApprovedCallbackUrl(env, request), `${productionOrigin}/`);
+});
+
+test('non-Preview host fails closed when request origin is unapproved', () => {
+  const env = { [PASSWORD_RESET_ALLOWED_ORIGINS]: 'https://unapproved.example' };
+  const request = new Request('https://vijay-visuals-site.pages.dev/');
+  assert.deepEqual(approvedOrigins(env, request), []);
+  assert.equal(serverApprovedCallbackUrl(env, request), '');
+});
+
+test('forgot-password targets verified project, ignores client redirect, and rejects bad hosts', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured: Array<{ url: string; body: { email?: string; redirect_to?: string } }> = [];
+
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    captured.push({
+      url: String(input),
+      body: JSON.parse(String(init?.body || '{}')) as {
+        email?: string;
+        redirect_to?: string;
+      },
+    });
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    // No PASSWORD_RESET_ALLOWED_ORIGINS is needed on the exact stable Preview host.
+    const goodEnv = { ...BROKEN_ENV, DB: fakeDb() } as never;
+    const goodResponse = await passwordResetPost({
+      request: resetRequest(STABLE_PREVIEW_ORIGIN, 'https://attacker.example/steal'),
+      env: goodEnv,
+    } as never);
+    assert.equal(goodResponse.status, 200);
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].url, `${VERIFIED_PREVIEW_SUPABASE_URL}/auth/v1/recover`);
+    assert.equal(captured[0].body.redirect_to, `${STABLE_PREVIEW_ORIGIN}/`);
+    assert.equal(captured[0].body.email, 'preview-reset-test@example.invalid');
+
+    const previewAttackEnv = {
+      ...BROKEN_ENV,
+      [PASSWORD_RESET_ALLOWED_ORIGINS]: STABLE_PREVIEW_ORIGIN,
+      DB: fakeDb(),
+    } as never;
+    const previewAttack = await passwordResetPost({
+      request: resetRequest('https://preview-other-branch.pages.dev'),
+      env: previewAttackEnv,
+    } as never);
+    assert.equal(previewAttack.status, 503);
+    assert.equal(
+      (await previewAttack.json() as { code?: string }).code,
+      'PROVIDER_UNAVAILABLE'
+    );
+
+    const lookalikeAttack = await passwordResetPost({
+      request: resetRequest(`${STABLE_PREVIEW_ORIGIN}.evil.example`),
+      env: previewAttackEnv,
+    } as never);
+    assert.equal(lookalikeAttack.status, 503);
+    assert.equal(
+      (await lookalikeAttack.json() as { code?: string }).code,
+      'PROVIDER_UNAVAILABLE'
+    );
+
+    assert.equal(captured.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('browser source excludes stale ref and server reset source uses shared resolver', async () => {
+  const supabaseSource = await readFile(
+    new URL('../src/lib/supabase.ts', import.meta.url),
+    'utf8'
+  );
+  const sharedSource = await readFile(
+    new URL('../shared/previewAuthConfig.ts', import.meta.url),
+    'utf8'
+  );
+  const resetSource = await readFile(
+    new URL('../functions/api/auth/password/reset-request.ts', import.meta.url),
+    'utf8'
+  );
+  const viteSource = await readFile(
+    new URL('../vite.config.ts', import.meta.url),
+    'utf8'
+  );
+  assert.equal(supabaseSource.includes(KNOWN_STALE_PREVIEW_REF), false);
+  assert.equal(sharedSource.includes(KNOWN_STALE_PREVIEW_REF), false);
+  assert.match(supabaseSource, /shouldUseRuntimeSupabaseConfig\(browserHostname\)/);
+  assert.match(supabaseSource, /resolveBrowserSupabaseBootstrap\(/);
+  assert.equal(resetSource.includes('env.SUPABASE_URL || env.VITE_SUPABASE_URL'), false);
+  assert.match(resetSource, /resolveSupabaseBootstrap\(env\)/);
+  assert.match(resetSource, /isStablePreviewHost\(hostname\)/);
+  assert.match(resetSource, /new URL\(request\.url\)\.hostname/);
+  assert.equal(/body\?\.redirectTo|body\.redirectTo/.test(resetSource), false);
+  assert.match(viteSource, /hasStaleBuildRef/);
+  assert.match(viteSource, /VERIFIED_PREVIEW_SUPABASE_URL/);
+});
+
+await Promise.all(pending);
+console.log(`PASS preview auth config regression tests: ${passed}/17`);
