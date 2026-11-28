@@ -312,6 +312,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
               : 'one_time_purchase',
           source: 'verified_platform_payment_link',
           sourceReference: unlinked.razorpay_payment_id || '',
+          paymentReference: unlinked.razorpay_payment_id || '',
           paymentId: unlinked.id,
         });
         if (!provision.ok && provision.error) return provision.error;

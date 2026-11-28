@@ -5,9 +5,10 @@
 // ============================================================================
 
 import { requireUser } from '../_auth';
-import { checkTenantSubscriptionEntitlement } from '../_tenantAccess';
+import { checkDurablePackageEntitlement } from '../_tenantAccess';
 import { CloudflareEnv, PagesContext, errorJson, json, sanitizeText } from '../_shared';
 import { DEFAULT_PLANS, getDefaultWebsitePlan } from '../plans';
+import { isAuthorizedWebsitePackageCode } from '../_planTiers';
 
 export type DisplayPackageStatus =
   | 'free_start'
@@ -78,7 +79,9 @@ export function deriveDisplayPackageStatus(
   if (entitlement.hasActiveSubscription && entitlement.canPublish) return 'active';
   if (payment === 'failed') return 'failed';
   if (payment === 'created' || payment === 'pending') return 'pending';
-  if (subscription && !entitlement.hasActiveSubscription) return 'expired';
+  // A subscription row alone is not durable entitlement evidence. Cancelled and
+  // explicitly expired rows are handled above; an arbitrary active row must not
+  // be relabelled as "expired" to look authoritative.
   return 'none';
 }
 
@@ -200,11 +203,12 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const summaries = await Promise.all(
       websites.map(async (site) => {
-        const entitlement = await checkTenantSubscriptionEntitlement(
+        // Durable-only: a paid ledger row, temporary status, Super Admin
+        // bypass or a bogus one-time subscription can never unlock features.
+        const entitlement = await checkDurablePackageEntitlement(
           env,
           site.website_id,
-          auth.user.id,
-          auth.user.isSuperAdmin
+          auth.user.id
         );
 
         const payment = await env.DB!.prepare(
@@ -240,15 +244,30 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             .first<SubscriptionRow>();
         }
 
-        const packageStatus = deriveDisplayPackageStatus(
+        const verifiedPayment =
+          Boolean(payment) &&
+          ['paid', 'captured', 'settled', 'success'].includes(String(payment?.status || '').toLowerCase()) &&
+          payment?.signature_verified === 1;
+        const durableActive = Boolean(entitlement.hasActiveSubscription);
+        const durableLifetime =
+          durableActive &&
+          (entitlement.isFreeStart || isAuthorizedWebsitePackageCode(entitlement.planCode));
+        let displayStatus = deriveDisplayPackageStatus(
           entitlement,
           payment?.status || null,
           subscription
         );
-        const hasPlanEvidence =
-          entitlement.hasActiveSubscription || Boolean(payment) || Boolean(subscription);
+        // A verified payment without a durable entitlement is pending, never active.
+        if (!durableActive && verifiedPayment && displayStatus === 'none') {
+          displayStatus = 'pending';
+        }
+        const packageStatus = displayStatus;
+        const hasPlanEvidence = durableActive || Boolean(payment) || Boolean(subscription);
         const resolvedPlanCode = hasPlanEvidence
-          ? entitlement.planCode || payment?.plan_code || subscription?.plan_code || ''
+          ? (durableActive ? entitlement.planCode : '') ||
+            payment?.plan_code ||
+            subscription?.plan_code ||
+            ''
           : '';
         const planRow = resolvedPlanCode
           ? await env.DB!.prepare('SELECT name FROM subscription_plans WHERE code = ? LIMIT 1')
@@ -262,14 +281,11 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             humanizePlanName(resolvedPlanCode) ||
             'Package details unavailable';
 
-        const verifiedPayment =
-          Boolean(payment) &&
-          ['paid', 'captured', 'settled', 'success'].includes(String(payment?.status || '').toLowerCase()) &&
-          payment?.signature_verified === 1;
-        const billingCycle =
-          String(payment?.billing_cycle || subscription?.billing_cycle || plan?.billingCycle || 'one_time');
-        const isLifetime = billingCycle === 'one_time';
-        const entitled = entitlement.canPublish || entitlement.isFreeStart;
+        const billingCycle = durableLifetime
+          ? 'one_time'
+          : String(payment?.billing_cycle || subscription?.billing_cycle || plan?.billingCycle || 'monthly');
+        const isLifetime = durableLifetime || billingCycle === 'one_time';
+        const entitled = Boolean(entitlement.canPublish || entitlement.isFreeStart);
         const features = parseFeatures(plan?.featuresJson).map((feature) => ({
           name: feature,
           unlocked: entitled,

@@ -18,6 +18,7 @@ import {
   DOMAIN_AND_HOSTING_NOTE,
   PACKAGE_EXCLUSIONS,
   PACKAGE_MILESTONES,
+  PAYMENT_READINESS,
   detectCustomRequirement,
   describeBusinessPackagePrice,
   formatInr,
@@ -102,6 +103,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
   const [form, setForm] = useState<RequirementForm>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submissionNotice, setSubmissionNotice] = useState('');
 
   useEffect(() => {
     if (preferredTemplateId && TEMPLATES_DATA.some((item) => item.id === preferredTemplateId)) {
@@ -124,6 +126,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
   const update = (key: keyof RequirementForm, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setSubmitted(false);
+    setSubmissionNotice('');
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -153,26 +156,32 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
         `Special features: ${form.specialFeatures || 'None'}`,
         ...customCheck.reasons,
       ].join('\n');
-      await apiFetch('/api/public/platform/project-inquiry', {
-        method: 'POST',
-        body: JSON.stringify({
-          customerName: form.businessName.trim(),
-          customerEmail: form.email.trim(),
-          subject: customCheck.outsidePackage
-            ? CUSTOM_REQUIREMENT_MESSAGE
-            : '₹7,999 Business Website Package requirement',
-          message,
-          category: 'project_inquiry',
-          // No external WhatsApp/email is requested by this form.
-          whatsappOptIn: false,
-        }),
-      });
-      setSubmitted(true);
-      onNotify(
-        customCheck.outsidePackage
-          ? `${CUSTOM_REQUIREMENT_MESSAGE}. Owner review is required before any charge.`
-          : 'Requirement saved for Owner review. No charge has been added.'
+      const result = await apiFetch<{ ok?: boolean; duplicateEnquiry?: boolean }>(
+        '/api/public/platform/project-inquiry',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            customerName: form.businessName.trim(),
+            customerEmail: form.email.trim(),
+            subject: customCheck.outsidePackage
+              ? CUSTOM_REQUIREMENT_MESSAGE
+              : '₹7,999 Business Website Package requirement',
+            message,
+            category: 'project_inquiry',
+            // No external WhatsApp/email is requested by this form.
+            whatsappOptIn: false,
+          }),
+        }
       );
+      const duplicate = result?.duplicateEnquiry === true;
+      const notice = duplicate
+        ? 'This requirement was already saved. The Owner can see it; no duplicate row or charge was created.'
+        : customCheck.outsidePackage
+          ? `${CUSTOM_REQUIREMENT_MESSAGE}. Requirement saved for Owner review; no charge was added.`
+          : 'Requirement saved for Owner review. No payment or extra charge was created.';
+      setSubmitted(true);
+      setSubmissionNotice(notice);
+      onNotify(notice);
     } catch (error) {
       onNotify(error instanceof Error ? error.message : 'Unable to save the requirement request.');
     } finally {
@@ -239,31 +248,55 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-[#222230] pb-2">
-                  <dt className="text-[#A3A3B5]">Optional extras selected</dt>
-                  <dd className="font-mono-tabular text-white">{formatInr(0)}</dd>
+                  <dt className="text-[#A3A3B5]">Setup fee (server catalogue)</dt>
+                  <dd className="font-mono-tabular text-white">{formatInr(price.setupFeeInr)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-[#222230] pb-2">
-                  <dt className="text-[#A3A3B5]">Applicable taxes</dt>
-                  <dd className="text-right text-[11px] text-white">{price.taxNote}</dd>
+                  <dt className="text-[#A3A3B5]">GST ({price.gstPercent}% server-configured)</dt>
+                  <dd className="text-right text-[11px] text-white">
+                    {price.gstPercent > 0 ? formatInr(price.gstAmountInr) : 'None configured'}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3 border-b border-[#222230] pb-2">
+                  <dt className="text-[#A3A3B5]">Optional extras selected</dt>
+                  <dd className="font-mono-tabular text-white">{formatInr(0)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-[#222230] pb-2">
                   <dt className="text-[#A3A3B5]">Separate recurring costs</dt>
                   <dd className="font-mono-tabular text-white">{formatInr(price.recurringInr)} now</dd>
                 </div>
                 <div className="flex justify-between gap-3 pt-2 text-base font-bold text-[#ECC86A]">
-                  <dt>Package base price</dt>
-                  <dd className="font-mono-tabular">{formatInr(price.basePriceInr)}</dd>
+                  <dt>Final payable amount</dt>
+                  <dd className="font-mono-tabular">{formatInr(price.finalPayableInr)}</dd>
                 </div>
               </dl>
+              <p className="mt-3 text-[10px] leading-relaxed text-[#8E8EA2]">{price.taxNote}</p>
               <p className="mt-3 rounded-md border border-amber-500/25 bg-amber-950/10 px-3 py-2 text-[10px] leading-relaxed text-[#D8C99A]">
                 {DOMAIN_AND_HOSTING_NOTE}
               </p>
+              {!PAYMENT_READINESS.refundPolicyApproved && (
+                <p
+                  role="status"
+                  className="mt-3 rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
+                >
+                  {PAYMENT_READINESS.note}
+                </p>
+              )}
               <button
                 type="button"
-                onClick={() => onUseTemplate(selectedTemplate.id)}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-gold-gradient px-4 py-3 text-xs font-bold text-[#08080A]"
+                disabled={!PAYMENT_READINESS.refundPolicyApproved}
+                onClick={() => {
+                  if (!PAYMENT_READINESS.refundPolicyApproved) {
+                    onNotify(PAYMENT_READINESS.note);
+                    return;
+                  }
+                  onUseTemplate(selectedTemplate.id);
+                }}
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-gold-gradient px-4 py-3 text-xs font-bold text-[#08080A] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Choose This Template &amp; Continue
+                {PAYMENT_READINESS.refundPolicyApproved
+                  ? 'Choose This Template & Continue'
+                  : 'Checkout Blocked — Owner Review Pending'}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
               <p className="mt-3 text-[10px] leading-relaxed text-[#858599]">
@@ -311,7 +344,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
               <ul className="mt-3 space-y-2 text-[11px] leading-relaxed text-[#A3A3B5]">
                 <li>Cashfree is the only intended VIJAY VISUALS platform payment gateway.</li>
                 <li>Domain, hosting renewals, gateway approval/MDR and premium plugins are not included unless separately purchased and configured.</li>
-                <li>A verified refund/cancellation policy has not been published yet. No refund is promised here; contact support before payment for written terms.</li>
+                <li>An Owner-approved refund/cancellation policy has not been published yet. The draft is shown for review only; no refund is promised here and checkout remains blocked pending approval.</li>
                 <li>Support contact: {CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}.</li>
               </ul>
               {optionalExtras.length > 0 && (
@@ -404,7 +437,8 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
 
               {submitted && (
                 <p className="mt-4 rounded-lg border border-emerald-500/40 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
-                  Requirement saved for Owner review. No payment or extra charge was created.
+                  {submissionNotice ||
+                    'Requirement saved for Owner review. No payment or extra charge was created.'}
                 </p>
               )}
 

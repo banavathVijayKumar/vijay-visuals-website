@@ -29,6 +29,12 @@ import {
 import { BUSINESS_CATEGORIES, GLOBAL_CURRENCIES } from '../data/content';
 import { TEMPLATES_DATA, BusinessTemplate } from '../lib/templatesData';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
+import {
+  formatInr,
+  PAYMENT_READINESS,
+  describePlanCheckoutPrice,
+  type PackagePriceBreakdown,
+} from '../lib/customerPricing';
 import { apiFetch } from '../lib/api';
 import { getTenantFontStack } from '../lib/fontStacks';
 import { PLAN_TIERS, type PlanTier } from '@/functions/api/_planTiers';
@@ -42,6 +48,7 @@ import {
   CouponRecord,
   CustomPage,
   CustomPageBlock,
+  PlatformPlanRecord,
   GalleryItem,
   ProductRecord,
   ReviewRecord,
@@ -61,6 +68,7 @@ import studioBanner from '../assets/images/hero_vijay_studio_1795055804014.jpg';
 
 interface WebsiteBuilderProps {
   initialTenantId?: number | null;
+  plans?: PlatformPlanRecord[];
   templateSeed?: TemplateBuilderSeed | null;
   onTemplateSeedApplied?: () => void;
   onPublished: (tenant: TenantRecord) => void;
@@ -261,6 +269,7 @@ function defaultModulesForCategory(cat: string): TenantModules {
 
 export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   initialTenantId,
+  plans,
   templateSeed,
   onTemplateSeedApplied,
   onPublished,
@@ -350,6 +359,12 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
 
   // Plan, PWA & Checkout config
   const [planTier, setPlanTier] = useState<BuilderPlanTier>('website_only');
+  const checkoutPrice: PackagePriceBreakdown | null = useMemo(() => {
+    if (planTier === 'free_start') return null;
+    const tier = PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only;
+    const selectedPlan = plans?.find((plan) => plan.code === tier.code && plan.active);
+    return describePlanCheckoutPrice(selectedPlan);
+  }, [plans, planTier]);
   const [pwaEnabled, setPwaEnabled] = useState(true);
   const [pwaAppName, setPwaAppName] = useState('Sri Lakshmi Silks');
   const [pwaShortName, setPwaShortName] = useState('LakshmiSilk');
@@ -546,6 +561,16 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     if (!profile) {
       openAuthModal('signin');
       return;
+    }
+    if (planTier !== 'free_start') {
+      if (!PAYMENT_READINESS.refundPolicyApproved) {
+        onNotify(PAYMENT_READINESS.note);
+        return;
+      }
+      if (!checkoutPrice || checkoutPrice.finalPayableInr <= 0) {
+        onNotify('Server-authoritative price is unavailable. Checkout is blocked until it is restored.');
+        return;
+      }
     }
     setCheckoutBusy(true);
     try {
@@ -2730,6 +2755,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             {/* Selected Package Details */}
             {(() => {
               const cur = PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only;
+              const isFree = planTier === 'free_start';
               return (
                 <div className="rounded-lg border border-[#232332] bg-[#12121B] p-4 mb-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -2741,9 +2767,11 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                       <p className="text-[11px] text-[#A2A2B6]">Publishing target: /site/{slug}</p>
                     </div>
                     <div className="text-right">
-                      <p className="font-mono-tabular text-xl font-bold text-[#ECC86A]">{cur.baseStr}</p>
+                      <p className="font-mono-tabular text-xl font-bold text-[#ECC86A]">
+                        {isFree ? '₹0' : formatInr(checkoutPrice?.finalPayableInr ?? 0)}
+                      </p>
                       <p className="text-[10px] text-[#7A7A8E]">
-                        {planTier === 'free_start' ? 'Total ₹0 · no tax' : 'Applicable taxes will be confirmed before payment.'}
+                        {isFree ? 'Total ₹0 · no tax' : 'Final payable · server-configured catalogue'}
                       </p>
                     </div>
                   </div>
@@ -2752,29 +2780,61 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   <div className="border-t border-[#1E1E2C] pt-2.5 space-y-1.5 font-mono-tabular text-[11px]">
                     <div className="flex justify-between text-[#A0A0B4]">
                       <span>Package Base Price:</span>
-                      <span>{cur.baseStr}</span>
+                      <span>{isFree ? '₹0' : formatInr(checkoutPrice?.basePriceInr ?? 0)}</span>
                     </div>
+                    {!isFree && (
+                      <div className="flex justify-between text-[#A0A0B4]">
+                        <span>Setup fee (server catalogue):</span>
+                        <span>{formatInr(checkoutPrice?.setupFeeInr ?? 0)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-[#A0A0B4]">
                       <span>Selected template add-on:</span>
                       <span>₹0 · included</span>
                     </div>
                     <div className="flex justify-between text-[#A0A0B4]">
-                      <span>Applicable taxes:</span>
-                      <span className="text-right">{planTier === 'free_start' ? cur.gstStr : 'Applicable taxes will be confirmed before payment.'}</span>
+                      <span>
+                        {isFree
+                          ? 'Applicable taxes:'
+                          : `GST (${checkoutPrice?.gstPercent ?? 0}% server-configured):`}
+                      </span>
+                      <span className="text-right">
+                        {isFree
+                          ? cur.gstStr
+                          : checkoutPrice && checkoutPrice.gstPercent > 0
+                            ? formatInr(checkoutPrice.gstAmountInr)
+                            : 'None configured'}
+                      </span>
                     </div>
                     <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-[#1E1E2C]">
-                      <span>{planTier === 'free_start' ? 'Total' : 'Base price'}</span>
-                      <span className="text-[#ECC86A]">{cur.baseStr}</span>
+                      <span>{isFree ? 'Total' : 'Final payable amount'}</span>
+                      <span className="text-[#ECC86A]">
+                        {isFree ? '₹0' : formatInr(checkoutPrice?.finalPayableInr ?? 0)}
+                      </span>
                     </div>
                   </div>
-                  {planTier !== 'free_start' && (
-                    <p className="text-[10px] leading-relaxed text-[#C4B79A]">
-                      Domain connection/setup does not include a free domain. Registration, renewal and hosting charges are separate.
-                    </p>
+                  {!isFree && (
+                    <>
+                      <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
+                        {checkoutPrice?.taxNote ||
+                          'Server price unavailable. Do not pay until the catalogue is restored.'}
+                      </p>
+                      <p className="text-[10px] leading-relaxed text-[#C4B79A]">
+                        Domain connection/setup does not include a free domain. Registration, renewal, third-party hosting, storage overages, business email and gateway MDR/settlement charges are separate.
+                      </p>
+                    </>
                   )}
                 </div>
               );
             })()}
+            {planTier !== 'free_start' && !PAYMENT_READINESS.refundPolicyApproved && (
+              <p
+                role="status"
+                className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5] mb-4"
+              >
+                {PAYMENT_READINESS.note}
+              </p>
+            )}
 
             {/* Package Boundaries & Ownership Disclosures */}
             <div className="rounded-lg border border-amber-500/20 bg-amber-950/10 p-3 mb-4 text-[10px] text-[#C4B79A] leading-relaxed space-y-1">
@@ -2826,10 +2886,17 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               <button
                 type="button"
                 onClick={handlePurchaseAndPublish}
-                disabled={checkoutBusy}
-                className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-bold hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+                disabled={
+                  checkoutBusy || !PAYMENT_READINESS.refundPolicyApproved || !checkoutPrice
+                }
+                className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-bold hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {checkoutBusy ? (
+                {!PAYMENT_READINESS.refundPolicyApproved ? (
+                  <>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Checkout Blocked — Owner Review Pending</span>
+                  </>
+                ) : checkoutBusy ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Verifying with Cashfree...</span>
@@ -2839,8 +2906,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                     <CreditCard className="w-4 h-4" />
                     <span>
                       Pay via Cashfree &amp; Publish (
-                      {(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).baseStr} base
-                      )
+                      final payable {formatInr(checkoutPrice?.finalPayableInr ?? 0)})
                     </span>
                   </>
                 )}

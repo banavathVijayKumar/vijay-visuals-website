@@ -365,6 +365,8 @@ export interface PlatformPlanRecord {
   name: string;
   category: string;
   priceInr: number;
+  setupFeeInr?: number;
+  gstPercent?: number;
   billingCycle: string;
   includesPwa: boolean;
   aiCreditsIncluded: number;

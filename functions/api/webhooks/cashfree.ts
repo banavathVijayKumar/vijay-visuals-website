@@ -25,9 +25,7 @@ import { PLATFORM_CONTACT } from '../_platformContact';
 import {
   customerApprovalBlockedResponse,
   finalizeCashfreePlatformRefund,
-  provisionLifetimeEntitlement,
 } from '../_tenantAccess';
-import { FREE_START_PLAN_CODE, isAuthorizedWebsitePackageCode } from '../_planTiers';
 import {
   sendTransactionalEmail,
   buildPaymentReceiptEmailHtml,
@@ -55,6 +53,15 @@ import {
   parseCashfreeJsonPreservingLargeIds,
 } from '../payments/_cashfreeIdentity';
 import { autoAssignPaidOrder } from '../delivery/_autoAssignment';
+import {
+  findCashfreeWebhookEvent,
+  insertCashfreeWebhookEvent,
+  provisionPaidWebsitePackage,
+  provisionRecurringCashfreeSubscription,
+  resolveCashfreeWebhookFlowForOrder,
+  type CashfreeWebhookFlowType,
+  type WebsitePackageProvisionResult,
+} from '../payments/_websitePackageProvisioning';
 import type { EdgeCashfreePaymentEntity } from '../payments/_cashfree';
 
 const NON_SUCCESS_PAYMENT_STATUSES = new Set([
@@ -301,19 +308,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     : cfPaymentId;
 
   // Flow type follows the persisted payment record, not the event name.
-  let webhookFlowType = 'seller_order';
+  // Website packages must never be recorded as seller_order.
+  const webhookFlowType: CashfreeWebhookFlowType =
+    await resolveCashfreeWebhookFlowForOrder(env, orderId);
 
   // Strict idempotency check (safely ignores duplicate Cashfree retries)
-  const existingEvent = await env.DB.prepare(
-    `SELECT event_id FROM payment_webhook_events
-     WHERE event_id = ?
-        OR (provider = 'cashfree' AND event_type = ? AND payment_id_normalized <> '' AND payment_id_normalized = ?)
-     LIMIT 1`
-  )
-    .bind(eventId, eventType, webhookLedgerIdentity)
-    .first();
-
-  if (existingEvent) {
+  if (
+    await findCashfreeWebhookEvent(env, {
+      eventId,
+      eventType,
+      paymentIdentity: webhookLedgerIdentity,
+    })
+  ) {
     return json({ ok: true, idempotentDuplicate: true, eventId, eventType });
   }
 
@@ -332,10 +338,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
         .bind(orderId)
         .first<{ id: number; entity_type: string; notes_json: string }>();
-
-      if (terminalPayment?.entity_type === 'platform_package') {
-        webhookFlowType = 'platform_subscription';
-      }
 
       let terminalNotes: Record<string, any> = {};
       try {
@@ -387,6 +389,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           .bind(terminalStoreOrder.id)
           .run();
       }
+
+      await insertCashfreeWebhookEvent(env, {
+        eventId,
+        eventType,
+        flowType: webhookFlowType,
+        orderId,
+        cfPaymentId,
+        paymentIdentity: webhookLedgerIdentity,
+        rawBody,
+      });
 
       return json({
         ok: true,
@@ -441,10 +453,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         refund_id: string | null;
         amount_inr: number;
       }>();
-
-    if (linkedPayment || refundRow?.platform_payment_id) {
-      webhookFlowType = 'platform_subscription';
-    }
 
     const paymentId = Number(linkedPayment?.id || refundRow?.platform_payment_id || 0);
 
@@ -511,21 +519,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     // Same durable event ledger as payment webhooks, keyed by refund identity.
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO payment_webhook_events
-        (event_id, provider, event_type, flow_type, reference_id, signature_verified,
-         payment_id_normalized, payload_json, processed_at)
-       VALUES (?, 'cashfree', ?, ?, ?, 1, ?, ?, datetime('now'))`
-    )
-      .bind(
-        eventId,
-        eventType,
-        webhookFlowType,
-        orderId,
-        webhookLedgerIdentity,
-        rawBody
-      )
-      .run();
+    await insertCashfreeWebhookEvent(env, {
+      eventId,
+      eventType,
+      flowType: webhookFlowType,
+      orderId,
+      cfPaymentId,
+      paymentIdentity: webhookLedgerIdentity,
+      rawBody,
+    });
 
     await writeAuditLog(env, {
       actorId: 'cashfree_webhook',
@@ -640,13 +642,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         notes_json: string;
       }>();
 
-    if (existingPayment?.entity_type === 'platform_package') {
-      // payment_webhook_events.flow_type only accepts platform_subscription,
-      // seller_order or domain_service (migration 0003). Keep the payment's
-      // entity_type unchanged while using the ledger-compatible flow label.
-      webhookFlowType = 'platform_subscription';
-    }
-
     const storeOrder = await env.DB.prepare(
       'SELECT id, website_id, owner_id, order_number, customer_name, customer_email, customer_phone, total_inr, payment_status FROM store_orders WHERE gateway_order_id = ? LIMIT 1'
     )
@@ -672,14 +667,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       // - Never silently discard payment events.
       console.warn(`[Cashfree Webhook] Unmatched order received: ${orderId} (event ${eventId}). Durably recording for investigation.`);
 
-      await env.DB.prepare(
-        `INSERT OR IGNORE INTO payment_webhook_events
-          (event_id, provider, event_type, flow_type, reference_id, signature_verified,
-           payment_id_normalized, payload_json, processed_at)
-         VALUES (?, 'cashfree', ?, 'seller_order', ?, 1, ?, ?, datetime('now'))`
-      )
-        .bind(eventId, eventType, orderId, cfPaymentId, rawBody)
-        .run();
+      await insertCashfreeWebhookEvent(env, {
+        eventId,
+        eventType,
+        flowType: webhookFlowType,
+        orderId,
+        cfPaymentId,
+        paymentIdentity: webhookLedgerIdentity,
+        rawBody,
+      });
 
       await writeAuditLog(env, {
         actorId: 'cashfree_webhook',
@@ -863,81 +859,65 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         // Provision entitlement BEFORE publishing. A payment never publishes
         // a website until its entitlement has been persisted successfully.
         try {
+          let provisionResult: WebsitePackageProvisionResult | null = null;
+          let approvalRequired = false;
+
           if (existingPayment.entity_type === 'platform_package' && existingPayment.website_id) {
             const planCode = String(existingPayment.reference_id || '').toLowerCase();
-            const isWebsitePackage = isAuthorizedWebsitePackageCode(planCode);
             const linkedPayment = await env.DB.prepare(
-              'SELECT id, billing_cycle FROM platform_payments WHERE razorpay_order_id = ? LIMIT 1'
+              'SELECT id, billing_cycle, purpose FROM platform_payments WHERE razorpay_order_id = ? LIMIT 1'
             )
               .bind(`cf_${orderId}`)
-              .first<{ id: number; billing_cycle: string }>();
+              .first<{ id: number; billing_cycle: string; purpose: string }>();
 
-            if (isWebsitePackage) {
-              const provision = await provisionLifetimeEntitlement(env, {
+            provisionResult = await provisionPaidWebsitePackage(env, {
+              websiteId: existingPayment.website_id,
+              ownerId: existingPayment.user_id,
+              orderId,
+              cfPaymentId,
+              platformPaymentId: linkedPayment?.id,
+              planCode,
+              entityType: existingPayment.entity_type,
+              purpose: linkedPayment?.purpose,
+              billingCycle: linkedPayment?.billing_cycle,
+              source: 'cashfree_webhook',
+              publishWebsite: true,
+            });
+
+            if (!provisionResult.handled) {
+              // Legacy recurring SaaS plans keep their real monthly/yearly
+              // subscription. Website packages never reach this branch.
+              await provisionRecurringCashfreeSubscription(env, {
                 websiteId: existingPayment.website_id,
                 ownerId: existingPayment.user_id,
                 planCode,
-                entitlementType:
-                  planCode === FREE_START_PLAN_CODE ? 'free_start' : 'one_time_purchase',
-                source: 'cashfree_webhook',
-                sourceReference: cfPaymentId || '',
-                paymentId: linkedPayment?.id,
+                orderId,
+                cfPaymentId,
+                billingCycle: linkedPayment?.billing_cycle,
+                baseAmountInr: existingPayment.base_amount_inr,
+                gstAmountInr: existingPayment.gst_amount_inr,
+                amountInr: existingPayment.amount_inr,
               });
-              if (!provision.ok) {
-                console.error('Lifetime entitlement provisioning failed in webhook:', provision.error);
-                throw new Error('Lifetime entitlement provisioning failed for this payment.');
-              }
-            } else {
-              const cycle = linkedPayment?.billing_cycle === 'yearly' ? 'yearly' : 'monthly';
-              const durationExpr = cycle === 'yearly' ? '+365 days' : '+30 days';
-              await env.DB.prepare(
-                `INSERT INTO tenant_subscriptions
-                  (website_id, owner_id, plan_code, billing_cycle, status, base_amount_inr, gst_amount_inr,
-                   total_amount_inr, setup_fee_inr, payment_gateway, gateway_subscription_id,
-                   current_period_start, current_period_end, created_at, updated_at)
-                 SELECT ?, ?, ?, ?, 'active', ?, ?, ?, 0, 'cashfree', ?,
-                        datetime('now'), datetime('now', ?), datetime('now'), datetime('now')
-                 WHERE ? <> ''
-                   AND NOT EXISTS (
-                     SELECT 1 FROM tenant_subscriptions
-                     WHERE gateway_subscription_id = ? AND gateway_subscription_id <> ''
-                   )`
-              )
-                .bind(
-                  existingPayment.website_id,
-                  existingPayment.user_id,
-                  planCode,
-                  cycle,
-                  existingPayment.base_amount_inr,
-                  existingPayment.gst_amount_inr,
-                  existingPayment.amount_inr,
-                  cfPaymentId,
-                  durationExpr,
-                  cfPaymentId,
-                  cfPaymentId
+
+              approvalRequired = Boolean(
+                await customerApprovalBlockedResponse(env, existingPayment.website_id)
+              );
+              if (approvalRequired) {
+                console.warn('Cashfree webhook kept website unpublished pending customer approval.');
+              } else {
+                await env.DB.prepare(
+                  `UPDATE customer_website_publications
+                   SET status = 'published',
+                       published_at = CASE WHEN published_at IS NULL OR published_at = '' THEN datetime('now') ELSE published_at END,
+                       updated_at = datetime('now')
+                   WHERE website_id = ?`
                 )
-                .run();
+                  .bind(existingPayment.website_id)
+                  .run();
+              }
             }
 
-            const approvalBlocked = await customerApprovalBlockedResponse(
-              env,
-              existingPayment.website_id
-            );
-            if (approvalBlocked) {
-              // Payment is verified and entitlement is active, but newly requested
-              // work still needs customer acceptance before the site goes live.
-              console.warn('Cashfree webhook kept website unpublished pending customer approval.');
-            } else {
-              await env.DB.prepare(
-                `UPDATE customer_website_publications
-                 SET status = 'published',
-                     published_at = CASE WHEN published_at IS NULL OR published_at = '' THEN datetime('now') ELSE published_at END,
-                     updated_at = datetime('now')
-                 WHERE website_id = ?`
-              )
-                .bind(existingPayment.website_id)
-                .run();
-            }
+            approvalRequired = approvalRequired || Boolean(provisionResult.approvalRequired);
           }
 
           // Clear any previous failure marker so a later retry is not repeated.
@@ -945,6 +925,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           notes.deliveryStatus = 'DELIVERY_READY';
           notes.provisioningError = null;
           notes.deliveredAt = new Date().toISOString();
+          notes.approvalRequired = approvalRequired;
+          if (provisionResult?.entitlementId) notes.entitlementId = provisionResult.entitlementId;
           await env.DB.prepare(
             `UPDATE cashfree_payments
              SET notes_json = ?, updated_at = datetime('now')
@@ -1207,15 +1189,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
   }
 
-  // Record webhook in payment_webhook_events
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO payment_webhook_events
-      (event_id, provider, event_type, flow_type, reference_id, signature_verified,
-       payment_id_normalized, payload_json, processed_at)
-     VALUES (?, 'cashfree', ?, ?, ?, 1, ?, ?, datetime('now'))`
-  )
-    .bind(eventId, eventType, webhookFlowType, orderId, cfPaymentId, rawBody)
-    .run();
+  // Record webhook in payment_webhook_events with the persisted payment flow.
+  await insertCashfreeWebhookEvent(env, {
+    eventId,
+    eventType,
+    flowType: webhookFlowType,
+    orderId,
+    cfPaymentId,
+    paymentIdentity: webhookLedgerIdentity,
+    rawBody,
+  });
 
   await writeAuditLog(env, {
     actorId: 'cashfree_webhook',

@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { apiFetch } from './api';
+import { PAYMENT_READINESS } from './customerPricing';
 
 declare global {
   interface Window {
@@ -101,6 +102,12 @@ export interface CashfreePlatformCheckoutOptions {
 export async function initiateCashfreePlatformCheckout(
   options: CashfreePlatformCheckoutOptions
 ): Promise<void> {
+  // No approved refund/cancellation policy exists yet. Block every client
+  // checkout entry point before a Cashfree order or payment session is created.
+  if (!PAYMENT_READINESS.refundPolicyApproved) {
+    throw new Error(PAYMENT_READINESS.note);
+  }
+
   // 1. Authoritative server-side order & paymentSessionId creation
   const orderRes = await apiFetch<{
     orderId: string;

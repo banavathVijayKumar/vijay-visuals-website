@@ -43,6 +43,7 @@ import {
   TESTIMONIALS_DATA,
 } from '../data/content';
 import { apiFetch } from '../lib/api';
+import { formatInr, PAYMENT_READINESS, describePlanCheckoutPrice } from '../lib/customerPricing';
 import { getScrollBehavior } from '../lib/motion';
 import { DEMO_STORE_SLUGS } from '../data/demo';
 import { validateIndiaWhatsAppNumber } from '../../shared/indiaWhatsapp';
@@ -127,6 +128,10 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   const { profile, openAuthModal } = useAuth();
   const [buyingPlan, setBuyingPlan] = useState<PlatformPlanRecord | null>(null);
   const [purchasing, setPurchasing] = useState(false);
+  const checkoutPrice = useMemo(
+    () => (buyingPlan ? describePlanCheckoutPrice(buyingPlan) : null),
+    [buyingPlan]
+  );
 
   const handleOpenBuyNow = (plan: PlatformPlanRecord) => {
     if (!profile) {
@@ -139,6 +144,15 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
 
   const handleConfirmPurchase = async () => {
     if (!buyingPlan) return;
+    if (!PAYMENT_READINESS.refundPolicyApproved) {
+      onNotify(PAYMENT_READINESS.note);
+      return;
+    }
+    const checkoutPrice = describePlanCheckoutPrice(buyingPlan);
+    if (!checkoutPrice || checkoutPrice.finalPayableInr <= 0) {
+      onNotify('Server-authoritative price is unavailable. Checkout is blocked until it is restored.');
+      return;
+    }
     setPurchasing(true);
     try {
       await initiateCashfreePlatformCheckout({
@@ -1330,9 +1344,9 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                 </div>
                 <div className="text-right">
                   <p className="font-mono-tabular text-xl font-bold text-[#ECC86A]">
-                    ₹{buyingPlan.priceInr.toLocaleString('en-IN')}
+                    {formatInr(checkoutPrice?.finalPayableInr ?? 0)}
                   </p>
-                  <p className="text-[10px] text-[#7A7A8E]">Applicable taxes will be confirmed before payment.</p>
+                  <p className="text-[10px] text-[#7A7A8E]">Final payable · server-configured catalogue</p>
                 </div>
               </div>
 
@@ -1340,21 +1354,40 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               <div className="border-t border-[#1E1E2C] pt-2.5 space-y-1.5 font-mono-tabular text-[11px]">
                 <div className="flex justify-between text-[#A0A0B4]">
                   <span>Package Base Price:</span>
-                  <span>₹{buyingPlan.priceInr.toLocaleString('en-IN')}</span>
+                  <span>{formatInr(checkoutPrice?.basePriceInr ?? 0)}</span>
+                </div>
+                <div className="flex justify-between text-[#A0A0B4]">
+                  <span>Setup fee (server catalogue):</span>
+                  <span>{formatInr(checkoutPrice?.setupFeeInr ?? 0)}</span>
                 </div>
                 <div className="flex justify-between text-[#A0A0B4]">
                   <span>Selected template add-on:</span>
                   <span>₹0 · included</span>
                 </div>
                 <div className="flex justify-between text-[#A0A0B4]">
-                  <span>Applicable taxes:</span>
-                  <span className="text-right">Applicable taxes will be confirmed before payment.</span>
+                  <span>GST ({checkoutPrice?.gstPercent ?? 0}% server-configured):</span>
+                  <span className="text-right">
+                    {checkoutPrice && checkoutPrice.gstPercent > 0
+                      ? formatInr(checkoutPrice.gstAmountInr)
+                      : 'None configured'}
+                  </span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-[#1E1E2C]">
-                  <span>Package base price</span>
-                  <span className="text-[#ECC86A]">₹{buyingPlan.priceInr.toLocaleString('en-IN')}</span>
+                  <span>Final payable amount</span>
+                  <span className="text-[#ECC86A]">{formatInr(checkoutPrice?.finalPayableInr ?? 0)}</span>
                 </div>
               </div>
+              <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
+                {checkoutPrice?.taxNote || 'Server price unavailable. Do not pay until the catalogue is restored.'}
+              </p>
+              {!PAYMENT_READINESS.refundPolicyApproved && (
+                <p
+                  role="status"
+                  className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
+                >
+                  {PAYMENT_READINESS.note}
+                </p>
+              )}
             </div>
 
             {/* What is Included */}
@@ -1391,9 +1424,9 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             {/* Important Package Boundaries & Third-Party Disclosures */}
             <div className="rounded-lg border border-amber-500/20 bg-amber-950/10 p-3 mb-4 text-[10px] text-[#C4B79A] leading-relaxed space-y-1">
               <p className="font-semibold text-amber-300">Important Package Boundaries:</p>
-              <p>• <strong>Custom Domain:</strong> Customer provides and owns their own domain (e.g. from Cloudflare or GoDaddy). Domain registration &amp; renewal fees are paid directly to your registrar.</p>
-              <p>• <strong>Hosting:</strong> Platform edge hosting is included under the verified hosting arrangement.</p>
-              <p>• <strong>Payment Gateway:</strong> Platform package purchases settle via official Cashfree Payments. Store customer split settlements are segregated in ledger, with automated vendor routing subject to Cashfree Easy Split activation and approval.</p>
+              <p>• <strong>Custom Domain:</strong> Customer provides and owns their own domain (e.g. from Cloudflare or GoDaddy). Domain registration and renewal fees are paid directly to your registrar and are not included.</p>
+              <p>• <strong>Hosting &amp; Email:</strong> Platform edge hosting is supplied under the platform arrangement; third-party hosting, renewals, storage overages and business email accounts are not included and are billed separately where applicable.</p>
+              <p>• <strong>Payment Gateway:</strong> Platform package purchases settle via official Cashfree Payments. Merchant approval, gateway MDR, settlement charges and store-customer split arrangements are separate and subject to the provider&apos;s approval.</p>
             </div>
 
             {/* Customer Prefill Summary */}
@@ -1423,10 +1456,17 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmPurchase}
-                disabled={purchasing}
-                className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-bold hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+                disabled={
+                  purchasing || !PAYMENT_READINESS.refundPolicyApproved || !checkoutPrice
+                }
+                className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-bold hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {purchasing ? (
+                {!PAYMENT_READINESS.refundPolicyApproved ? (
+                  <>
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Checkout Blocked — Owner Review Pending</span>
+                  </>
+                ) : purchasing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Opening Cashfree Secure Checkout...</span>
@@ -1435,7 +1475,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   <>
                     <CreditCard className="w-4 h-4" />
                     <span>
-                      Proceed to Cashfree Checkout (₹{buyingPlan.priceInr.toLocaleString('en-IN')} base · taxes confirmed before payment)
+                      Proceed to Cashfree Checkout (final payable {formatInr(checkoutPrice?.finalPayableInr ?? 0)})
                     </span>
                   </>
                 )}

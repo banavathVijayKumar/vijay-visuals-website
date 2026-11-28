@@ -636,6 +636,7 @@ interface LifetimeEntitlementRow {
   status: string;
   source: string;
   source_reference: string;
+  payment_reference?: string;
   max_websites?: number;
   max_products?: number;
 }
@@ -654,6 +655,8 @@ export interface ProvisionLifetimeEntitlementInput {
   source: string;
   sourceReference?: string;
   paymentId?: number | null;
+  /** Stable gateway payment identity used by the one-entitlement-per-payment index. */
+  paymentReference?: string;
 }
 
 export type QuotaCheckResult =
@@ -717,7 +720,8 @@ async function findOwnerFreeStart(
 ): Promise<LifetimeEntitlementRow | null> {
   if (!env.DB) return null;
   return env.DB.prepare(
-    `SELECT id, website_id, owner_id, plan_code, entitlement_type, status, source, source_reference
+    `SELECT id, website_id, owner_id, plan_code, entitlement_type, status, source, source_reference,
+            payment_reference
      FROM tenant_lifetime_entitlements
      WHERE owner_id = ? AND entitlement_type = 'free_start' AND status = 'active'
      ORDER BY id DESC LIMIT 1`
@@ -734,7 +738,8 @@ async function findActiveLifetimePurchase(
 ): Promise<LifetimeEntitlementRow | null> {
   if (!env.DB) return null;
   return env.DB.prepare(
-    `SELECT id, website_id, owner_id, plan_code, entitlement_type, status, source, source_reference
+    `SELECT id, website_id, owner_id, plan_code, entitlement_type, status, source, source_reference,
+            payment_reference
      FROM tenant_lifetime_entitlements
      WHERE website_id = ? AND owner_id = ? AND plan_code = ?
        AND entitlement_type = 'one_time_purchase' AND status = 'active'
@@ -954,6 +959,48 @@ export async function provisionLifetimeEntitlement(
 
   const planCode = String(input.planCode || '').toLowerCase();
   const source = String(input.source || 'manual').slice(0, 60);
+  const paymentReference = String(input.paymentReference || '').slice(0, 120);
+  const conflictError = () =>
+    errorJson(
+      input.entitlementType === 'free_start'
+        ? 'Only one Free Start website is allowed per account.'
+        : 'Lifetime entitlement could not be provisioned.',
+      409,
+      { code: input.entitlementType === 'free_start' ? 'FREE_START_LIMIT' : 'ENTITLEMENT_CONFLICT' }
+    );
+
+  const findByPaymentReference = async (): Promise<LifetimeEntitlementRow | null> => {
+    if (!paymentReference) return null;
+    try {
+      return await env.DB!.prepare(
+        `SELECT id, website_id, owner_id, plan_code, entitlement_type, status, source,
+                source_reference, payment_reference
+         FROM tenant_lifetime_entitlements
+         WHERE payment_reference = ? LIMIT 1`
+      )
+        .bind(paymentReference)
+        .first<LifetimeEntitlementRow>();
+    } catch {
+      // Migration 0030 not applied yet; the website-scoped checks below still
+      // prevent duplicate active entitlements.
+      return null;
+    }
+  };
+
+  const backfillPaymentReference = async (entitlementId: number): Promise<void> => {
+    if (!paymentReference || !entitlementId) return;
+    try {
+      await env.DB!.prepare(
+        `UPDATE tenant_lifetime_entitlements
+         SET payment_reference = ?, updated_at = datetime('now')
+         WHERE id = ? AND payment_reference = ''`
+      )
+        .bind(paymentReference, entitlementId)
+        .run();
+    } catch {
+      // A conflicting payment_reference is resolved by re-reading by identity.
+    }
+  };
 
   try {
     const plan = await env.DB.prepare('SELECT code FROM subscription_plans WHERE code = ? LIMIT 1')
@@ -966,13 +1013,20 @@ export async function provisionLifetimeEntitlement(
       };
     }
 
+    // A payment identity is authoritative: the same Cashfree payment must
+    // always resolve to the same durable entitlement, even when the caller or
+    // event type differs (webhook retry vs checkout verification).
+    const byPayment = await findByPaymentReference();
+    if (byPayment) {
+      if (byPayment.status !== 'active') return { ok: false, error: conflictError() };
+      if (input.paymentId) await linkPaymentToEntitlement(env, input.paymentId, byPayment.id);
+      return { ok: true, entitlementId: byPayment.id };
+    }
+
+    let existing: LifetimeEntitlementRow | null = null;
     if (input.entitlementType === 'free_start') {
-      const existing = await findOwnerFreeStart(env, input.ownerId);
-      if (existing) {
-        if (existing.website_id === input.websiteId) {
-          if (input.paymentId) await linkPaymentToEntitlement(env, input.paymentId, existing.id);
-          return { ok: true, entitlementId: existing.id };
-        }
+      existing = await findOwnerFreeStart(env, input.ownerId);
+      if (existing && existing.website_id !== input.websiteId) {
         return {
           ok: false,
           error: errorJson('Only one Free Start website is allowed per account.', 409, {
@@ -981,17 +1035,20 @@ export async function provisionLifetimeEntitlement(
         };
       }
     } else {
-      const existing = await findActiveLifetimePurchase(env, input.websiteId, input.ownerId, planCode);
-      if (existing) {
-        if (input.paymentId) await linkPaymentToEntitlement(env, input.paymentId, existing.id);
-        return { ok: true, entitlementId: existing.id };
-      }
+      existing = await findActiveLifetimePurchase(env, input.websiteId, input.ownerId, planCode);
+    }
+
+    if (existing) {
+      await backfillPaymentReference(existing.id);
+      if (input.paymentId) await linkPaymentToEntitlement(env, input.paymentId, existing.id);
+      return { ok: true, entitlementId: existing.id };
     }
 
     const result = await env.DB.prepare(
       `INSERT OR IGNORE INTO tenant_lifetime_entitlements
-        (website_id, owner_id, plan_code, entitlement_type, status, source, source_reference, acquired_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, datetime('now'), datetime('now'), datetime('now'))`
+        (website_id, owner_id, plan_code, entitlement_type, status, source, source_reference,
+         payment_reference, acquired_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, datetime('now'), datetime('now'), datetime('now'))`
     )
       .bind(
         input.websiteId,
@@ -999,31 +1056,26 @@ export async function provisionLifetimeEntitlement(
         planCode,
         input.entitlementType,
         source,
-        String(input.sourceReference || '').slice(0, 160)
+        String(input.sourceReference || '').slice(0, 160),
+        paymentReference
       )
       .run();
 
-    let entitlementId = Number(result?.meta?.last_row_id || 0) || null;
+    // last_row_id is only trustworthy when this statement actually inserted.
+    const inserted = Number(result?.meta?.changes || 0) > 0;
+    let entitlementId = inserted ? Number(result?.meta?.last_row_id || 0) || null : null;
+
     if (!entitlementId) {
-      const existing =
+      const identityMatch = await findByPaymentReference();
+      const scopedMatch =
         input.entitlementType === 'free_start'
           ? await findOwnerFreeStart(env, input.ownerId)
           : await findActiveLifetimePurchase(env, input.websiteId, input.ownerId, planCode);
-      entitlementId = existing ? Number(existing.id) : null;
+      entitlementId = (identityMatch || scopedMatch) ? Number((identityMatch || scopedMatch)!.id) : null;
+      if (identityMatch && !identityMatch.payment_reference) await backfillPaymentReference(identityMatch.id);
     }
 
-    if (!entitlementId) {
-      return {
-        ok: false,
-        error: errorJson(
-          input.entitlementType === 'free_start'
-            ? 'Only one Free Start website is allowed per account.'
-            : 'Lifetime entitlement could not be provisioned.',
-          409,
-          { code: input.entitlementType === 'free_start' ? 'FREE_START_LIMIT' : 'ENTITLEMENT_CONFLICT' }
-        ),
-      };
-    }
+    if (!entitlementId) return { ok: false, error: conflictError() };
 
     if (input.paymentId) await linkPaymentToEntitlement(env, input.paymentId, entitlementId);
     return { ok: true, entitlementId };
@@ -1296,4 +1348,81 @@ export async function checkTenantSubscriptionEntitlement(
     maxProducts: 50,
     isFreeStart: false,
   };
+}
+
+/**
+ * Durable-only entitlement check for customer-facing status and publication
+ * gates. Unlike checkTenantSubscriptionEntitlement this deliberately has:
+ *   - no Super Admin bypass,
+ *   - no "paid payment row" fallback,
+ *   - no lifecycle interpretation of an in-memory or temporary status.
+ *
+ * One-time website packages are recognised only from an active
+ * tenant_lifetime_entitlements row. A tenant_subscriptions row for an
+ * authorized one-time package is ignored, so a provisioning bug can never
+ * manufacture publishing rights.
+ */
+export async function checkDurablePackageEntitlement(
+  env: CloudflareEnv,
+  websiteId: string,
+  ownerId: string
+): Promise<SubscriptionEntitlement> {
+  const deny: SubscriptionEntitlement = {
+    hasActiveSubscription: false,
+    canPublish: false,
+    planCode: '',
+    planTier: 'website_only',
+    pwaEnabled: false,
+    enterpriseAiEnabled: false,
+    maxWebsites: 1,
+    maxProducts: 50,
+    isFreeStart: false,
+  };
+  if (!env.DB || !websiteId || !ownerId) return deny;
+
+  try {
+    const lifetime = await findLifetimeEntitlement(env, websiteId, ownerId);
+    if (lifetime) {
+      const code = String(lifetime.plan_code || '').toLowerCase();
+      if (isAuthorizedWebsitePackageCode(code)) {
+        return entitlementFromPlanCode(
+          code,
+          Number(lifetime.max_websites || 1),
+          Number(lifetime.max_products || (code === FREE_START_PLAN_CODE ? 15 : 500))
+        );
+      }
+    }
+  } catch (err) {
+    console.error('Durable lifetime entitlement lookup failed:', err);
+  }
+
+  try {
+    const subscription = await env.DB.prepare(
+      `SELECT ts.plan_code, sp.max_websites, sp.max_products
+       FROM tenant_subscriptions ts
+       LEFT JOIN subscription_plans sp ON sp.code = ts.plan_code
+       WHERE ts.website_id = ? AND ts.owner_id = ?
+         AND ts.status = 'active'
+         AND ts.current_period_end > datetime('now')
+       ORDER BY ts.id DESC LIMIT 1`
+    )
+      .bind(websiteId, ownerId)
+      .first<{ plan_code: string; max_websites?: number; max_products?: number }>();
+
+    if (subscription) {
+      const code = String(subscription.plan_code || '').toLowerCase();
+      // Authorized website packages are lifetime purchases, never subscriptions.
+      if (!isAuthorizedWebsitePackageCode(code)) {
+        return entitlementFromPlanCode(
+          code,
+          Number(subscription.max_websites || 1),
+          Number(subscription.max_products || 500)
+        );
+      }
+    }
+  } catch (err) {
+    console.error('Durable subscription entitlement lookup failed:', err);
+  }
+
+  return deny;
 }

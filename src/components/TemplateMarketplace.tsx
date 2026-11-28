@@ -398,11 +398,27 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => openPurchase(template.id)}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-gold-gradient px-2 py-2 text-[11px] font-bold text-[#08080A]"
+                          onClick={() => {
+                            if (display.purchasable) openPurchase(template.id);
+                            else setDetailTemplateId(template.id);
+                          }}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11px] font-bold ${
+                            display.purchasable
+                              ? 'bg-gold-gradient text-[#08080A]'
+                              : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                          }`}
                         >
-                          Buy / Customize
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          {display.purchasable ? (
+                            <>
+                              Buy / Customize
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              Preview / Request Activation
+                              <Eye className="w-3.5 h-3.5" />
+                            </>
+                          )}
                         </button>
                       </div>
                       <button
@@ -555,13 +571,30 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  openPurchase(detailTemplate.id);
+                  if (detailDisplay?.purchasable) {
+                    openPurchase(detailTemplate.id);
+                    setDetailTemplateId(null);
+                    return;
+                  }
+                  setPreferredTemplateId(detailTemplate.id);
                   setDetailTemplateId(null);
+                  document.getElementById('complete-packages')?.scrollIntoView({ behavior: 'smooth' });
+                  onNotify('Activation request prepared. No purchase, price or charge was created.');
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-gold-gradient px-4 py-2.5 text-xs font-bold text-[#08080A]"
+                className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-xs font-bold ${
+                  detailDisplay?.purchasable
+                    ? 'bg-gold-gradient text-[#08080A]'
+                    : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                }`}
               >
-                <CreditCard className="w-3.5 h-3.5" />
-                Buy Template / Customize This Design
+                {detailDisplay?.purchasable ? (
+                  <CreditCard className="w-3.5 h-3.5" />
+                ) : (
+                  <AlertCircle className="w-3.5 h-3.5" />
+                )}
+                {detailDisplay?.purchasable
+                  ? 'Buy Template / Customize This Design'
+                  : 'Request Activation / Owner Review'}
               </button>
             </div>
           </div>
@@ -682,9 +715,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   setPurchaseTemplateId(null);
                   handleUseTemplate(purchaseTemplate);
                 }}
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-gold-gradient px-4 py-2.5 text-xs font-bold text-[#08080A]"
+                className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-xs font-bold ${
+                  purchaseDisplay.purchasable
+                    ? 'bg-gold-gradient text-[#08080A]'
+                    : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                }`}
               >
-                Customize This Design
+                {purchaseDisplay.purchasable ? 'Customize This Design' : 'Preview Design in Builder'}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
               <button
@@ -693,11 +730,17 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   setPreferredTemplateId(purchaseTemplate.id);
                   setPurchaseTemplateId(null);
                   document.getElementById('complete-packages')?.scrollIntoView({ behavior: 'smooth' });
-                  onNotify('Template selected. Review the ₹7,999 package or submit a quote-required requirement.');
+                  onNotify(
+                    purchaseDisplay.purchasable
+                      ? 'Template selected. Review the ₹7,999 package or submit a quote-required requirement.'
+                      : 'Activation request prepared. No purchase, price or charge was created.'
+                  );
                 }}
                 className="inline-flex items-center justify-center gap-2 rounded-md border border-[#2B2B3C] px-4 py-2.5 text-xs text-[#C5C5D6]"
               >
-                Request Package / Owner Review
+                {purchaseDisplay.purchasable
+                  ? 'Request Package / Owner Review'
+                  : 'Request Activation / Owner Review'}
               </button>
               <button
                 type="button"

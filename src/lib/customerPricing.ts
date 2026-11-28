@@ -74,6 +74,13 @@ export function formatInr(value: number): string {
  */
 export const BUSINESS_WEBSITE_PACKAGE_CODE = 'business-website';
 export const TAX_CONFIRMATION_NOTE = 'Applicable taxes will be confirmed before payment.';
+export const PAYMENT_READINESS = Object.freeze({
+  // No Owner-approved refund/cancellation policy has been documented. Checkout
+  // stays visibly blocked until written terms are published by the Owner.
+  refundPolicyApproved: false,
+  note:
+    'Payment readiness: BLOCKED for Owner review. No approved refund/cancellation policy is published. Do not pay until written terms are available; no refund is promised.',
+});
 export const DOMAIN_AND_HOSTING_NOTE =
   'Custom domain connection/setup does not include a free domain. Domain registration, renewal and any hosting charges are shown or paid separately wherever applicable.';
 
@@ -81,28 +88,66 @@ export interface PackagePriceBreakdown {
   name: string;
   code: string;
   basePriceInr: number;
+  setupFeeInr: number;
   templateAddOnInr: 0;
+  gstPercent: number;
+  gstAmountInr: number;
+  finalPayableInr: number;
   taxNote: string;
   recurringInr: 0;
 }
 
-/**
- * Uses the server-loaded plan price when available so the displayed base price
- * can never drift from the existing package catalogue. GST registration and
- * legal applicability are not assumed, so no tax rate or tax amount is quoted.
- */
-export function describeBusinessPackagePrice(plans: PlatformPlanRecord[]): PackagePriceBreakdown | null {
-  const plan = plans.find((item) => item.code === BUSINESS_WEBSITE_PACKAGE_CODE);
-  if (!plan || !plan.active) return null;
-  const basePriceInr = Math.round(Number(plan.priceInr || 0));
+/** Mirrors the server create-order formula; never invents a tax rate. */
+export function calculatePriceWithConfiguredTax(input: {
+  basePriceInr: number;
+  setupFeeInr?: number;
+  gstPercent?: number;
+}): { taxableSubtotalInr: number; gstAmountInr: number; finalPayableInr: number } {
+  const basePriceInr = Math.max(0, Math.round(Number(input.basePriceInr) || 0));
+  const setupFeeInr = Math.max(0, Math.round(Number(input.setupFeeInr) || 0));
+  const rawGstPercent = Number(input.gstPercent);
+  const gstPercent = Number.isFinite(rawGstPercent)
+    ? Math.max(0, Math.min(28, Math.round(rawGstPercent)))
+    : 0;
+  const taxableSubtotalInr = basePriceInr + setupFeeInr;
+  const gstAmountInr = Math.round((taxableSubtotalInr * gstPercent) / 100);
   return {
-    name: plan.name || 'Business Website Package',
+    taxableSubtotalInr,
+    gstAmountInr,
+    finalPayableInr: taxableSubtotalInr + gstAmountInr,
+  };
+}
+
+/** Uses only server-configured plan values so browser and Cashfree totals agree. */
+export function describePlanCheckoutPrice(plan: PlatformPlanRecord | null | undefined): PackagePriceBreakdown | null {
+  if (!plan || !plan.active) return null;
+  const basePriceInr = Math.max(0, Math.round(Number(plan.priceInr) || 0));
+  const setupFeeInr = Math.max(0, Math.round(Number(plan.setupFeeInr) || 0));
+  const rawGstPercent = Number(plan.gstPercent);
+  const gstPercent = Number.isFinite(rawGstPercent)
+    ? Math.max(0, Math.min(28, Math.round(rawGstPercent)))
+    : 0;
+  const tax = calculatePriceWithConfiguredTax({ basePriceInr, setupFeeInr, gstPercent });
+  return {
+    name: plan.name || 'Website Package',
     code: plan.code,
     basePriceInr,
+    setupFeeInr,
     templateAddOnInr: 0,
-    taxNote: TAX_CONFIRMATION_NOTE,
+    gstPercent,
+    gstAmountInr: tax.gstAmountInr,
+    finalPayableInr: tax.finalPayableInr,
+    taxNote:
+      gstPercent > 0
+        ? `GST ${gstPercent}% from the server-configured catalogue; ${formatInr(tax.gstAmountInr)} included in the payable amount.`
+        : 'No GST rate is configured in the server catalogue; no tax amount is assumed.',
     recurringInr: 0,
   };
+}
+
+export function describeBusinessPackagePrice(plans: PlatformPlanRecord[]): PackagePriceBreakdown | null {
+  const plan = plans.find((item) => item.code === BUSINESS_WEBSITE_PACKAGE_CODE);
+  return describePlanCheckoutPrice(plan);
 }
 
 export interface PackageScopeItem {

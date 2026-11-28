@@ -543,6 +543,7 @@ function PlatformShell() {
           <ErrorBoundary sectionName="Website Builder">
             <WebsiteBuilder
               initialTenantId={builderTenantId}
+              plans={plans}
               templateSeed={builderTemplateSeed}
               onTemplateSeedApplied={() => setBuilderTemplateSeed(null)}
               onPublished={() => {

@@ -12,7 +12,12 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { CONTACT_INFO } from '../src/data/content.ts';
-import { OWNER_INPUT_PLACEHOLDERS, PolicyView, type PolicyPageKey } from '../src/components/PolicyView.tsx';
+import {
+  DRAFT_POLICY_STATUS,
+  OWNER_INPUT_PLACEHOLDERS,
+  PolicyView,
+  type PolicyPageKey,
+} from '../src/components/PolicyView.tsx';
 
 const rootDir = process.cwd();
 const read = (relativePath: string): string =>
@@ -59,6 +64,32 @@ await test('every policy page renders explicit owner-input placeholders', () => 
     assert.ok(html.includes(CONTACT_INFO.instagramDmUrl), `${page} must include the safe Instagram DM link`);
     assert.ok(html.includes(`mailto:${CONTACT_INFO.email}`), `${page} must include the verified email link`);
   }
+});
+
+await test('refund and cancellation publish the owner draft without unblocking checkout', () => {
+  const draftPhrases = [
+    DRAFT_POLICY_STATUS,
+    'Refund, Cancellation &amp; Payment Policy',
+    '1. Before Work Begins',
+    'Once design, customization or development work has started',
+    'Verified duplicate payments will be refunded.',
+    'Email: vk66278@gmail.com',
+    'Phone: +91 93813 62201',
+    'No refund will be marked successful until it is confirmed by the payment provider.',
+    'Nothing in this policy limits any customer',
+    'This is a proposed policy. It becomes effective only after Owner approval and legal review where required.',
+    'Cashfree checkout remains blocked until',
+  ];
+  for (const page of ['refund', 'cancellation'] as PolicyPageKey[]) {
+    const html = renderToStaticMarkup(React.createElement(PolicyView, { page }));
+    for (const phrase of draftPhrases) {
+      assert.ok(html.includes(phrase), `${page} draft policy must include: ${phrase}`);
+    }
+  }
+  const pricing = read('src/lib/customerPricing.ts');
+  const cashfreeClient = read('src/lib/cashfreeClient.ts');
+  assert.ok(pricing.includes('refundPolicyApproved: false'));
+  assert.ok(cashfreeClient.includes('PAYMENT_READINESS.refundPolicyApproved'));
 });
 
 await test('policies invent no GSTIN, legal entity, address or grievance contact', () => {

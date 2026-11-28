@@ -17,17 +17,18 @@ import {
   sanitizeText,
   writeAuditLog,
 } from '../../_shared';
-import {
-  customerApprovalBlockedResponse,
-  provisionLifetimeEntitlement,
-} from '../../_tenantAccess';
-import { isAuthorizedWebsitePackageCode } from '../../_planTiers';
+import { customerApprovalBlockedResponse } from '../../_tenantAccess';
 import {
   fetchEdgeCashfreeOrder,
   fetchEdgeCashfreeOrderPayments,
   getEdgeCashfreeStatus,
 } from '../_cashfree';
 import { cashfreeSettlementIdempotencyKey, normalizeCashfreePaymentId } from '../_cashfreeIdentity';
+import {
+  provisionPaidWebsitePackage,
+  provisionRecurringCashfreeSubscription,
+  type WebsitePackageProvisionResult,
+} from '../_websitePackageProvisioning';
 import { autoAssignPaidOrder } from '../../delivery/_autoAssignment';
 
 interface CashfreePaymentRow {
@@ -604,84 +605,69 @@ async function handleVerification(context: PagesContext): Promise<Response> {
       }
     }
 
-    const isWebsitePackage = isAuthorizedWebsitePackageCode(existing.reference_id);
-
     if (targetWebsiteId && existing.reference_id) {
       const linkedPayment = await env.DB.prepare(
-        'SELECT id, billing_cycle FROM platform_payments WHERE razorpay_order_id = ? LIMIT 1'
+        'SELECT id, billing_cycle, purpose FROM platform_payments WHERE razorpay_order_id = ? LIMIT 1'
       )
         .bind(`cf_${orderId}`)
-        .first<{ id: number; billing_cycle: string }>();
+        .first<{ id: number; billing_cycle: string; purpose: string }>();
 
-      if (isWebsitePackage) {
-        // One-time website packages are lifetime entitlements, not subscriptions.
-        const provision = await provisionLifetimeEntitlement(env, {
+      const provisionResult: WebsitePackageProvisionResult = await provisionPaidWebsitePackage(env, {
+        websiteId: targetWebsiteId,
+        ownerId: existing.user_id,
+        orderId,
+        cfPaymentId,
+        platformPaymentId: linkedPayment?.id,
+        planCode: existing.reference_id,
+        entityType: existing.entity_type,
+        purpose: linkedPayment?.purpose,
+        billingCycle: linkedPayment?.billing_cycle,
+        source: 'cashfree_checkout_verify',
+        publishWebsite: Boolean(body?.publishWebsite),
+      });
+
+      if (provisionResult.handled) {
+        // The shared helper provisions and re-reads the durable entitlement
+        // before it publishes. No subscription row is created for this path.
+        approvalRequired = Boolean(provisionResult.approvalRequired);
+        if (provisionResult.entitlementId) notes.entitlementId = provisionResult.entitlementId;
+      } else {
+        // Legacy recurring SaaS plans keep a real monthly/yearly period end.
+        if (body?.publishWebsite && !authUser.isSuperAdmin) {
+          throw new Error('Cannot publish website with a non-website subscription tier.');
+        }
+        const recurring = await provisionRecurringCashfreeSubscription(env, {
           websiteId: targetWebsiteId,
           ownerId: existing.user_id,
           planCode: existing.reference_id,
-          entitlementType: 'one_time_purchase',
-          source: 'cashfree_checkout_verify',
-          sourceReference: cfPaymentId || '',
-          paymentId: linkedPayment?.id,
+          orderId,
+          cfPaymentId,
+          billingCycle: linkedPayment?.billing_cycle,
+          baseAmountInr: existing.base_amount_inr,
+          gstAmountInr: existing.gst_amount_inr,
+          amountInr: existing.amount_inr,
         });
-        if (!provision.ok) {
-          throw new Error('Lifetime entitlement provisioning failed for this payment.');
-        }
-      } else {
-        // Recurring SaaS plans keep a real monthly/yearly period end.
-        const cycle = linkedPayment?.billing_cycle === 'yearly' ? 'yearly' : 'monthly';
-        const durationExpr = cycle === 'yearly' ? '+365 days' : '+30 days';
-        const subRes = await env.DB.prepare(
-          `INSERT INTO tenant_subscriptions
-            (website_id, owner_id, plan_code, billing_cycle, status, base_amount_inr, gst_amount_inr,
-             total_amount_inr, setup_fee_inr, payment_gateway, gateway_subscription_id,
-             current_period_start, current_period_end, created_at, updated_at)
-           SELECT ?, ?, ?, ?, 'active', ?, ?, ?, 0, 'cashfree', ?,
-                  datetime('now'), datetime('now', ?), datetime('now'), datetime('now')
-           WHERE ? <> ''
-             AND NOT EXISTS (
-               SELECT 1 FROM tenant_subscriptions
-               WHERE gateway_subscription_id = ? AND gateway_subscription_id <> ''
-             )`
-        )
-          .bind(
-            targetWebsiteId,
-            existing.user_id,
-            existing.reference_id,
-            cycle,
-            existing.base_amount_inr,
-            existing.gst_amount_inr,
-            existing.amount_inr,
-            cfPaymentId,
-            durationExpr,
-            cfPaymentId,
-            cfPaymentId
-          )
-          .run();
-        subscriptionId = Number(subRes.meta?.last_row_id || 0) || null;
-      }
+        subscriptionId = recurring.subscriptionId;
 
-      if (body?.publishWebsite) {
-        if (!isWebsitePackage && !authUser.isSuperAdmin) {
-          throw new Error('Cannot publish website with a non-website subscription tier.');
-        }
-        const approvalBlocked = await customerApprovalBlockedResponse(env, targetWebsiteId);
-        if (approvalBlocked) {
-          // Money is captured and the entitlement is already active. Never turn
-          // a verified purchase into a client-facing verification error; keep
-          // the site unpublished until the customer accepts pending changes.
-          approvalRequired = true;
-          console.warn('Cashfree checkout kept website unpublished pending customer approval.');
-        } else {
-          await env.DB.prepare(
-            `UPDATE customer_website_publications
-             SET status = 'published',
-                 published_at = CASE WHEN published_at IS NULL OR published_at = '' THEN datetime('now') ELSE published_at END,
-                 updated_at = datetime('now')
-             WHERE website_id = ?`
-          )
-            .bind(targetWebsiteId)
-            .run();
+        if (body?.publishWebsite) {
+          const approvalBlocked = await customerApprovalBlockedResponse(env, targetWebsiteId);
+          if (approvalBlocked) {
+            // Money is captured and the entitlement is already active. Never turn
+            // a verified purchase into a client-facing verification error; keep
+            // the site unpublished until the customer accepts pending changes.
+            approvalRequired = true;
+            console.warn('Cashfree checkout kept website unpublished pending customer approval.');
+          } else {
+            await env.DB.prepare(
+              `UPDATE customer_website_publications
+               SET status = 'published',
+                   published_at = CASE WHEN published_at IS NULL OR published_at = '' THEN datetime('now') ELSE published_at END,
+                   updated_at = datetime('now')
+               WHERE website_id = ?`
+            )
+              .bind(targetWebsiteId)
+              .run();
+          }
         }
       }
 
@@ -783,6 +769,7 @@ async function handleVerification(context: PagesContext): Promise<Response> {
     orderId,
     cfPaymentId,
     subscriptionId,
+    entitlementId: notes.entitlementId || null,
     websiteId: targetWebsiteId,
     websiteUrl: notes.websiteUrl,
     provisioningError,

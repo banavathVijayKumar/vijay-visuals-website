@@ -170,6 +170,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
           entitlementType: 'one_time_purchase',
           source: 'delivery_retry',
           sourceReference: payment.razorpay_payment_id || payment.razorpay_order_id || '',
+          paymentReference: payment.razorpay_payment_id || payment.razorpay_order_id || '',
           paymentId: payment.id,
         });
         if (!provision.ok && provision.error) return provision.error;

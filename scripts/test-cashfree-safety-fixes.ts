@@ -14,6 +14,7 @@ const panel = read('src/components/AdminEcosystemPanel.tsx');
 const tenantAccess = read('functions/api/_tenantAccess.ts');
 const retryDelivery = read('functions/api/payments/platform/[id]/retry-delivery.ts');
 const adminDeliveries = read('functions/api/admin/deliveries.ts');
+const websiteProvisioning = read('functions/api/payments/_websitePackageProvisioning.ts');
 const dashboards = read('src/components/DashboardsHub.tsx');
 const refundsMigration = read(
   'cloudflare/d1/migrations/0005_ecommerce_reviews_shipping_proposals.sql'
@@ -37,11 +38,22 @@ check('paid checkout with pending approval is verified, not a client error', () 
   assert.ok(verify.includes('approvalRequired,\n    orderState: notes.orderState'));
 });
 
-check('entitlement is provisioned before the customer-approval gate', () => {
-  const provisionIndex = verify.indexOf('const provision = await provisionLifetimeEntitlement');
+check('entitlement is provisioned and re-read before publication or the approval gate', () => {
+  const provisionIndex = verify.indexOf('await provisionPaidWebsitePackage(env, {');
   const approvalIndex = verify.indexOf('const approvalBlocked = await customerApprovalBlockedResponse');
   assert.ok(provisionIndex > 0);
   assert.ok(approvalIndex > provisionIndex);
+
+  const helperProvision = websiteProvisioning.indexOf(
+    'await provisionLifetimeEntitlement(env, {'
+  );
+  const helperDurableRead = websiteProvisioning.indexOf(
+    'await hasDurableWebsitePackageEntitlement(env, {'
+  );
+  const helperPublish = websiteProvisioning.indexOf('UPDATE customer_website_publications');
+  assert.ok(helperProvision > 0);
+  assert.ok(helperDurableRead > helperProvision);
+  assert.ok(helperPublish > helperDurableRead);
 });
 
 check('refund endpoint rejects partial and repeat refunds that would revoke full access', () => {

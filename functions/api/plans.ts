@@ -217,6 +217,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             category: isSaas ? 'saas' : templatePlan ? 'template' : 'website',
             billingCycle: isSaas ? 'monthly' : 'one_time',
             priceInr: Number(r.monthly_price_inr || 0),
+            setupFeeInr: Number(r.setup_fee_inr || 0),
+            gstPercent: Math.max(0, Math.min(28, Math.round(Number(r.gst_percent || 0)))),
             includesPwa: r.code === 'website-plus-pwa' || r.code.includes('pwa'),
             active: Boolean(r.is_active),
             featuresJson: (r.features_json || '[]').replace(/Razorpay/gi, 'Cashfree'),

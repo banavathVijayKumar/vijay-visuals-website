@@ -15,10 +15,12 @@ import {
   DOMAIN_AND_HOSTING_NOTE,
   PACKAGE_EXCLUSIONS,
   PACKAGE_MILESTONES,
+  PAYMENT_READINESS,
   PROPOSED_TEMPLATE_PRICE_BY_ID,
   TAX_CONFIRMATION_NOTE,
   detectCustomRequirement,
   describeBusinessPackagePrice,
+  describePlanCheckoutPrice,
   getProposedTemplatePrice,
 } from '../src/lib/customerPricing';
 import { TEMPLATES_DATA } from '../src/lib/templatesData';
@@ -61,6 +63,7 @@ const cashfreeClient = read('src/lib/cashfreeClient.ts');
 const packageStatusApi = read('functions/api/customer/package-status.ts');
 const middleware = read('functions/_middleware.ts');
 const plansApi = read('functions/api/plans.ts');
+const createOrderApi = read('functions/api/payments/cashfree/create-order.ts');
 const content = read('src/data/content.ts');
 const builder = read('src/components/WebsiteBuilder.tsx');
 const templatePricing = read('src/lib/templatePricing.ts');
@@ -122,11 +125,68 @@ it('₹7,999 package breakdown keeps template at zero and separates recurring co
     name: 'Business Website Package',
     code: 'business-website',
     basePriceInr: 7999,
+    setupFeeInr: 0,
     templateAddOnInr: 0,
-    taxNote: TAX_CONFIRMATION_NOTE,
+    gstPercent: 0,
+    gstAmountInr: 0,
+    finalPayableInr: 7999,
+    taxNote: 'No GST rate is configured in the server catalogue; no tax amount is assumed.',
     recurringInr: 0,
   });
   assert.equal(describeBusinessPackagePrice([]), null);
+});
+
+it('frontend final payable mirrors the authoritative Cashfree create-order tax formula', () => {
+  const plan = {
+    id: 2,
+    code: 'business-website',
+    name: 'Business Website Package',
+    category: 'website',
+    billingCycle: 'one_time',
+    priceInr: 7999,
+    setupFeeInr: 0,
+    gstPercent: 18,
+    includesPwa: false,
+    active: true,
+    featuresJson: '[]',
+    thirdPartyDisclosure: '',
+  } as PlatformPlanRecord;
+  const price = describePlanCheckoutPrice(plan);
+  assert.ok(price);
+  assert.equal(price.basePriceInr, 7999);
+  assert.equal(price.gstPercent, 18);
+  assert.equal(price.gstAmountInr, 1440);
+  assert.equal(price.finalPayableInr, 9439);
+  assert.ok(pricingLib.includes('Math.round((taxableSubtotalInr * gstPercent) / 100)'));
+  assert.ok(createOrderApi.includes('Math.round((taxableSubtotal * plan.gst_percent) / 100)'));
+  assert.ok(plansApi.includes('gstPercent: Math.max(0, Math.min(28, Math.round(Number(r.gst_percent || 0))))'));
+});
+
+it('checkout is visibly blocked until an Owner-approved refund/cancellation policy exists', () => {
+  assert.equal(PAYMENT_READINESS.refundPolicyApproved, false);
+  assert.ok(pricingLib.includes('refundPolicyApproved: false'));
+  for (const surface of [packageGuide, studio, builder, cashfreeClient]) {
+    assert.ok(surface.includes('PAYMENT_READINESS.refundPolicyApproved'), 'Missing payment-readiness guard');
+  }
+  for (const surface of [packageGuide, studio, builder]) {
+    assert.ok(surface.includes('Checkout Blocked — Owner Review Pending'), 'Missing blocked checkout label');
+  }
+  assert.ok(pricingLib.includes('No approved refund/cancellation policy is published'));
+});
+
+it('inactive template SKUs use preview/activation CTAs instead of an actionable buy action', () => {
+  assert.ok(marketplace.includes(' industry templates'));
+  assert.ok(!marketplace.includes(' verified industry templates'));
+  assert.ok(marketplace.includes('Preview / Request Activation'));
+  assert.ok(marketplace.includes('Request Activation / Owner Review'));
+  assert.ok(marketplace.includes('display.purchasable ?'));
+  assert.ok(marketplace.includes('detailDisplay?.purchasable'));
+  assert.ok(marketplace.includes('purchaseDisplay.purchasable'));
+});
+
+it('duplicate requirement submissions produce a duplicate-aware customer confirmation', () => {
+  assert.ok(packageGuide.includes('duplicateEnquiry'));
+  assert.ok(packageGuide.includes('This requirement was already saved'));
 });
 
 it('₹7,999 scope includes all requested bounded deliverables', () => {
@@ -193,7 +253,7 @@ it('marketplace shows the exact required customer-facing sections and disclosure
     'Cashfree is the only intended platform gateway',
     'Get Your Complete Business Website',
     CUSTOM_REQUIREMENT_MESSAGE,
-    'Package base price',
+    'Final payable amount',
     TAX_CONFIRMATION_NOTE,
     'Custom domain connection/setup does not include a free domain',
     'Design scope:',
@@ -299,7 +359,7 @@ it('domain connection is not advertised as a free domain', () => {
   assert.ok(DOMAIN_AND_HOSTING_NOTE.includes('Custom domain connection/setup does not include a free domain.'));
   assert.ok(surfaces.includes(DOMAIN_AND_HOSTING_NOTE));
   assert.ok(plansApi.includes('registration, renewal and hosting charges are separate'));
-  assert.ok(builder.includes('Registration, renewal and hosting charges are separate.'));
+  assert.ok(builder.includes('Registration, renewal, third-party hosting, storage overages, business email and gateway MDR/settlement charges are separate.'));
 });
 
 it('₹14,999 package advertises only verified e-commerce behaviour', () => {

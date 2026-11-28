@@ -25,6 +25,85 @@ interface PolicyPage {
   pending: string[];
 }
 
+export const DRAFT_POLICY_STATUS = 'Policy status: Draft — Owner Approval Required';
+
+/** Owner-supplied draft text. Published for review only; not binding until approved. */
+const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
+  title: 'Refund, Cancellation & Payment Policy',
+  summary: 'Owner-supplied draft published for review. Not effective until Owner approval and legal review where required.',
+  sections: [
+    {
+      heading: '1. Before Work Begins',
+      points: [
+        'Customer must confirm the selected package, template, requirements and agreed scope before work starts.',
+        'If the customer cancels before any work has started, the refund request will be reviewed, subject to applicable law and payment-provider rules.',
+      ],
+    },
+    {
+      heading: '2. After Work Begins',
+      points: [
+        'Once design, customization or development work has started, the refund will be assessed based on the work completed, costs incurred and applicable law.',
+        'VIJAY VISUALS will not automatically reject every refund request. Each case will be reviewed fairly.',
+      ],
+    },
+    {
+      heading: '3. If VIJAY VISUALS Cannot Deliver',
+      points: [
+        'If VIJAY VISUALS cannot provide the agreed service, the customer may receive an appropriate refund or another mutually agreed solution, subject to applicable law.',
+      ],
+    },
+    {
+      heading: '4. Duplicate or Incorrect Payments',
+      points: [
+        'Verified duplicate payments will be refunded.',
+        'Incorrect charges will be investigated and corrected.',
+        'The original payment reference will be used to verify the transaction.',
+      ],
+    },
+    {
+      heading: '5. Domain, Hosting and Third-Party Costs',
+      points: [
+        'Domain registration, renewals, hosting, premium plugins and third-party services may be non-refundable under their respective provider terms.',
+        'Any such costs must be disclosed before the customer pays.',
+        'VIJAY VISUALS will not promise refunds for charges controlled by another provider.',
+      ],
+    },
+    {
+      heading: '6. Refund Request Process',
+      points: [
+        'Customers can request cancellation or a refund by contacting:',
+        'Email: vk66278@gmail.com',
+        'Phone: +91 93813 62201',
+        'Please provide the order ID, registered email and reason for the request.',
+      ],
+    },
+    {
+      heading: '7. Review and Processing',
+      points: [
+        'Every request will be reviewed individually.',
+        'The customer will be informed of the decision and applicable next steps.',
+        'Approved refunds will be initiated through the original payment method, subject to Cashfree and banking timelines.',
+        'No refund will be marked successful until it is confirmed by the payment provider.',
+      ],
+    },
+    {
+      heading: '8. Legal Rights',
+      points: [
+        "Nothing in this policy limits any customer's rights under applicable Indian consumer protection laws or other applicable laws.",
+      ],
+    },
+    {
+      heading: 'Important',
+      points: [
+        'This is a proposed policy. It becomes effective only after Owner approval and legal review where required.',
+      ],
+    },
+  ],
+  pending: [
+    'Exact refund/cancellation windows and processing timelines are not specified in this draft.',
+  ],
+};
+
 const POLICY_PAGES: Record<PolicyPageKey, PolicyPage> = {
   privacy: {
     title: 'Privacy Policy',
@@ -68,28 +147,7 @@ const POLICY_PAGES: Record<PolicyPageKey, PolicyPage> = {
     ],
     pending: ['Governing law, jurisdiction and any jurisdiction-specific terms are pending owner confirmation.'],
   },
-  refund: {
-    title: 'Refund Policy',
-    summary: 'How platform charges and merchant storefront refunds are distinguished.',
-    sections: [
-      {
-        heading: 'Platform payments',
-        points: [
-          'Platform package summaries itemize one-time setup and recurring subscription base prices. Applicable taxes will be confirmed before payment.',
-          'Domain registrations, third-party gateway fees, and consumed metered AI/messaging credits are non-refundable once provisioned with external providers.',
-        ],
-      },
-      {
-        heading: 'Storefront orders',
-        points: [
-          'Storefront customer refunds and returns are managed directly by the respective merchant through the order and return workflow.',
-        ],
-      },
-    ],
-    pending: [
-      'Exact refund eligibility windows, request channel and processing timelines are pending owner confirmation.',
-    ],
-  },
+  refund: DRAFT_REFUND_CANCELLATION_POLICY,
   shipping: {
     title: 'Shipping Policy',
     summary: 'The current platform scope for digital delivery and merchant-managed physical shipping.',
@@ -111,28 +169,7 @@ const POLICY_PAGES: Record<PolicyPageKey, PolicyPage> = {
       'Shipping timelines, courier partners, charges and tracking instructions are pending owner confirmation per merchant.',
     ],
   },
-  cancellation: {
-    title: 'Cancellation Policy',
-    summary: 'How payment cancellation and storefront order cancellation are recorded without false success.',
-    sections: [
-      {
-        heading: 'Payment cancellation and expiry',
-        points: [
-          'Cashfree cancellation and expiry events are recorded as non-paid terminal states. They never grant entitlement.',
-          'A successfully verified payment remains subject to the refund policy above.',
-        ],
-      },
-      {
-        heading: 'Storefront orders',
-        points: [
-          'A tenant storefront order may be cancelled through the merchant order workflow where that merchant enables cancellation.',
-        ],
-      },
-    ],
-    pending: [
-      'Exact cancellation windows, request channel and post-cancellation effects are pending owner confirmation.',
-    ],
-  },
+  cancellation: DRAFT_REFUND_CANCELLATION_POLICY,
 };
 
 interface PolicyViewProps {
@@ -141,6 +178,7 @@ interface PolicyViewProps {
 
 export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
   const doc = POLICY_PAGES[page] || POLICY_PAGES.privacy;
+  const isDraftPolicy = page === 'refund' || page === 'cancellation';
   return (
     <main className="min-h-screen bg-[#060609] px-6 py-14 text-[#E4E4EE]">
       <article className="mx-auto max-w-3xl space-y-8">
@@ -148,10 +186,20 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
           <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37]">VIJAY VISUALS</p>
           <h1 className="text-3xl font-semibold text-white">{doc.title}</h1>
           <p className="text-sm text-[#9A9AAE]">{doc.summary}</p>
-          <p className="text-xs text-[#7D7D90]">
-            This page states only confirmed platform behaviour. Items marked pending require owner-provided
-            information before they are published as binding terms.
-          </p>
+          {isDraftPolicy ? (
+            <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-[#D8C7A5]">
+              <p className="font-semibold text-amber-200">{DRAFT_POLICY_STATUS}</p>
+              <p className="mt-1">
+                This draft is published for review only and is not binding. Cashfree checkout remains blocked until
+                Owner approval and legal review where required.
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-[#7D7D90]">
+              This page states only confirmed platform behaviour. Items marked pending require owner-provided
+              information before they are published as binding terms.
+            </p>
+          )}
         </header>
 
         {doc.sections.map((section) => (
