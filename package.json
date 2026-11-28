@@ -29,6 +29,7 @@
     "test:cashfree-architecture": "tsx scripts/test-cashfree-only-architecture.ts",
     "test:sandbox-payment": "tsx scripts/test-sandbox-payment-flow.ts",
     "test:preview-targeted-fixes": "tsx scripts/test-preview-targeted-fixes.ts",
+    "test:admin-domains": "tsx scripts/test-admin-domain-management-contract.ts",
     "test:supabase-role-lockdown": "tsx scripts/test-supabase-role-lockdown.ts",
     "test:delivery-eligibility": "tsx scripts/test-delivery-partner-eligibility.ts",
     "test:delivery-automation": "tsx scripts/test-delivery-automation.ts",

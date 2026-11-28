@@ -4,6 +4,7 @@
 
 import { requireAdmin } from '../../../_auth';
 import { PagesContext, errorJson, json, parseJsonBody, sanitizeText, writeAuditLog } from '../../../_shared';
+import { normalizePricingConfigRow } from '../_contract';
 
 export async function onRequestPut(
   context: PagesContext<{ extension: string }>
@@ -19,20 +20,27 @@ export async function onRequestPut(
     return errorJson('Invalid domain extension format (example: .com or .co.in).', 400);
   }
 
+  // Accept both the D1-facing names and the PricingConfigRow names used by
+  // AdminDomainManagement; both resolve to the same documented contract.
   const body = await parseJsonBody<{
     registrationInr?: number;
+    registrationFeeInr?: number;
     renewalInr?: number;
+    renewalFeeInr?: number;
     gstPercent?: number;
+    gstPct?: number;
     serviceFeeInr?: number;
+    managementServiceFeeInr?: number;
     isEnabled?: boolean;
     notes?: string;
+    promoNote?: string;
   }>(request);
   if (!body) return errorJson('Invalid JSON payload.', 400);
 
-  const registrationInr = Number(body.registrationInr);
-  const renewalInr = Number(body.renewalInr);
-  const gstPercent = body.gstPercent !== undefined ? Number(body.gstPercent) : 18;
-  const serviceFeeInr = body.serviceFeeInr !== undefined ? Number(body.serviceFeeInr) : 0;
+  const registrationInr = Number(body.registrationInr ?? body.registrationFeeInr);
+  const renewalInr = Number(body.renewalInr ?? body.renewalFeeInr);
+  const gstPercent = Number(body.gstPercent ?? body.gstPct ?? 18);
+  const serviceFeeInr = Number(body.serviceFeeInr ?? body.managementServiceFeeInr ?? 0);
 
   if (!Number.isFinite(registrationInr) || registrationInr < 0 || !Number.isFinite(renewalInr) || renewalInr < 0) {
     return errorJson('registrationInr and renewalInr must be non-negative numbers.', 400);
@@ -46,7 +54,7 @@ export async function onRequestPut(
 
   const isEnabled = body.isEnabled === false ? 0 : 1;
   const notes = sanitizeText(
-    body.notes || 'Indicative reference rate updated by Super Admin. Verify live checkout price at registrar.',
+    body.notes || body.promoNote || 'Indicative reference rate updated by Super Admin. Verify live checkout price at registrar.',
     300
   );
 
@@ -89,5 +97,5 @@ export async function onRequestPut(
     .bind(extension)
     .first();
 
-  return json({ pricing: saved });
+  return json({ pricing: saved ? normalizePricingConfigRow(saved) : null });
 }

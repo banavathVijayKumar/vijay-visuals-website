@@ -10,8 +10,9 @@ import {
   createDomainNotification,
   recordDomainEvent,
 } from '../../../domains/_helpers';
+import { normalizeAdminDomainRow } from '../_contract';
 
-type AdminDomainAction =
+export type CanonicalDomainAdminAction =
   | 'approve'
   | 'reject'
   | 'suspend'
@@ -21,6 +22,42 @@ type AdminDomainAction =
   | 'send_renewal_reminder'
   | 'confirm_renewal'
   | 'assign_website';
+
+/**
+ * UI-facing aliases that existed before this Pages handler was aligned with
+ * the React console. Resolution happens once, before any authorization,
+ * validation, mutation, notification, audit-log or response logic, so an alias
+ * is indistinguishable from its canonical action.
+ */
+export const DOMAIN_ACTION_ALIASES = {
+  approve_manual: 'approve',
+  reject_manual: 'reject',
+  confirm_registrar_renewal: 'confirm_renewal',
+  assign_staff: 'assign_website',
+} as const satisfies Record<string, CanonicalDomainAdminAction>;
+
+const CANONICAL_DOMAIN_ACTIONS = new Set<CanonicalDomainAdminAction>([
+  'approve',
+  'reject',
+  'suspend',
+  'reactivate',
+  'disconnect',
+  'send_dns_instructions',
+  'send_renewal_reminder',
+  'confirm_renewal',
+  'assign_website',
+]);
+
+export function resolveDomainAdminAction(input: unknown): CanonicalDomainAdminAction | null {
+  const value = typeof input === 'string' ? input.trim() : '';
+  if (CANONICAL_DOMAIN_ACTIONS.has(value as CanonicalDomainAdminAction)) {
+    return value as CanonicalDomainAdminAction;
+  }
+  if (Object.prototype.hasOwnProperty.call(DOMAIN_ACTION_ALIASES, value)) {
+    return DOMAIN_ACTION_ALIASES[value as keyof typeof DOMAIN_ACTION_ALIASES];
+  }
+  return null;
+}
 
 export async function onRequestPatch(
   context: PagesContext<{ domainId: string }>
@@ -41,7 +78,7 @@ export async function onRequestPatch(
   if (!domainRow) return errorJson('Domain not found.', 404);
 
   const body = await parseJsonBody<{
-    action?: AdminDomainAction;
+    action?: string;
     reason?: string;
     targetWebsiteId?: string;
     newExpiryDate?: string;
@@ -51,22 +88,27 @@ export async function onRequestPatch(
     return errorJson('Action is required.', 400);
   }
 
+  const action = resolveDomainAdminAction(body.action);
+  if (!action) {
+    return errorJson('Unsupported domain admin action.', 400);
+  }
+
   const reason = sanitizeText(body.reason || '', 400);
-  const actionsRequiringReason: AdminDomainAction[] = [
+  const actionsRequiringReason: CanonicalDomainAdminAction[] = [
     'reject',
     'suspend',
     'disconnect',
     'assign_website',
     'reactivate',
   ];
-  if (actionsRequiringReason.includes(body.action) && reason.length < 5) {
+  if (actionsRequiringReason.includes(action) && reason.length < 5) {
     return errorJson('A clear audit reason (at least 5 characters) is mandatory for this Super Admin action.', 400);
   }
 
   let updatedStatus = domainRow.status;
   let message = 'Action completed.';
 
-  switch (body.action) {
+  switch (action) {
     case 'approve': {
       // Honest approval: never fake SSL active if DNS/HTTPS have not passed
       updatedStatus =
@@ -240,7 +282,7 @@ export async function onRequestPatch(
     domainId,
     websiteId: domainRow.website_id,
     ownerId: domainRow.owner_id,
-    eventType: `admin_${body.action}`,
+    eventType: `admin_${action}`,
     actorRole: 'super_admin',
     actorId: auth.user.id,
     reason,
@@ -250,15 +292,18 @@ export async function onRequestPatch(
   await writeAuditLog(env, {
     actorId: auth.user.id,
     actorRole: 'super_admin',
-    action: `domain_${body.action}`,
+    action: `domain_${action}`,
     targetType: 'tenant_domain',
     targetId: String(domainId),
     details: { domainName: domainRow.domain_name, reason, updatedStatus },
   });
 
-  const refreshed = await env.DB.prepare('SELECT * FROM tenant_domains WHERE id = ? LIMIT 1')
+  const refreshed = await env.DB.prepare(
+    'SELECT id, domain_name, status, is_primary, www_mode, www_status FROM tenant_domains WHERE id = ? LIMIT 1'
+  )
     .bind(domainId)
-    .first();
+    .first<Record<string, unknown>>();
 
-  return json({ message, domain: refreshed });
+  // Return the documented admin shape, never the raw row with verification_token.
+  return json({ message, domain: refreshed ? normalizeAdminDomainRow(refreshed) : null });
 }

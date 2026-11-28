@@ -16,62 +16,49 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiFetch, getAuthAccessToken } from '../lib/api';
-
-interface AdminDomainRow {
-  id: number;
-  tenantId: number;
-  tenantName: string;
-  tenantSlug: string;
-  ownerName: string;
-  ownerEmail: string;
-  domainName: string;
-  extension: string;
-  domainType: string;
-  isPrimary: boolean;
-  wwwPreference: string;
-  wwwStatus: string;
-  registrarName: string;
-  connectionStatus: string;
-  workflowStep: number;
-  approvalStatus: string;
-  dnsStatus: string;
-  sslStatus: string;
-  expiryDate: string;
-  renewalDate: string;
-  renewalStatus: string;
-  renewalPaymentStatus: string;
-  assignedSupportStaff: string;
-  lastHealthStatus: string;
-  dnsErrorDetail: string;
-  suspendedReason: string;
-  recentErrors: Array<{ id: number; title: string; details: string; createdAt: string }>;
-}
-
-interface PricingConfigRow {
-  id: number;
-  extension: string;
-  registrationFeeInr: number;
-  renewalFeeInr: number;
-  transferFeeInr: number;
-  managementServiceFeeInr: number;
-  hostingFeeInr: number;
-  sslFeeInr: number;
-  websiteDevFeeInr: number;
-  gstPct: number;
-  isPromotional: boolean;
-  promoNote: string;
-}
+import type {
+  AdminDomainNotification,
+  AdminDomainRow,
+  PricingConfigRow,
+} from '../../functions/api/admin/domains/_contract';
 
 interface AdminDomainManagementProps {
   onNotify: (msg: string) => void;
+  /** Optional preloaded rows for local regression rendering; normal app usage fetches them. */
+  initialDomains?: AdminDomainRow[];
+  initialPricing?: PricingConfigRow[];
 }
 
-export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({ onNotify }) => {
-  const [loading, setLoading] = useState(true);
+/** Human-readable status label that is always a string, even for partial rows. */
+const formatToken = (value: unknown, fallback = 'unknown'): string => {
+  if (value === null || value === undefined) return fallback;
+  const text = String(value).trim();
+  return text ? text.replaceAll('_', ' ') : fallback;
+};
+
+/** Uppercase status label with a safe fallback for missing optional fields. */
+const formatUpperToken = (value: unknown, fallback = 'UNKNOWN'): string =>
+  formatToken(value, fallback).toUpperCase();
+
+/** Numeric workflow step that never renders NaN for a partial row. */
+const formatStep = (value: unknown): number => {
+  const step = Number(value);
+  return Number.isFinite(step) ? step : 0;
+};
+
+/** Recent-error count that tolerates a missing array from an older response. */
+const formatErrorCount = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
+
+export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({
+  onNotify,
+  initialDomains,
+  initialPricing,
+}) => {
+  const [loading, setLoading] = useState(!initialDomains);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [domains, setDomains] = useState<AdminDomainRow[]>([]);
-  const [pricing, setPricing] = useState<PricingConfigRow[]>([]);
+  const [domains, setDomains] = useState<AdminDomainRow[]>(initialDomains || []);
+  const [pricing, setPricing] = useState<PricingConfigRow[]>(initialPricing || []);
   const [summary, setSummary] = useState({
     total: 0,
     live: 0,
@@ -87,7 +74,7 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({ on
   const [activityDomain, setActivityDomain] = useState<AdminDomainRow | null>(null);
   const [activityLogs, setActivityLogs] = useState<{
     events: Array<{ id: number; actorEmail: string; severity: string; title: string; details: string; createdAt: string }>;
-    notifications: Array<{ id: number; title: string; message: string; createdAt: string }>;
+    notifications: AdminDomainNotification[];
   } | null>(null);
   const [staffDrafts, setStaffDrafts] = useState<Record<number, string>>({});
   const [reasonDrafts, setReasonDrafts] = useState<Record<number, string>>({});
@@ -152,7 +139,7 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({ on
           ...extra,
         }),
       });
-      onNotify(`Action "${action.replace(/_/g, ' ')}" completed for ${dom.domainName}.`);
+      onNotify(`Action "${formatToken(action)}" completed for ${dom.domainName}.`);
       await loadAdminDomains();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Super Admin domain action failed.');
@@ -320,29 +307,32 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({ on
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-tabular text-sm font-bold text-white">{dom.domainName}</span>
+                      <span className="font-mono-tabular text-sm font-bold text-white">
+                        {formatToken(dom.domainName, 'Unnamed domain')}
+                      </span>
                       <span className="px-2 py-0.5 rounded bg-[#181822] text-[#ECC86A] text-[10px]">
-                        {dom.tenantName} (/site/{dom.tenantSlug})
+                        {formatToken(dom.tenantName, 'Unlinked business')} (/site/{formatToken(dom.tenantSlug)})
                       </span>
                       <span className="text-[10px] uppercase font-mono-tabular text-sky-300">
-                        {dom.connectionStatus.replace(/_/g, ' ')} (Step {dom.workflowStep}/12)
+                        {formatToken(dom.connectionStatus)} (Step {formatStep(dom.workflowStep)}/12)
                       </span>
                     </div>
                     <p className="text-[11px] text-[#9E9EB2]">
-                      Owner: {dom.ownerName} ({dom.ownerEmail || 'Unlinked'}) · Registrar: {dom.registrarName}
+                      Owner: {formatToken(dom.ownerName, 'Business Owner')} ({formatToken(dom.ownerEmail, 'Unlinked')}) · Registrar:{' '}
+                      {formatToken(dom.registrarName, 'External Registrar (Customer Owned)')}
                     </p>
                     <div className="flex flex-wrap gap-3 text-[11px] font-mono-tabular">
                       <span className={dom.dnsStatus === 'verified' ? 'text-emerald-400' : 'text-amber-300'}>
-                        DNS: {dom.dnsStatus.toUpperCase()}
+                        DNS: {formatUpperToken(dom.dnsStatus)}
                       </span>
                       <span className={dom.sslStatus === 'active' ? 'text-emerald-400' : 'text-amber-300'}>
-                        SSL: {dom.sslStatus.toUpperCase()}
+                        SSL: {formatUpperToken(dom.sslStatus)}
                       </span>
                       <span className={dom.lastHealthStatus === 'healthy' ? 'text-emerald-400' : 'text-[#A5A5B8]'}>
-                        Health: {dom.lastHealthStatus.toUpperCase()}
+                        Health: {formatUpperToken(dom.lastHealthStatus)}
                       </span>
                       <span className="text-[#C4C4D4]">
-                        Expiry: {dom.expiryDate || 'Not set'} ({dom.renewalStatus.replace(/_/g, ' ')})
+                        Expiry: {formatToken(dom.expiryDate, 'Not set')} ({formatToken(dom.renewalStatus)})
                       </span>
                     </div>
                     {dom.dnsErrorDetail && (
@@ -359,7 +349,7 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({ on
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2C2C3C] text-white hover:border-[#D4AF37]"
                   >
                     <History className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>Logs & History ({dom.recentErrors.length} err)</span>
+                    <span>Logs & History ({formatErrorCount(dom.recentErrors)} err)</span>
                   </button>
                 </div>
 

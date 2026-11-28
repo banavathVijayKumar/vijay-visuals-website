@@ -22,82 +22,19 @@ import { requireTenantOwnerAccess } from '../../../../_tenantAccess';
 import {
   TenantDomainRow,
   buildDnsInstructions,
+  connectionStatusFor,
   createDomainNotification,
+  domainKind,
   generateVerificationToken,
+  healthStatusFromCheck,
   normalizeAndValidateDomain,
   recordDomainEvent,
   runRenewalScanForDomains,
+  workflowStepFor,
 } from '../../../../domains/_helpers';
-
-const MULTI_PART_TLDS = [
-  '.co.in',
-  '.com.au',
-  '.co.uk',
-  '.org.in',
-  '.net.in',
-  '.gov.in',
-  '.ac.in',
-  '.gen.in',
-  '.firm.in',
-  '.ind.in',
-];
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
-}
-
-function domainKind(domainName: string): { extension: string; domainType: 'root' | 'subdomain' } {
-  const lower = String(domainName || '').toLowerCase();
-  const labels = lower.split('.').filter(Boolean);
-  const multiTld = MULTI_PART_TLDS.find((ext) => lower.endsWith(ext));
-  const extension = multiTld || (labels.length > 0 ? `.${labels[labels.length - 1]}` : '');
-  const tldLabelCount = multiTld ? 2 : 1;
-  return {
-    extension,
-    domainType: labels.length > tldLabelCount + 1 ? 'subdomain' : 'root',
-  };
-}
-
-function connectionStatusFor(status: string): string {
-  switch (String(status || '')) {
-    case 'live':
-      return 'live';
-    case 'ssl_pending':
-      return 'ssl_provisioning';
-    case 'dns_verified':
-      return 'ownership_verified';
-    case 'dns_error':
-    case 'ssl_error':
-    case 'rejected':
-      return 'error';
-    case 'suspended':
-      return 'suspended';
-    case 'disconnected':
-      return 'disconnected';
-    case 'expiring_soon':
-    case 'expired':
-      return String(status);
-    default:
-      return 'dns_pending';
-  }
-}
-
-function workflowStepFor(connectionStatus: string): number {
-  if (connectionStatus === 'live') return 12;
-  if (connectionStatus === 'ssl_provisioning') return 9;
-  if (connectionStatus === 'ownership_verified') return 7;
-  if (connectionStatus === 'error') return 6;
-  return 4;
-}
-
-function healthStatusFromCheck(check: Record<string, any> | null | undefined): string {
-  if (!check) return 'pending';
-  const routing = Boolean(check.cname_matched || check.a_record_matched || check.www_matched);
-  const dnsOk = Boolean(check.txt_matched && routing);
-  const httpsOk = Boolean(check.https_reachable);
-  if (dnsOk && httpsOk) return 'healthy';
-  if (dnsOk || httpsOk) return 'degraded';
-  return 'down';
 }
 
 export function mapHealthCheckRow(

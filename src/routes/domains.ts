@@ -17,8 +17,40 @@ import {
 } from '../db/schema.ts';
 import { AuthRequest, optionalAuth, requireAuth } from '../middleware/auth.ts';
 import { createApiRateLimiter } from '../middleware/rateLimit.ts';
+import {
+  ADMIN_DIAGNOSTIC_REDACTED,
+  toSafeAdminDomainEvent,
+  toSafeAdminHealthCheck,
+  toSafeAdminNotification,
+} from '../../functions/api/admin/domains/_contract';
 
 const MULTI_PART_TLDS = ['.co.in', '.org.in', '.net.in', '.firm.in', '.gen.in', '.ind.in', '.ac.in', '.edu.in', '.gov.in', '.co.uk', '.com.au'];
+
+/**
+ * Super Admin responses must never echo the DNS ownership token or raw
+ * verification diagnostics, which can contain that token in free text.
+ */
+const withoutDomainToken = <T extends Record<string, any>>(
+  domain: T
+): Omit<T, 'verificationToken' | 'verification_token' | 'dnsInstructions'> => {
+  const { verificationToken, verification_token, dnsInstructions, ...safe } = domain;
+  void verificationToken;
+  void verification_token;
+  void dnsInstructions;
+  const redact = (value: unknown) => (value ? ADMIN_DIAGNOSTIC_REDACTED : '');
+  return {
+    ...safe,
+    ...(Object.prototype.hasOwnProperty.call(safe, 'dnsErrorDetail')
+      ? { dnsErrorDetail: redact(safe.dnsErrorDetail) }
+      : {}),
+    ...(Object.prototype.hasOwnProperty.call(safe, 'suspendedReason')
+      ? { suspendedReason: redact(safe.suspendedReason) }
+      : {}),
+    ...(Object.prototype.hasOwnProperty.call(safe, 'lastError')
+      ? { lastError: redact(safe.lastError) }
+      : {}),
+  } as Omit<T, 'verificationToken' | 'verification_token' | 'dnsInstructions'>;
+};
 
 const PLATFORM_RESERVED_HOSTS = [
   'localhost',
@@ -1744,13 +1776,15 @@ export function createDomainsRouter() {
       let enriched = allDomains.map((d) => {
         const tenant = tenantMap.get(d.tenantId);
         const owner = tenant?.ownerUserId ? userMap.get(tenant.ownerUserId) : undefined;
-        const latestHealthCheck = allChecks.find((c) => c.domainId === d.id) || null;
+        const matchedCheck = allChecks.find((c) => c.domainId === d.id);
+        const latestHealthCheck = matchedCheck ? toSafeAdminHealthCheck(matchedCheck) : null;
         const recentErrors = allEvents
           .filter((e) => e.domainId === d.id && (e.severity === 'error' || e.eventType === 'error'))
-          .slice(0, 5);
+          .slice(0, 5)
+          .map((e) => toSafeAdminDomainEvent(e));
 
         return {
-          ...d,
+          ...withoutDomainToken(d),
           tenantName: tenant?.name || `Tenant #${d.tenantId}`,
           tenantSlug: tenant?.slug || '',
           ownerName: owner?.name || 'Business Owner',
@@ -1801,11 +1835,57 @@ export function createDomainsRouter() {
       if (!assertSuperAdmin(req, res)) return;
       const domainId = Number(req.params.domainId);
       const [events, healthChecks, notifications] = await Promise.all([
-        db.select().from(domainEvents).where(eq(domainEvents.domainId, domainId)).orderBy(desc(domainEvents.createdAt)).limit(60),
-        db.select().from(domainHealthChecks).where(eq(domainHealthChecks.domainId, domainId)).orderBy(desc(domainHealthChecks.checkedAt)).limit(25),
-        db.select().from(domainNotifications).where(eq(domainNotifications.domainId, domainId)).orderBy(desc(domainNotifications.createdAt)).limit(40),
+        // Metadata only: details/metadataJson can contain the DNS token.
+        db.select({
+          id: domainEvents.id,
+          domainId: domainEvents.domainId,
+          actorEmail: domainEvents.actorEmail,
+          actorRole: domainEvents.actorRole,
+          eventType: domainEvents.eventType,
+          severity: domainEvents.severity,
+          title: domainEvents.title,
+          createdAt: domainEvents.createdAt,
+        })
+          .from(domainEvents)
+          .where(eq(domainEvents.domainId, domainId))
+          .orderBy(desc(domainEvents.createdAt))
+          .limit(60),
+        // Metadata only: errorSummary/observedRecordsJson can contain the token.
+        db.select({
+          id: domainHealthChecks.id,
+          domainId: domainHealthChecks.domainId,
+          dnsHealthy: domainHealthChecks.dnsHealthy,
+          sslHealthy: domainHealthChecks.sslHealthy,
+          httpsAvailable: domainHealthChecks.httpsAvailable,
+          httpStatusCode: domainHealthChecks.httpStatusCode,
+          wwwRedirectHealthy: domainHealthChecks.wwwRedirectHealthy,
+          responseTimeMs: domainHealthChecks.responseTimeMs,
+          sslIssuer: domainHealthChecks.sslIssuer,
+          sslValidTo: domainHealthChecks.sslValidTo,
+          checkedAt: domainHealthChecks.checkedAt,
+        })
+          .from(domainHealthChecks)
+          .where(eq(domainHealthChecks.domainId, domainId))
+          .orderBy(desc(domainHealthChecks.checkedAt))
+          .limit(25),
+        // Metadata only: message/title can contain the DNS verification token.
+        db.select({
+          id: domainNotifications.id,
+          notificationType: domainNotifications.notificationType,
+          milestoneKey: domainNotifications.milestoneKey,
+          isRead: domainNotifications.isRead,
+          createdAt: domainNotifications.createdAt,
+        })
+          .from(domainNotifications)
+          .where(eq(domainNotifications.domainId, domainId))
+          .orderBy(desc(domainNotifications.createdAt))
+          .limit(40),
       ]);
-      res.json({ events, healthChecks, notifications });
+      res.json({
+        events: events.map((e) => toSafeAdminDomainEvent(e)),
+        healthChecks: healthChecks.map((h) => toSafeAdminHealthCheck(h)),
+        notifications: notifications.map((n) => toSafeAdminNotification(n)),
+      });
     } catch (error) {
       console.error('GET admin domain activity failed:', error);
       res.status(500).json({ error: 'Failed to load domain activity logs.' });
@@ -1958,7 +2038,7 @@ export function createDomainsRouter() {
         details: `${existing.domainName}: ${eventTitle} ${eventDetails}`.trim(),
       });
 
-      res.json({ domain: updated });
+      res.json({ domain: updated ? withoutDomainToken(updated) : null });
     } catch (error) {
       console.error('PATCH admin domain action failed:', error);
       res.status(500).json({ error: 'Unable to execute Super Admin domain action.' });

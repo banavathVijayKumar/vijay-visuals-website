@@ -153,8 +153,11 @@ function isUsableSupabaseConfig(url: string, anonKey: string): boolean {
   return cleanUrl.startsWith('https://') && cleanKey.length >= 20;
 }
 
-const buildSupabaseUrl = normalizeSupabaseUrl(String(import.meta.env.VITE_SUPABASE_URL || ''));
-const buildSupabaseAnonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+// Vite injects import.meta.env in the browser; Node-based regression tests
+// import this module without that object, so read it defensively.
+const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env || {};
+const buildSupabaseUrl = normalizeSupabaseUrl(String(viteEnv.VITE_SUPABASE_URL || ''));
+const buildSupabaseAnonKey = String(viteEnv.VITE_SUPABASE_ANON_KEY || '').trim();
 const browserHostname = typeof window === 'undefined' ? '' : window.location.hostname;
 
 // Preview must use the authoritative runtime config from /api/auth/config.
