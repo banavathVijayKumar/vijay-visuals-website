@@ -71,6 +71,142 @@ function groupCounts(source: Row[], key: string): Record<string, number> {
   return output;
 }
 
+// ============================================================================
+// PAYMENT ENVIRONMENT SAFETY
+// Missing, malformed, or unrecognised values are always "Unknown". Only an
+// explicit sandbox/test or production/live value is classified. Sandbox rows
+// are never included in the Live revenue totals.
+// ============================================================================
+
+type PaymentEnvironmentKey = 'sandbox' | 'live' | 'unknown';
+
+type PaymentEnvironmentTotals = {
+  revenue: number;
+  paidCount: number;
+  failedCount: number;
+  pendingCount: number;
+  refundedCount: number;
+  refundAmount: number;
+};
+
+type MonthlyEnvironmentRevenue = {
+  month: string;
+  amount: number;
+  environment: PaymentEnvironmentKey;
+  environmentLabel: string;
+};
+
+const PAYMENT_ENVIRONMENT_LABELS: Record<PaymentEnvironmentKey, string> = {
+  sandbox: 'Sandbox',
+  live: 'Live',
+  unknown: 'Unknown',
+};
+
+function paymentEnvironmentKey(value: unknown): PaymentEnvironmentKey {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'sandbox' || raw === 'test' || raw === 'testing') return 'sandbox';
+  if (raw === 'production' || raw === 'live') return 'live';
+  return 'unknown';
+}
+
+function paymentEnvironmentLabel(key: PaymentEnvironmentKey): string {
+  return PAYMENT_ENVIRONMENT_LABELS[key];
+}
+
+function paymentStatusBucket(
+  value: unknown
+): 'paid' | 'failed' | 'pending' | 'refunded' | 'other' {
+  const status = String(value ?? '').trim().toUpperCase();
+  if (status === 'PAID') return 'paid';
+  if (status === 'FAILED') return 'failed';
+  if (status === 'CREATED' || status === 'PENDING') return 'pending';
+  if (status === 'REFUNDED') return 'refunded';
+  return 'other';
+}
+
+function emptyEnvironmentTotals(): PaymentEnvironmentTotals {
+  return {
+    revenue: 0,
+    paidCount: 0,
+    failedCount: 0,
+    pendingCount: 0,
+    refundedCount: 0,
+    refundAmount: 0,
+  };
+}
+
+function buildEnvironmentTotals(
+  source: Row[]
+): Record<PaymentEnvironmentKey, PaymentEnvironmentTotals> {
+  const output: Record<PaymentEnvironmentKey, PaymentEnvironmentTotals> = {
+    sandbox: emptyEnvironmentTotals(),
+    live: emptyEnvironmentTotals(),
+    unknown: emptyEnvironmentTotals(),
+  };
+
+  for (const row of source) {
+    const key = paymentEnvironmentKey(row.environment);
+    const bucket = paymentStatusBucket(row.status);
+    const amount = money(row.amount);
+    const count = num(row.cnt ?? row.count ?? 0);
+    const totals = output[key];
+
+    if (bucket === 'paid') {
+      totals.revenue = money(totals.revenue + amount);
+      totals.paidCount += count;
+    } else if (bucket === 'failed') {
+      totals.failedCount += count;
+    } else if (bucket === 'pending') {
+      totals.pendingCount += count;
+    } else if (bucket === 'refunded') {
+      totals.refundedCount += count;
+      totals.refundAmount = money(totals.refundAmount + amount);
+    }
+  }
+
+  return output;
+}
+
+function buildMonthlyRevenueByEnvironment(
+  source: Row[]
+): Record<PaymentEnvironmentKey, MonthlyEnvironmentRevenue[]> {
+  const output: Record<PaymentEnvironmentKey, MonthlyEnvironmentRevenue[]> = {
+    sandbox: [],
+    live: [],
+    unknown: [],
+  };
+
+  for (const row of source) {
+    const key = paymentEnvironmentKey(row.environment);
+    output[key].push({
+      month: String(row.month ?? ''),
+      amount: money(row.amount),
+      environment: key,
+      environmentLabel: paymentEnvironmentLabel(key),
+    });
+  }
+
+  return output;
+}
+
+function configuredPaymentEnvironment(env: unknown): PaymentEnvironmentKey {
+  if (!env || typeof env !== 'object') return 'unknown';
+  const source = env as Record<string, unknown>;
+  let raw = typeof source.CASHFREE_ENV === 'string' ? source.CASHFREE_ENV.trim() : '';
+
+  if (!raw) {
+    for (const key of Object.keys(source)) {
+      if (key.trim() === 'CASHFREE_ENV') {
+        const value = source[key];
+        if (typeof value === 'string' && value.trim()) raw = value.trim();
+        break;
+      }
+    }
+  }
+
+  return paymentEnvironmentKey(raw);
+}
+
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
   const auth = await requireOwner(request, env);
@@ -101,11 +237,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     publishedWebsites,
     allStores,
     activeSubscriptions,
-    paidRevenue,
-    pendingPayments,
-    cashfreeSuccess,
-    cashfreeFailed,
-    cashfreeRefunded,
     settledAmount,
     pendingSettlementAmount,
     refundCount,
@@ -122,11 +253,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     scalar(db, `SELECT COUNT(*) AS cnt FROM customer_website_publications WHERE status = 'published'`),
     scalar(db, `SELECT COUNT(DISTINCT website_id) AS cnt FROM store_products`),
     scalar(db, `SELECT COUNT(*) AS cnt FROM tenant_subscriptions WHERE status = 'active'`),
-    scalar(db, `SELECT COALESCE(SUM(amount_inr), 0) AS cnt FROM cashfree_payments WHERE status = 'PAID'`),
-    scalar(db, `SELECT COUNT(*) AS cnt FROM cashfree_payments WHERE status IN ('CREATED', 'PENDING')`),
-    scalar(db, `SELECT COUNT(*) AS cnt FROM cashfree_payments WHERE status = 'PAID'`),
-    scalar(db, `SELECT COUNT(*) AS cnt FROM cashfree_payments WHERE status = 'FAILED'`),
-    scalar(db, `SELECT COUNT(*) AS cnt FROM cashfree_payments WHERE status = 'REFUNDED'`),
     scalar(db, `SELECT COALESCE(SUM(seller_payable_inr), 0) AS cnt FROM cashfree_seller_settlements WHERE settlement_status = 'settled'`),
     scalar(db, `SELECT COALESCE(SUM(seller_payable_inr), 0) AS cnt FROM cashfree_seller_settlements WHERE settlement_status IN ('pending_activation', 'on_hold')`),
     scalar(db, `SELECT COUNT(*) AS cnt FROM refunds`),
@@ -146,7 +272,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     websiteStatusRows,
     proposalStatusRows,
     staffRoleRows,
-    monthlyRevenue,
     recentPayments,
     recentActivity,
     backupStatusRows,
@@ -160,14 +285,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     rows(db, `SELECT staff_role, COUNT(*) AS cnt FROM platform_staff WHERE is_active = 1 GROUP BY staff_role`),
     rows(
       db,
-      `SELECT substr(created_at, 1, 7) AS month, COALESCE(SUM(amount_inr), 0) AS amount
-       FROM cashfree_payments
-       WHERE status = 'PAID' AND created_at >= date('now', '-5 months')
-       GROUP BY month ORDER BY month`
-    ),
-    rows(
-      db,
-      `SELECT id, entity_type, amount_inr, currency, status, created_at
+      `SELECT id, entity_type, amount_inr, currency, status, created_at, environment
        FROM cashfree_payments ORDER BY created_at DESC LIMIT 12`
     ),
     rows(
@@ -178,6 +296,47 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     rows(db, `SELECT status, COUNT(*) AS cnt FROM backup_audit_records GROUP BY status`),
     scalar(db, `SELECT COUNT(*) AS cnt FROM vv_audit_log`),
   ]);
+
+  const [environmentStatusRows, monthlyEnvironmentRows] = await Promise.all([
+    rows(
+      db,
+      `SELECT environment, status, COUNT(*) AS cnt, COALESCE(SUM(amount_inr), 0) AS amount
+       FROM cashfree_payments GROUP BY environment, status`
+    ),
+    rows(
+      db,
+      `SELECT environment, substr(created_at, 1, 7) AS month, COALESCE(SUM(amount_inr), 0) AS amount
+       FROM cashfree_payments
+       WHERE status = 'PAID' AND created_at >= date('now', '-5 months')
+       GROUP BY environment, month ORDER BY month`
+    ),
+  ]);
+
+  const environmentTotals = buildEnvironmentTotals(environmentStatusRows);
+  const monthlyRevenueByEnvironment = buildMonthlyRevenueByEnvironment(monthlyEnvironmentRows);
+  const configuredMode = configuredPaymentEnvironment(env);
+
+  // Live revenue is the only revenue that may be presented as business revenue.
+  // Sandbox and Unknown totals are reported separately below.
+  const paidRevenue = environmentTotals.live.revenue;
+  const sandboxRevenue = environmentTotals.sandbox.revenue;
+  const unknownRevenue = environmentTotals.unknown.revenue;
+  const cashfreeSuccess =
+    environmentTotals.live.paidCount +
+    environmentTotals.sandbox.paidCount +
+    environmentTotals.unknown.paidCount;
+  const cashfreeFailed =
+    environmentTotals.live.failedCount +
+    environmentTotals.sandbox.failedCount +
+    environmentTotals.unknown.failedCount;
+  const cashfreeRefunded =
+    environmentTotals.live.refundedCount +
+    environmentTotals.sandbox.refundedCount +
+    environmentTotals.unknown.refundedCount;
+  const pendingPayments =
+    environmentTotals.live.pendingCount +
+    environmentTotals.sandbox.pendingCount +
+    environmentTotals.unknown.pendingCount;
 
   const [superAdmins, platformStaff, activePlans, totalPlans, lifetimeEntitlements] =
     await Promise.all([
@@ -196,6 +355,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   return jsonResponse(
     {
       ok: true,
+      paymentEnvironment: {
+        configuredMode,
+        configuredLabel: paymentEnvironmentLabel(configuredMode),
+        source: 'CASHFREE_ENV',
+        policy:
+          'Sandbox test payments and Unknown-mode records are reported separately and are never counted as Live revenue.',
+      },
       owner: {
         fullName: PLATFORM_OWNER_FULL_NAME,
         email: PLATFORM_OWNER_EMAIL,
@@ -212,6 +378,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         activeSubscriptions,
         lifetimeEntitlements,
         totalRevenue: money(paidRevenue),
+        liveRevenue: money(paidRevenue),
+        sandboxRevenue: money(sandboxRevenue),
+        unknownRevenue: money(unknownRevenue),
         pendingPayments,
         monthlyGrowthPercent: growthPercent,
         currentMonthUsers: currentUsers,
@@ -224,6 +393,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           refunded: cashfreeRefunded,
           pending: pendingPayments,
           totalRevenue: money(paidRevenue),
+          sandboxRevenue: money(sandboxRevenue),
+          unknownRevenue: money(unknownRevenue),
+          environmentTotals,
         },
         settlements: {
           settledAmount: money(settledAmount),
@@ -236,18 +408,21 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           expenses,
           netProfit,
         },
-        monthlyRevenue: monthlyRevenue.map((r) => ({
-          month: String(r.month ?? ''),
-          amount: money(r.amount),
-        })),
-        recentPayments: recentPayments.map((r) => ({
-          id: num(r.id),
-          entityType: String(r.entity_type ?? ''),
-          amount: money(r.amount_inr),
-          currency: String(r.currency ?? 'INR'),
-          status: String(r.status ?? ''),
-          createdAt: String(r.created_at ?? ''),
-        })),
+        monthlyRevenue: monthlyRevenueByEnvironment.live,
+        monthlyRevenueByEnvironment,
+        recentPayments: recentPayments.map((r) => {
+          const key = paymentEnvironmentKey(r.environment);
+          return {
+            id: num(r.id),
+            entityType: String(r.entity_type ?? ''),
+            amount: money(r.amount_inr),
+            currency: String(r.currency ?? 'INR'),
+            status: String(r.status ?? ''),
+            createdAt: String(r.created_at ?? ''),
+            environment: key,
+            environmentLabel: paymentEnvironmentLabel(key),
+          };
+        }),
       },
       customers: {
         total: totalCustomers,

@@ -32,8 +32,46 @@ import { OwnerTemplatePricing } from './OwnerTemplatePricing';
 
 const OWNER_EMAIL = 'vk66278@gmail.com';
 
+type PaymentEnvironmentKey = 'live' | 'sandbox' | 'unknown';
+
+const PAYMENT_ENVIRONMENT_KEYS: PaymentEnvironmentKey[] = ['live', 'sandbox', 'unknown'];
+
+const PAYMENT_ENVIRONMENT_LABELS: Record<PaymentEnvironmentKey, string> = {
+  live: 'Live',
+  sandbox: 'Sandbox (test)',
+  unknown: 'Unknown',
+};
+
+const PAYMENT_ENVIRONMENT_BADGES: Record<PaymentEnvironmentKey, string> = {
+  live: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
+  sandbox: 'border-amber-300/30 bg-amber-300/10 text-amber-200',
+  unknown: 'border-slate-400/30 bg-slate-400/10 text-slate-200',
+};
+
+type EnvironmentTotals = {
+  revenue: number;
+  paidCount: number;
+  failedCount: number;
+  pendingCount: number;
+  refundedCount: number;
+  refundAmount: number;
+};
+
+type MonthlyEnvironmentRevenue = {
+  month: string;
+  amount: number;
+  environment: PaymentEnvironmentKey;
+  environmentLabel: string;
+};
+
 interface OwnerDashboardData {
   ok: boolean;
+  paymentEnvironment: {
+    configuredMode: PaymentEnvironmentKey;
+    configuredLabel: string;
+    source: string;
+    policy: string;
+  };
   owner: { fullName: string; email: string; title: string };
   overview: {
     totalCustomers: number;
@@ -46,6 +84,9 @@ interface OwnerDashboardData {
     activeSubscriptions: number;
     lifetimeEntitlements: number;
     totalRevenue: number;
+    liveRevenue: number;
+    sandboxRevenue: number;
+    unknownRevenue: number;
     pendingPayments: number;
     monthlyGrowthPercent: number;
     currentMonthUsers: number;
@@ -58,12 +99,16 @@ interface OwnerDashboardData {
       refunded: number;
       pending: number;
       totalRevenue: number;
+      sandboxRevenue: number;
+      unknownRevenue: number;
+      environmentTotals: Record<PaymentEnvironmentKey, EnvironmentTotals>;
     };
     settlements: { settledAmount: number; pendingAmount: number };
     refunds: { count: number; amount: number };
     expenses: { count: number; amount: number };
     profitAndLoss: { revenue: number; expenses: number; netProfit: number };
-    monthlyRevenue: Array<{ month: string; amount: number }>;
+    monthlyRevenue: MonthlyEnvironmentRevenue[];
+    monthlyRevenueByEnvironment: Record<PaymentEnvironmentKey, MonthlyEnvironmentRevenue[]>;
     recentPayments: Array<{
       id: number;
       entityType: string;
@@ -71,6 +116,8 @@ interface OwnerDashboardData {
       currency: string;
       status: string;
       createdAt: string;
+      environment: PaymentEnvironmentKey;
+      environmentLabel: string;
     }>;
   };
   customers: {
@@ -204,6 +251,46 @@ function CountGrid({ values }: { values: Record<string, number> }) {
   );
 }
 
+type RevenueChartPoint = MonthlyEnvironmentRevenue & { width: string };
+
+function EnvironmentBadge({ environment }: { environment: PaymentEnvironmentKey }) {
+  const safeKey: PaymentEnvironmentKey = PAYMENT_ENVIRONMENT_KEYS.includes(environment)
+    ? environment
+    : 'unknown';
+  return (
+    <span
+      className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${PAYMENT_ENVIRONMENT_BADGES[safeKey]}`}
+    >
+      {PAYMENT_ENVIRONMENT_LABELS[safeKey]}
+    </span>
+  );
+}
+
+function RevenueSeries({ title, rows }: { title: string; rows: RevenueChartPoint[] }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">{title}</p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-[#8E8EA2]">No successful {title.toLowerCase()} payments recorded yet.</p>
+      ) : (
+        <div className="space-y-3">
+          {rows.map((item) => (
+            <div key={`${item.environment}-${item.month}`} className="grid grid-cols-[64px_1fr_100px] items-center gap-3">
+              <span className="text-xs text-[#8E8EA2]">{item.month}</span>
+              <div className="h-2 rounded-full bg-[#1A1A26]">
+                <div className="h-2 rounded-full bg-gold-gradient" style={{ width: item.width }} />
+              </div>
+              <span className="font-mono-tabular text-right text-xs text-white">
+                {formatMoney(item.amount)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface BusinessOwnerDashboardProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
   onGoDashboards: () => void;
@@ -241,12 +328,22 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
   }, [load]);
 
   const revenueChart = useMemo(() => {
-    const series = data?.finance.monthlyRevenue || [];
-    const max = Math.max(...series.map((item) => item.amount), 1);
-    return series.map((item) => ({
-      ...item,
-      width: `${Math.max((item.amount / max) * 100, 2)}%`,
-    }));
+    const output: Record<PaymentEnvironmentKey, RevenueChartPoint[]> = {
+      live: [],
+      sandbox: [],
+      unknown: [],
+    };
+
+    for (const key of PAYMENT_ENVIRONMENT_KEYS) {
+      const series = data?.finance.monthlyRevenueByEnvironment?.[key] || [];
+      const max = Math.max(...series.map((item) => item.amount), 1);
+      output[key] = series.map((item) => ({
+        ...item,
+        width: `${Math.max((item.amount / max) * 100, 2)}%`,
+      }));
+    }
+
+    return output;
   }, [data]);
 
   if (loading) {
@@ -347,29 +444,27 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 <StatCard label="Websites" value={data.overview.totalWebsites} icon={Globe2} />
                 <StatCard label="Stores" value={data.overview.allStores} icon={Store} />
                 <StatCard label="Active Subs" value={data.overview.activeSubscriptions} icon={BadgeCheck} />
-                <StatCard label="Revenue" value={formatMoney(data.overview.totalRevenue)} icon={CircleDollarSign} accent />
+                <StatCard label="Live revenue" value={formatMoney(data.overview.liveRevenue)} icon={CircleDollarSign} accent />
+                <StatCard label="Sandbox (test)" value={formatMoney(data.overview.sandboxRevenue)} icon={CreditCard} />
+                <StatCard label="Unknown mode" value={formatMoney(data.overview.unknownRevenue)} icon={Activity} />
                 <StatCard label="Pending" value={data.overview.pendingPayments} icon={CreditCard} />
                 <StatCard label="Growth" value={`${data.overview.monthlyGrowthPercent}%`} icon={BarChart3} />
                 <StatCard label="Published" value={data.overview.publishedWebsites} icon={Globe2} />
               </div>
-              <Panel title="Revenue trajectory" subtitle="Cashfree successful payments by month">
-                <div className="space-y-3">
-                  {revenueChart.length === 0 ? (
-                    <p className="text-sm text-[#8E8EA2]">No successful payments recorded yet.</p>
-                  ) : (
-                    revenueChart.map((item) => (
-                      <div key={item.month} className="grid grid-cols-[64px_1fr_100px] items-center gap-3">
-                        <span className="text-xs text-[#8E8EA2]">{item.month}</span>
-                        <div className="h-2 rounded-full bg-[#1A1A26]">
-                          <div className="h-2 rounded-full bg-gold-gradient" style={{ width: item.width }} />
-                        </div>
-                        <span className="font-mono-tabular text-right text-xs text-white">
-                          {formatMoney(item.amount)}
-                        </span>
-                      </div>
-                    ))
-                  )}
+              <Panel
+                title="Revenue trajectory by payment mode"
+                subtitle={`Configured Cashfree mode: ${data.paymentEnvironment.configuredLabel}. Sandbox test payments are never included in Live revenue.`}
+              >
+                <div className="space-y-6">
+                  {PAYMENT_ENVIRONMENT_KEYS.map((key) => (
+                    <RevenueSeries
+                      key={key}
+                      title={PAYMENT_ENVIRONMENT_LABELS[key]}
+                      rows={revenueChart[key]}
+                    />
+                  ))}
                 </div>
+                <p className="mt-5 text-xs text-[#8E8EA2]">{data.paymentEnvironment.policy}</p>
               </Panel>
             </div>
           ) : null}
@@ -377,30 +472,44 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
           {module === 'finance' ? (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                <StatCard label="Cashfree paid" value={data.finance.cashfree.successful} icon={CreditCard} accent />
+                <StatCard label="Cashfree paid (all modes)" value={data.finance.cashfree.successful} icon={CreditCard} accent />
                 <StatCard label="Failed" value={data.finance.cashfree.failed} icon={Activity} />
                 <StatCard label="Refunds" value={data.finance.refunds.count} icon={Coins} />
-                <StatCard label="Net profit" value={formatMoney(data.finance.profitAndLoss.netProfit)} icon={CircleDollarSign} accent />
+                <StatCard label="Live net (est.)" value={formatMoney(data.finance.profitAndLoss.netProfit)} icon={CircleDollarSign} accent />
                 <StatCard label="Expenses" value={formatMoney(data.finance.expenses.amount)} icon={WalletCards} />
                 <StatCard label="Settled" value={formatMoney(data.finance.settlements.settledAmount)} icon={BadgeCheck} />
                 <StatCard label="Pending settle" value={formatMoney(data.finance.settlements.pendingAmount)} icon={CreditCard} />
                 <StatCard label="Refund value" value={formatMoney(data.finance.refunds.amount)} icon={Coins} />
               </div>
+              <Panel
+                title="Payment environment"
+                subtitle={`Configured Cashfree mode: ${data.paymentEnvironment.configuredLabel}. Revenue totals are separated by mode.`}
+              >
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <StatCard label="Live revenue" value={formatMoney(data.finance.cashfree.totalRevenue)} icon={CircleDollarSign} accent />
+                  <StatCard label="Sandbox (test) revenue" value={formatMoney(data.finance.cashfree.sandboxRevenue)} icon={CreditCard} />
+                  <StatCard label="Unknown revenue" value={formatMoney(data.finance.cashfree.unknownRevenue)} icon={Activity} />
+                </div>
+                <p className="mt-4 text-xs text-[#8E8EA2]">
+                  Sandbox test payments and Unknown-mode records are never counted as Live revenue or Live net (est.).
+                </p>
+              </Panel>
               <Panel title="Cashfree records" subtitle="Aggregate-safe fields only; no customer or bank details">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-left text-xs">
+                  <table className="w-full min-w-[680px] text-left text-xs">
                     <thead className="text-[#77778A]">
                       <tr>
                         <th className="py-2">Order</th>
                         <th className="py-2">Type</th>
                         <th className="py-2">Amount</th>
                         <th className="py-2">Status</th>
+                        <th className="py-2">Mode</th>
                         <th className="py-2">Created</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#1D1D28] text-[#D7D7E2]">
                       {data.finance.recentPayments.length === 0 ? (
-                        <tr><td colSpan={5} className="py-4 text-[#8E8EA2]">No payment records yet.</td></tr>
+                        <tr><td colSpan={6} className="py-4 text-[#8E8EA2]">No payment records yet.</td></tr>
                       ) : (
                         data.finance.recentPayments.map((payment) => (
                           <tr key={payment.id}>
@@ -408,6 +517,7 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                             <td className="py-2">{payment.entityType.replaceAll('_', ' ')}</td>
                             <td className="py-2 font-mono-tabular">{formatMoney(payment.amount)}</td>
                             <td className="py-2">{payment.status}</td>
+                            <td className="py-2"><EnvironmentBadge environment={payment.environment} /></td>
                             <td className="py-2 text-[#8E8EA2]">{payment.createdAt}</td>
                           </tr>
                         ))
