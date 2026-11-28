@@ -134,21 +134,75 @@ export interface AdminDomainEvent {
 
 export function toSafeAdminDomainEvent(row: object): AdminDomainEvent {
   const source = row as UnknownRow;
+  // D1 domain_events stores diagnostics in reason/details_json; Express/Supabase
+  // uses details/metadata_json. Neither raw value is ever returned to clients.
   const hasDiagnostic = Boolean(
-    firstOf(source, 'reason', 'details', 'error_summary', 'errorSummary', 'last_error', 'lastError')
+    firstOf(
+      source,
+      'reason',
+      'details',
+      'details_json',
+      'detailsJson',
+      'metadata_json',
+      'metadataJson',
+      'error_summary',
+      'errorSummary',
+      'last_error',
+      'lastError'
+    )
   );
+  const eventType = toText(firstOf(source, 'event_type', 'eventType'), 'domain_event');
   return {
     id: toNumber(firstOf(source, 'id')),
     domainId: toNumber(firstOf(source, 'domain_id', 'domainId')),
-    actorEmail: toText(firstOf(source, 'actor_email', 'actorEmail'), 'system'),
-    actorRole: toText(firstOf(source, 'actor_role', 'actorRole'), 'system'),
-    eventType: toText(firstOf(source, 'event_type', 'eventType'), 'domain_event'),
-    severity: toText(firstOf(source, 'severity'), 'info'),
-    title: toText(firstOf(source, 'title'), 'Domain event'),
+    actorEmail: safeActorLabel(firstOf(source, 'actor_email', 'actorEmail', 'actor_id', 'actorId')),
+    actorRole: safeActorLabel(firstOf(source, 'actor_role', 'actorRole')),
+    eventType,
+    severity: safeEventSeverity(firstOf(source, 'severity'), eventType),
+    title: safeEventTitle(firstOf(source, 'title'), eventType),
     details: hasDiagnostic ? ADMIN_DIAGNOSTIC_REDACTED : '',
     createdAt: toText(firstOf(source, 'created_at', 'createdAt')),
   };
 }
+
+/**
+ * D1 has no severity/title columns on domain_events. Derive safe display values
+ * from the enum-like event_type instead of reading token-bearing reason text.
+ */
+const safeEventSeverity = (explicit: unknown, eventType: string): string => {
+  const value = toText(explicit);
+  if (['info', 'warning', 'error', 'critical'].includes(value)) return value;
+  if (!/^[a-z0-9_]+$/.test(eventType)) return 'info';
+  if (/fail|error|reject|suspend|disconnect/.test(eventType)) return 'error';
+  if (/expir|remind|renew|warning/.test(eventType)) return 'warning';
+  return 'info';
+};
+
+const safeEventTitle = (explicit: unknown, eventType: string): string => {
+  const value = toText(explicit);
+  // Never echo arbitrary stored text into an admin label. Only accept a simple
+  // token-like supplied title; otherwise derive one from the enum event type.
+  if (/^[A-Za-z0-9 _-]{1,80}$/.test(value) && !/vv-(verify|fake)[-_]/i.test(value)) return value;
+  const labels: Record<string, string> = {
+    dns_verification_failed: 'DNS verification failed',
+    dns_verified: 'DNS verified',
+    dns_instructions_sent: 'DNS instructions sent',
+    renewal_reminder_sent: 'Renewal reminder sent',
+    renewal_confirmed: 'Renewal confirmed',
+    domain_approved: 'Domain approved',
+    domain_rejected: 'Domain rejected',
+    domain_suspended: 'Domain suspended',
+    domain_disconnected: 'Domain disconnected',
+    website_assigned: 'Support staff assigned',
+  };
+  if (!/^[a-z0-9_]+$/.test(eventType)) return 'Domain event';
+  return labels[eventType] ?? eventType.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+};
+
+const safeActorLabel = (value: unknown): string => {
+  const text = toText(value, 'system');
+  return /^[\w@.:-]+$/.test(text) && !/vv-(verify|fake)[-_]/i.test(text) ? text : 'system';
+};
 
 export interface AdminDomainHealthCheck {
   id: number;

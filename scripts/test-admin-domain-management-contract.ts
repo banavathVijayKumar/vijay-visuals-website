@@ -328,17 +328,17 @@ await test('safe notification projection strips token-bearing message and title'
 });
 
 await test('safe event and health-check projections strip token-bearing diagnostics', () => {
+  // Actual Preview D1 domain_events column shape (no severity/title columns).
   const event = toSafeAdminDomainEvent({
     id: 12,
     domain_id: 1,
-    actor_email: 'admin@example.invalid',
-    actor_role: 'super_admin',
+    website_id: 'preview-business-website',
+    owner_id: 'preview-owner-id',
     event_type: 'dns_verification_failed',
-    severity: 'error',
-    title: 'DNS verification failed',
+    actor_role: 'super_admin',
+    actor_id: 'admin@example.invalid',
     reason: `TXT record ${fakeNotificationToken} not found`,
-    details: `TXT record ${fakeNotificationToken} not found`,
-    metadata_json: `{"token":"${fakeNotificationToken}"}`,
+    details_json: `{"token":"${fakeNotificationToken}"}`,
     created_at: '2026-11-29 09:00:00',
   });
   assert.deepEqual(Object.keys(event).sort(), [
@@ -354,6 +354,8 @@ await test('safe event and health-check projections strip token-bearing diagnost
   ]);
   assert.equal(event.actorEmail, 'admin@example.invalid');
   assert.equal(event.eventType, 'dns_verification_failed');
+  assert.equal(event.severity, 'error');
+  assert.equal(event.title, 'DNS verification failed');
   assert.equal(event.details, ADMIN_DIAGNOSTIC_REDACTED);
 
   const check = toSafeAdminHealthCheck({
@@ -377,6 +379,7 @@ await test('safe event and health-check projections strip token-bearing diagnost
   const serialized = JSON.stringify({ event, check });
   assert.ok(!serialized.includes(fakeNotificationToken));
   assert.ok(!serialized.includes('metadata_json'));
+  assert.ok(!serialized.includes('details_json'));
   assert.ok(!serialized.includes('observed_records_json'));
 });
 
@@ -397,17 +400,17 @@ await test('Pages admin activity response never exposes token-bearing text or lo
     read_at: null,
     created_at: '2026-11-29 10:00:00',
   };
+  // Realistic Preview D1 domain_events row: only columns in the deployed table.
   const storedEvent = {
     id: 12,
     domain_id: 1,
-    actor_email: 'admin@example.invalid',
-    actor_role: 'super_admin',
+    website_id: 'preview-business',
+    owner_id: 'preview-owner',
     event_type: 'dns_verification_failed',
-    severity: 'error',
-    title: 'DNS verification failed',
+    actor_role: 'super_admin',
+    actor_id: 'admin@example.invalid',
     reason: `TXT record ${fakeNotificationToken} not found`,
-    details: `TXT record ${fakeNotificationToken} not found`,
-    metadata_json: `{"token":"${fakeNotificationToken}"}`,
+    details_json: `{"token":"${fakeNotificationToken}"}`,
     created_at: '2026-11-29 09:00:00',
   };
   const storedHealthCheck = {
@@ -438,7 +441,19 @@ await test('Pages admin activity response never exposes token-bearing text or lo
         bind: () => statement,
         all: async <T>() => {
           if (sql.includes('FROM domain_events')) {
-            return { results: [storedEvent as unknown as T] };
+            // Mirror the explicit SELECT: no raw website_id/owner_id are passed
+            // into the response projection by this admin endpoint.
+            const projectedD1Event = {
+              id: storedEvent.id,
+              domain_id: storedEvent.domain_id,
+              actor_id: storedEvent.actor_id,
+              actor_role: storedEvent.actor_role,
+              event_type: storedEvent.event_type,
+              reason: storedEvent.reason,
+              details_json: storedEvent.details_json,
+              created_at: storedEvent.created_at,
+            };
+            return { results: [projectedD1Event as unknown as T] };
           }
           if (sql.includes('FROM domain_health_checks')) {
             return { results: [storedHealthCheck as unknown as T] };
@@ -536,11 +551,14 @@ await test('Pages admin activity response never exposes token-bearing text or lo
   assert.ok(!serialized.includes('dnsInstructions'));
   assert.ok(!serialized.includes('TXT (_vijayvisuals-verify'));
   assert.ok(!serialized.includes('metadata_json'));
+  assert.ok(!serialized.includes('details_json'));
   assert.ok(!serialized.includes('observed_records_json'));
   assert.ok(!serialized.includes('error_summary'));
   assert.equal(body.events.length, 1);
   assert.equal(body.events[0].eventType, 'dns_verification_failed');
   assert.equal(body.events[0].actorEmail, 'admin@example.invalid');
+  assert.equal(body.events[0].severity, 'error');
+  assert.equal(body.events[0].title, 'DNS verification failed');
   assert.equal(body.events[0].details, ADMIN_DIAGNOSTIC_REDACTED);
   assert.equal(body.healthChecks.length, 1);
   assert.equal(body.healthChecks[0].txtMatched, false);
@@ -886,6 +904,289 @@ await test('canonical action is used for event and audit names after alias resol
   assert.ok(!source.includes('eventType: `admin_${body.action}`'));
   assert.ok(!source.includes('action: `domain_${body.action}`'));
   assert.match(source, /Unsupported domain admin action/);
+});
+
+// ---------------------------------------------------------------------------
+// REALISTIC PREVIEW D1 ACTIVITY REGRESSIONS
+// These mocks reproduce the deployed D1 domain_events column set. They must not
+// be replaced by Supabase/Express-shaped rows: the prior Supabase-shaped mock
+// hid the actor_email/severity/title schema mismatch that produced HTTP 500.
+// ---------------------------------------------------------------------------
+
+type ActivityRows = {
+  events?: Record<string, unknown>[];
+  checks?: Record<string, unknown>[];
+  notifications?: Record<string, unknown>[];
+};
+
+async function callPagesActivity(rows: ActivityRows) {
+  const db = {
+    prepare(sql: string) {
+      const statement = {
+        bind: () => statement,
+        all: async <T>(): Promise<{ results: T[] }> => {
+          if (sql.includes('FROM domain_events')) {
+            return { results: (rows.events ?? []) as unknown as T[] };
+          }
+          if (sql.includes('FROM domain_health_checks')) {
+            return { results: (rows.checks ?? []) as unknown as T[] };
+          }
+          if (sql.includes('FROM domain_notifications')) {
+            return { results: (rows.notifications ?? []) as unknown as T[] };
+          }
+          return { results: [] as T[] };
+        },
+        first: async <T>(): Promise<T | null> => {
+          if (sql.includes('FROM platform_owner')) return null as T | null;
+          if (sql.includes('FROM vv_users')) {
+            return {
+              id: 'vv-user-1',
+              auth_subject: 'auth-user-1',
+              role: 'super_admin',
+              status: 'active',
+              full_name: 'Test Admin',
+            } as unknown as T;
+          }
+          if (sql.includes('FROM platform_staff')) return null as T | null;
+          if (sql.includes('FROM tenant_domains')) {
+            return {
+              id: 1,
+              domain_name: 'activity.example.com',
+              status: 'pending_dns',
+              is_primary: 1,
+              www_mode: 'redirect_to_root',
+              www_status: 'pending',
+            } as unknown as T;
+          }
+          return null as T | null;
+        },
+        run: async () => {},
+      };
+      return statement;
+    },
+  };
+
+  const env = {
+    DB: db,
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_ANON_KEY: 'local-test-anon-key-0123456789',
+  } as any;
+
+  const originalFetch = globalThis.fetch;
+  const originalLog = console.log;
+  const originalError = console.error;
+  const captured: string[] = [];
+  console.log = (...args: unknown[]) => captured.push(args.map(String).join(' '));
+  console.error = (...args: unknown[]) => captured.push(args.map(String).join(' '));
+  globalThis.fetch = (async (input: unknown) => {
+    const url = String(typeof input === 'string' ? input : (input as { url?: string })?.url || '');
+    const headers = { 'content-type': 'application/json' };
+    if (url.includes('/auth/v1/user')) {
+      return new Response(
+        JSON.stringify({
+          id: 'auth-user-1',
+          email: 'admin@example.invalid',
+          user_metadata: { full_name: 'Test Admin' },
+          email_confirmed_at: '2026-11-29T00:00:00Z',
+        }),
+        { status: 200, headers }
+      );
+    }
+    if (url.includes('/rest/v1/profiles')) {
+      return new Response(
+        JSON.stringify([{ role: 'super_admin', full_name: 'Test Admin' }]),
+        { status: 200, headers }
+      );
+    }
+    throw new Error(`Unexpected mocked fetch: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const response = await getAdminDomainActivity({
+      request: new Request('https://preview.example.invalid/api/admin/domains/1/activity', {
+        headers: { Authorization: 'Bearer local-test-token' },
+      }),
+      env,
+      params: { domainId: '1' },
+    } as any);
+    const body = (await response.json()) as any;
+    return { response, body, serialized: JSON.stringify(body), captured };
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.log = originalLog;
+    console.error = originalError;
+  }
+}
+
+const actualD1Event = {
+  id: 12,
+  domain_id: 1,
+  website_id: 'preview-business-website',
+  owner_id: 'preview-owner-id',
+  event_type: 'dns_verification_failed',
+  actor_role: 'super_admin',
+  actor_id: 'admin@example.invalid',
+  reason: `TXT record ${fakeNotificationToken} not found`,
+  details_json: `{"verification_token":"${fakeNotificationToken}"}`,
+  created_at: '2026-11-29 09:00:00',
+};
+
+await test('Pages activity selects real D1 columns and normalizes populated history', async () => {
+  const source = read('functions/api/admin/domains/[domainId]/activity.ts');
+  const eventSelect = source.match(
+    /SELECT id, domain_id, actor_id, actor_role, event_type, reason, details_json, created_at\s+FROM domain_events[\s\S]*?LIMIT 100/
+  )?.[0];
+  assert.ok(eventSelect, 'activity handler must select the actual D1 domain_events columns');
+  assert.doesNotMatch(eventSelect, /actor_email|severity|title|verification_token|dnsInstructions/);
+  assert.match(source, /toSafeAdminDomainEvent\(e as object\)/);
+  assert.doesNotMatch(source, /console\.(log|error|warn)/);
+
+  const projectedD1Event = {
+    id: actualD1Event.id,
+    domain_id: actualD1Event.domain_id,
+    actor_id: actualD1Event.actor_id,
+    actor_role: actualD1Event.actor_role,
+    event_type: actualD1Event.event_type,
+    reason: actualD1Event.reason,
+    details_json: actualD1Event.details_json,
+    created_at: actualD1Event.created_at,
+  };
+  const result = await callPagesActivity({ events: [projectedD1Event] });
+
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(Object.keys(result.body.events[0]).sort(), [
+    'actorEmail',
+    'actorRole',
+    'createdAt',
+    'details',
+    'domainId',
+    'eventType',
+    'id',
+    'severity',
+    'title',
+  ]);
+  assert.equal(result.body.events[0].id, 12);
+  assert.equal(result.body.events[0].domainId, 1);
+  assert.equal(result.body.events[0].actorEmail, 'admin@example.invalid');
+  assert.equal(result.body.events[0].actorRole, 'super_admin');
+  assert.equal(result.body.events[0].eventType, 'dns_verification_failed');
+  assert.equal(result.body.events[0].severity, 'error');
+  assert.equal(result.body.events[0].title, 'DNS verification failed');
+  assert.equal(result.body.events[0].details, ADMIN_DIAGNOSTIC_REDACTED);
+  assert.equal(result.body.events[0].createdAt, '2026-11-29 09:00:00');
+  assert.ok(!result.serialized.includes(fakeNotificationToken));
+  assert.ok(!result.serialized.includes('details_json'));
+  assert.ok(!result.serialized.includes('"reason"'));
+  assert.ok(!result.serialized.includes('website_id'));
+  assert.ok(!result.serialized.includes('owner_id'));
+  assert.ok(!result.captured.some((line) => line.includes(fakeNotificationToken)));
+});
+
+await test('Pages activity handles empty D1 history without throwing', async () => {
+  const result = await callPagesActivity({});
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.body.events, []);
+  assert.deepEqual(result.body.healthChecks, []);
+  assert.deepEqual(result.body.notifications, []);
+  assert.equal(result.body.domain.domainName, 'activity.example.com');
+  assert.ok(!result.serialized.includes(fakeNotificationToken));
+});
+
+await test('Pages activity tolerates missing and null optional D1 fields', async () => {
+  const result = await callPagesActivity({
+    events: [
+      {
+        id: 9,
+        domain_id: 1,
+        actor_id: null,
+        actor_role: null,
+        event_type: null,
+        reason: null,
+        details_json: null,
+        created_at: null,
+      },
+    ],
+    checks: [
+      {
+        id: 5,
+        domain_id: 1,
+        check_source: null,
+        txt_matched: null,
+        cname_matched: null,
+        a_record_matched: null,
+        www_matched: null,
+        https_reachable: null,
+        http_status: null,
+        checked_at: null,
+      },
+    ],
+    notifications: [
+      {
+        id: 8,
+        domain_id: 1,
+        notification_type: null,
+        milestone_key: null,
+        severity: null,
+        is_read: null,
+        read_at: null,
+        created_at: null,
+      },
+    ],
+  });
+
+  assert.equal(result.response.status, 200);
+  assert.equal(result.body.events.length, 1);
+  assert.equal(result.body.events[0].actorEmail, 'system');
+  assert.equal(result.body.events[0].actorRole, 'system');
+  assert.equal(result.body.events[0].eventType, 'domain_event');
+  assert.equal(result.body.events[0].severity, 'info');
+  assert.equal(result.body.events[0].title, 'Domain event');
+  assert.equal(result.body.events[0].details, '');
+  assert.equal(result.body.events[0].createdAt, '');
+  assert.equal(result.body.healthChecks[0].txtMatched, false);
+  assert.equal(result.body.healthChecks[0].checkSource, '');
+  assert.equal(result.body.healthChecks[0].errorSummary, '');
+  assert.equal(result.body.notifications[0].notificationType, '');
+  assert.equal(result.body.notifications[0].severity, 'info');
+  assert.equal(result.body.notifications[0].isRead, false);
+  assert.equal(result.body.notifications[0].createdAt, '');
+});
+
+await test('token-bearing D1 and Express diagnostics are redacted by the shared projection', () => {
+  const d1Safe = toSafeAdminDomainEvent(actualD1Event);
+  const expressSafe = toSafeAdminDomainEvent({
+    id: 13,
+    domainId: 1,
+    actorEmail: 'admin@example.invalid',
+    actorRole: 'super_admin',
+    eventType: 'dns_verification_failed',
+    severity: 'error',
+    title: `DNS failed ${fakeNotificationToken}`,
+    details: `TXT record ${fakeNotificationToken} not found`,
+    metadataJson: `{"token":"${fakeNotificationToken}"}`,
+    createdAt: '2026-11-29 10:00:00',
+  });
+
+  assert.equal(d1Safe.details, ADMIN_DIAGNOSTIC_REDACTED);
+  assert.equal(expressSafe.details, ADMIN_DIAGNOSTIC_REDACTED);
+  assert.equal(expressSafe.title, 'DNS verification failed');
+  const serialized = JSON.stringify({ d1Safe, expressSafe });
+  assert.ok(!serialized.includes(fakeNotificationToken));
+  assert.ok(!serialized.includes('details_json'));
+  assert.ok(!serialized.includes('metadataJson'));
+
+  const route = read('src/routes/domains.ts');
+  const expressActivity = route.match(
+    /router\.get\('\/api\/admin\/domains\/:domainId\/activity'[\s\S]*?\n  \}\);/
+  )?.[0];
+  assert.ok(expressActivity, 'Express admin activity route must exist');
+  assert.match(expressActivity, /assertSuperAdmin\(req, res\)/);
+  assert.match(expressActivity, /events: events\.map\(\(e\) => toSafeAdminDomainEvent\(e\)\)/);
+  assert.match(expressActivity, /healthChecks: healthChecks\.map\(\(h\) => toSafeAdminHealthCheck\(h\)\)/);
+  assert.match(expressActivity, /notifications: notifications\.map\(\(n\) => toSafeAdminNotification\(n\)\)/);
+  assert.doesNotMatch(expressActivity, /message: domainNotifications\.message/);
+  assert.doesNotMatch(expressActivity, /details: domainEvents\.details/);
+  assert.doesNotMatch(expressActivity, /metadataJson:/);
 });
 
 console.log(`\n${passed} Super Admin domain management contract tests passed.`);

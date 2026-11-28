@@ -33,9 +33,10 @@ export async function onRequestGet(
   if (!domain) return errorJson('Domain not found.', 404);
 
   const [eventsRes, checksRes, notificationsRes] = await Promise.all([
-    // Metadata only: reason/details/metadata_json can contain the token.
+    // Actual Preview D1 columns only. reason/details_json are consumed by
+    // toSafeAdminDomainEvent() for redaction and are never returned verbatim.
     env.DB.prepare(
-      `SELECT id, domain_id, actor_email, actor_role, event_type, severity, title, created_at
+      `SELECT id, domain_id, actor_id, actor_role, event_type, reason, details_json, created_at
        FROM domain_events WHERE domain_id = ? ORDER BY created_at DESC LIMIT 100`
     )
       .bind(domainId)
