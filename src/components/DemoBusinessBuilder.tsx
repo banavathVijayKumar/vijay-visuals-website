@@ -34,6 +34,7 @@ import { apiFetch } from '../lib/api';
 import { readAndOptimizeImageFile } from '../lib/imageUpload';
 import { useAuth } from '../hooks/useAuth';
 import { TEMPLATES_DATA } from '../lib/templatesData';
+import { getTemplateVisual } from '../lib/templateVisuals';
 import type { TenantRecord } from '../types/platform';
 import {
   BUSINESS_CATEGORIES,
@@ -640,10 +641,7 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
     }
   };
 
-  const templatePreviewImage = (templateId: string) => {
-    const id = categoryForTemplate(templateId);
-    return DEMO_CATEGORY_PROFILES[id].banner;
-  };
+  const templatePreviewImage = (templateId: string) => getTemplateVisual(templateId).hero;
 
   const inputClass =
     'w-full min-h-11 rounded-lg border border-[#2A2A3A] bg-[#0E0E15] px-3 py-2 text-xs text-[#E8E8ED] outline-none focus:border-[#D4AF37]';

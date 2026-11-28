@@ -261,6 +261,7 @@ function seedFromDraft(
     draft,
     transferNotes: [
       'Independent local template copy; no customer website was created.',
+      'Sample business name, typographic sample logo, licensed Pexels photography, copy and listing prices are examples only; replace before publishing.',
       'Online checkout is disabled in this preview; enable payment settings only after merchant approval.',
       ...unsupportedSectionNotes(draft),
     ],

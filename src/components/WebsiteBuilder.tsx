@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { BUSINESS_CATEGORIES, GLOBAL_CURRENCIES } from '../data/content';
 import { TEMPLATES_DATA, BusinessTemplate } from '../lib/templatesData';
+import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
 import { apiFetch } from '../lib/api';
 import { getTenantFontStack } from '../lib/fontStacks';
 import { PLAN_TIERS, type PlanTier } from '@/functions/api/_planTiers';
@@ -696,9 +697,9 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     setCtaText(t.ctaText || 'Explore Collection');
     setDescription(t.description || '');
     setLogoText(t.logoText || 'VV');
-    setLogoImage(t.logoImage || '');
+    setLogoImage(t.logoImage || getTemplateVisual(t.templateId).logo);
     setLogoConfig(t.logoConfig);
-    setBannerImage(t.bannerImage || defaultBannerForCategory(t.category));
+    setBannerImage(t.bannerImage || getTemplateVisual(t.templateId).hero);
     setPrimaryColor(t.primaryColor || '#D4AF37');
     setAccentColor(t.accentColor || '#0D0D12');
     setFontFamily(t.fontFamily || 'Cinzel');
@@ -778,18 +779,24 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   }, [templateSeed]);
 
   const applyIndustryTemplate = (tpl: BusinessTemplate) => {
+    const visual = getTemplateVisual(tpl.id);
     setTemplateId(tpl.id);
     setTemplateName(tpl.name);
     setTemplateFeatures(tpl.features);
     setCategory(tpl.category);
-    setPrimaryColor(tpl.accent_color || '#D4AF37');
-    setBannerImage(defaultBannerForCategory(tpl.category));
+    setPrimaryColor(tpl.accent_color || visual.palette.accent);
+    setAccentColor(visual.palette.from);
+    setFontFamily(visual.fontFamily);
+    setBannerImage(visual.hero);
+    setLogoImage(visual.logo);
     setEnabledModules(defaultModulesForCategory(tpl.category));
     if (!editingTenantId) {
-      setTagline(tpl.description.slice(0, 120));
-      setDescription(tpl.description);
+      setTagline(visual.headline);
+      setHeroHeadline(visual.headline);
+      setHeroSubheadline(`${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`);
+      setDescription(`${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE} ${visual.sampleItems.map((sample) => sample.name).join(' · ')}`);
     }
-    onNotify(`Applied "${tpl.category}" template (${tpl.name}).`);
+    onNotify(`Applied "${tpl.category}" template (${tpl.name}) with licensed category photography.`);
   };
 
   const updateProduct = (id: number, patch: Partial<ProductRecord>) => {

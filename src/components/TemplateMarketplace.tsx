@@ -11,12 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { BUSINESS_CATEGORIES, CONTACT_INFO, getI18n, type Lang } from '../data/content';
-import { DEMO_CATEGORY_PROFILES, categoryForTemplate } from '../data/demoBuilder';
+import { categoryForTemplate } from '../data/demoBuilder';
 import { getDemoStorefront } from '../data/demo';
 import { PackagePurchaseGuide } from './PackagePurchaseGuide';
 import { getProposedTemplatePrice, formatInr } from '../lib/customerPricing';
 import { DEMO_STORE_TEMPLATE_MAP } from '../lib/templateTransfer';
 import { TEMPLATE_CLAIM_DISCLOSURE, TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
+import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
 import {
   TEMPLATE_PURCHASE_DETAILS,
   TEMPLATE_PURCHASE_EXCLUSIONS,
@@ -45,13 +46,7 @@ for (const [slug, templateId] of Object.entries(DEMO_STORE_TEMPLATE_MAP)) {
   if (getDemoStorefront(slug)) DEMO_BY_TEMPLATE.set(templateId, slug);
 }
 
-const templateThumbnail = (template: BusinessTemplate): string => {
-  const safeDemoSlug = DEMO_BY_TEMPLATE.get(template.id);
-  const demo = safeDemoSlug ? getDemoStorefront(safeDemoSlug) : null;
-  if (demo?.tenant.bannerImage) return demo.tenant.bannerImage;
-  const categoryId = categoryForTemplate(template.id);
-  return DEMO_CATEGORY_PROFILES[categoryId]?.banner || '';
-};
+const templateThumbnail = (template: BusinessTemplate): string => getTemplateVisual(template.id).hero;
 
 interface CustomerPriceDisplay {
   label: string;
@@ -141,6 +136,15 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   const detailDisplay = detailTemplate && detailPrice
     ? customerPriceDisplay(detailTemplate.id, detailPrice)
     : null;
+  const detailVisual = detailTemplate ? getTemplateVisual(detailTemplate.id) : null;
+  const detailIndex = detailTemplateId
+    ? filteredTemplates.findIndex((template) => template.id === detailTemplateId)
+    : -1;
+  const stepDetail = (step: number) => {
+    if (detailIndex < 0) return;
+    const nextTemplate = filteredTemplates[detailIndex + step];
+    if (nextTemplate) setDetailTemplateId(nextTemplate.id);
+  };
   const purchaseTemplate = purchaseTemplateId
     ? TEMPLATES_DATA.find((template) => template.id === purchaseTemplateId) || null
     : null;
@@ -171,7 +175,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-3xl">
               <p className="text-xs font-medium tracking-wider text-[#D4AF37] mb-2">
-                A · Website Templates · Template Marketplace · {TEMPLATES_DATA.length} verified industry templates
+                A · Website Templates · Template Marketplace · {TEMPLATES_DATA.length} industry templates
               </p>
               <h1 className="font-luxury text-3xl md:text-4xl font-bold text-white">
                 {t.customerTemplateChoiceTitle}
@@ -278,6 +282,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <strong className="text-[#ECC86A]">Design scope:</strong> {TEMPLATE_CLAIM_DISCLOSURE}{' '}
           <strong className="text-[#ECC86A]">Taxes:</strong> {TEMPLATE_TAX_NOTE}
         </div>
+        <div className="mb-5">
+          <PhotoAttribution />
+        </div>
         <div className="mb-5 flex items-center justify-between text-xs text-[#8E8EA2]">
           <span>Showing {filteredTemplates.length} of {TEMPLATES_DATA.length} templates</span>
           <span>Demo availability is shown per template</span>
@@ -293,12 +300,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               const demoSlug = DEMO_BY_TEMPLATE.get(template.id);
               const price = describeTemplatePrice(plans, template.id);
               const display = customerPriceDisplay(template.id, price);
+              const visual = getTemplateVisual(template.id);
               return (
                 <article
                   key={template.id}
                   className="flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0D0D14] shadow-[0_16px_40px_rgba(0,0,0,0.25)]"
                 >
-                  <div className="relative h-40 overflow-hidden bg-[#151522]">
+                  <div className="relative h-48 overflow-hidden bg-[#151522]">
                     <img
                       src={templateThumbnail(template)}
                       alt={`${template.name} template preview`}
@@ -306,20 +314,49 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                       height={360}
                       loading="lazy"
                       decoding="async"
-                      className="h-full w-full object-cover opacity-90"
+                      className="absolute inset-0 h-full w-full object-cover opacity-90"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-transparent to-transparent" />
-                    <span
-                      className="absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#08080A]"
-                      style={{ backgroundColor: template.accent_color || '#D4AF37' }}
-                    >
-                      {template.badge || template.category}
-                    </span>
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/45 to-[#08080C]/10" />
+                    <SampleBrowserChrome compact />
+                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+                      <div className="flex min-w-0 items-end gap-2">
+                        <img
+                          src={visual.logo}
+                          alt={`Sample logo for ${template.name}`}
+                          width={44}
+                          height={44}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-9 w-9 shrink-0 rounded-lg border border-white/25 bg-black/45 object-cover"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-[11px] font-semibold text-white">{visual.businessName}</span>
+                            <span className="rounded border border-[#D4AF37]/70 bg-[#08080A]/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
+                              SAMPLE
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[9px] text-[#E8E8F2]">{visual.headline}</p>
+                          <span className="mt-1 inline-block rounded bg-black/65 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2]">
+                            Sample business · demo only
+                          </span>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: template.accent_color || '#D4AF37' }}
+                          aria-hidden="true"
+                        />
+                        {template.badge || template.category}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex flex-1 flex-col gap-3 p-4">
                     <div>
                       <h2 className="text-sm font-semibold text-white">{template.name}</h2>
                       <p className="mt-1 text-[11px] uppercase tracking-wide text-[#D4AF37]">{template.category}</p>
+                      <p className="mt-1 text-[11px] font-medium text-[#E8E8F2]">{visual.headline}</p>
                     </div>
                     <p className="line-clamp-3 text-xs leading-relaxed text-[#A3A3B5]">{template.description}</p>
                     <div className="flex flex-wrap gap-1.5">
@@ -398,6 +435,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={`${detailTemplate.name} template details`}
+          data-template-id={detailTemplate.id}
         >
           <div className="max-h-full w-full max-w-3xl overflow-auto rounded-2xl border border-[#2A2A38] bg-[#0D0D14] p-5 sm:p-7">
             <div className="flex items-start justify-between gap-4">
@@ -415,6 +453,45 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#242433] bg-[#101018] px-3 py-2">
+              <button
+                type="button"
+                onClick={() => stepDetail(-1)}
+                disabled={detailIndex <= 0}
+                aria-label="Previous template sample"
+                data-testid="detail-prev"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#2B2B3C] px-2.5 py-1.5 text-[11px] font-semibold text-[#D8D8E6] transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ArrowRight className="h-3.5 w-3.5 rotate-180" />
+                <span className="hidden sm:inline">Previous sample</span>
+                <span className="sm:hidden">Prev</span>
+              </button>
+              <span className="text-center text-[11px] text-[#A9A9BC]">
+                {detailIndex >= 0 ? `Sample ${detailIndex + 1} of ${filteredTemplates.length}` : 'Outside current filters'} · {detailTemplate.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => stepDetail(1)}
+                disabled={detailIndex < 0 || detailIndex >= filteredTemplates.length - 1}
+                aria-label="Next template sample"
+                data-testid="detail-next"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#2B2B3C] px-2.5 py-1.5 text-[11px] font-semibold text-[#D8D8E6] transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span className="hidden sm:inline">Next sample</span>
+                <span className="sm:hidden">Next</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {detailVisual && (
+              <SampleWebsitePreview
+                key={detailTemplate.id}
+                templateId={detailTemplate.id}
+                templateName={detailTemplate.name}
+                onNotify={onNotify}
+              />
+            )}
 
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <DetailCard title="One-time price">
@@ -661,5 +738,272 @@ const DetailList: React.FC<{ title: string; items: readonly string[]; icon: Reac
     </ul>
   </DetailCard>
 );
+
+const SampleBrowserChrome: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
+  <div
+    className={`pointer-events-none absolute inset-x-0 top-0 z-10 border-b border-white/10 bg-[#08080C]/70 backdrop-blur-[2px] ${
+      compact ? 'px-2.5 py-1.5' : 'px-3 py-2 sm:px-4'
+    }`}
+    aria-hidden="true"
+  >
+    <div className="flex items-center gap-1.5">
+      <span className="flex items-center gap-1">
+        <span className={`rounded-full bg-[#F07B72] ${compact ? 'h-1.5 w-1.5' : 'h-2 w-2'}`} />
+        <span className={`rounded-full bg-[#F0C674] ${compact ? 'h-1.5 w-1.5' : 'h-2 w-2'}`} />
+        <span className={`rounded-full bg-[#74D99C] ${compact ? 'h-1.5 w-1.5' : 'h-2 w-2'}`} />
+      </span>
+      <span
+        className={`truncate rounded bg-white/10 text-[#E8E8F2] ${
+          compact ? 'px-2 py-0.5 text-[8px]' : 'px-2.5 py-1 text-[9px]'
+        }`}
+      >
+        sample-site.example
+      </span>
+      <span className={`ml-auto text-[#B8B8C8] ${compact ? 'text-[8px]' : 'text-[9px]'}`}>Sample site</span>
+    </div>
+    <div className={`flex items-center gap-2 text-[#E8E8F2] ${compact ? 'mt-1 text-[9px]' : 'mt-1.5 text-[10px]'}`}>
+      <span className="font-semibold text-white">Home</span>
+      <span>Categories</span>
+      <span>About</span>
+      <span>Contact</span>
+      <span
+        className={`ml-auto inline-flex items-center gap-1 rounded-full bg-[#D4AF37] font-bold text-[#08080A] ${
+          compact ? 'px-2 py-0.5 text-[8px]' : 'px-2.5 py-1 text-[9px]'
+        }`}
+      >
+        <Search className={compact ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
+        Search
+      </span>
+    </div>
+  </div>
+);
+
+const PhotoAttribution: React.FC = () => (
+  <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
+    Sample photography is licensed under the{' '}
+    <a
+      href="https://www.pexels.com/license/"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-[#D8C99A] underline decoration-[#8E8EA2]/60 underline-offset-2 hover:text-[#ECC86A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+    >
+      Pexels License
+    </a>
+    . Full credits: <span className="font-mono text-[#B8B8C8]">public/templates/photo-provenance.json</span>.
+  </p>
+);
+
+const sampleChipClass = (active: boolean): string =>
+  `rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
+    active
+      ? 'border-[#D4AF37] bg-[#D4AF37] text-[#08080A]'
+      : 'border-[#2A2A38] bg-[#101018] text-[#C5C5D6] hover:text-white'
+  }`;
+
+const SampleWebsitePreview: React.FC<{
+  templateId: string;
+  templateName: string;
+  onNotify: (message: string) => void;
+}> = ({ templateId, templateName, onNotify }) => {
+  const visual = getTemplateVisual(templateId);
+  const [sampleQuery, setSampleQuery] = useState('');
+  const [sampleCategory, setSampleCategory] = useState('all');
+
+  const categories = useMemo(
+    () => Array.from(new Set(visual.sampleItems.map((sample) => sample.category))),
+    [visual]
+  );
+  const numberedItems = useMemo(
+    () => visual.sampleItems.map((sample, index) => ({ sample, image: visual.gallery[index] })),
+    [visual]
+  );
+
+  const needle = sampleQuery.trim().toLowerCase();
+  const visibleItems = numberedItems.filter(
+    ({ sample }) =>
+      (sampleCategory === 'all' || sample.category === sampleCategory) &&
+      (!needle ||
+        sample.name.toLowerCase().includes(needle) ||
+        sample.description.toLowerCase().includes(needle) ||
+        sample.category.toLowerCase().includes(needle))
+  );
+
+  return (
+    <section
+      className="mt-5 overflow-hidden rounded-xl border border-[#2A2A38] bg-[#0B0B12]"
+      aria-label="Sample website preview — demo content only"
+      data-testid="template-detail-preview"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#242433] bg-[#101018] px-3 py-2.5 sm:px-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[#ECC86A]">Sample website preview</p>
+          <p className="mt-0.5 text-[10px] leading-relaxed text-[#A9A9BC]">
+            Design demo only — not a live business site. Names, copy, photos and prices are placeholders.
+          </p>
+        </div>
+        <span className="rounded-full border border-[#D4AF37]/40 bg-[#15120A] px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#ECC86A]">
+          Demo content
+        </span>
+      </div>
+
+      <div className="relative h-56 sm:h-64">
+        <img
+          src={visual.hero}
+          alt={`${templateName} category-specific hero sample`}
+          width={1200}
+          height={675}
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/50 to-transparent" />
+        <SampleBrowserChrome />
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3 sm:p-4">
+          <div className="flex min-w-0 items-end gap-2.5">
+            <img
+              src={visual.logo}
+              alt={`Sample logo for ${templateName}`}
+              width={48}
+              height={48}
+              decoding="async"
+              className="h-11 w-11 shrink-0 rounded-lg border border-white/25 bg-black/50 object-cover"
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-sm font-semibold text-white">{visual.businessName}</span>
+                <span className="rounded border border-[#D4AF37]/70 bg-[#08080A]/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
+                  SAMPLE
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs font-medium text-white">{visual.headline}</p>
+              <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-[#D8D8E6]">{visual.subheadline}</p>
+            </div>
+          </div>
+          <span className="hidden shrink-0 rounded bg-[#08080A]/75 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2] sm:inline-block">
+            Sample business · demo only
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 p-3 sm:p-4">
+        {visual.gallery.map((src, index) => (
+          <img
+            key={src}
+            src={src}
+            alt={`${templateName} sample gallery ${index + 1}`}
+            width={900}
+            height={700}
+            loading="lazy"
+            decoding="async"
+            className="h-16 w-full rounded-md border border-[#242433] object-cover sm:h-24"
+          />
+        ))}
+      </div>
+
+      <div className="border-t border-[#242433] px-3 pb-4 pt-3 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-white">Products &amp; services (sample listings)</h4>
+            <p className="mt-0.5 text-[10px] text-[#A9A9BC]">Example items, photos and prices only — no real offer or checkout.</p>
+          </div>
+          <span className="text-[10px] text-[#8E8EA2]">
+            {visibleItems.length} of {visual.sampleItems.length} shown
+          </span>
+        </div>
+
+        <label className="relative mt-3 block">
+          <span className="sr-only">Search sample items by name, description or category</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8EA2]" />
+          <input
+            type="search"
+            value={sampleQuery}
+            onChange={(event) => setSampleQuery(event.target.value)}
+            placeholder="Search sample items by name, description or category"
+            data-testid="sample-search"
+            className="w-full rounded-lg border border-[#2A2A38] bg-[#0D0D14] py-2.5 pl-10 pr-3 text-xs text-white placeholder-[#77778B] focus:border-[#D4AF37] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+          />
+        </label>
+
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter sample items by category">
+          <button
+            type="button"
+            onClick={() => setSampleCategory('all')}
+            aria-pressed={sampleCategory === 'all'}
+            data-testid="sample-category-chip"
+            className={sampleChipClass(sampleCategory === 'all')}
+          >
+            All
+          </button>
+          {categories.map((categoryOption) => (
+            <button
+              key={categoryOption}
+              type="button"
+              onClick={() => setSampleCategory(categoryOption)}
+              aria-pressed={sampleCategory === categoryOption}
+              data-testid="sample-category-chip"
+              className={sampleChipClass(sampleCategory === categoryOption)}
+            >
+              {categoryOption}
+            </button>
+          ))}
+        </div>
+
+        {visibleItems.length === 0 ? (
+          <p className="mt-3 rounded-md border border-[#2B2B3C] bg-[#101018] px-3 py-4 text-center text-[11px] text-[#B8B8C8]">
+            No sample items match this search or category. Try another term or “All”.
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {visibleItems.map(({ sample, image }) => (
+              <article
+                key={sample.name}
+                className="flex h-full flex-col overflow-hidden rounded-lg border border-[#242433] bg-[#101018]"
+                data-testid="sample-item-card"
+              >
+                <img
+                  src={image}
+                  alt={`Sample listing photo for ${sample.name}`}
+                  width={900}
+                  height={700}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-24 w-full object-cover sm:h-28"
+                />
+                <div className="flex flex-1 flex-col p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="rounded bg-[#171725] px-1.5 py-0.5 text-[9px] font-medium text-[#C5C5D6]">
+                      {sample.category}
+                    </span>
+                    <span className="text-[8px] font-bold uppercase tracking-wide text-[#ECC86A]">Sample</span>
+                  </div>
+                  <h5 className="mt-1.5 text-[11px] font-semibold leading-snug text-white">{sample.name}</h5>
+                  <p className="mt-1 text-[10px] leading-relaxed text-[#A9A9BC]">{sample.description}</p>
+                  <p className="mt-auto pt-2 text-[11px] font-bold text-[#ECC86A]">{sample.price}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-col gap-3 border-t border-[#20202E] pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[10px] leading-relaxed text-amber-200/80">{TEMPLATE_VISUAL_DISCLOSURE}</p>
+          <button
+            type="button"
+            onClick={() =>
+              onNotify('Sample enquiry only — no message was sent. This is a design demo, not a live business enquiry.')
+            }
+            data-testid="sample-enquire"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#D4AF37]/50 bg-[#15120A] px-3 py-2 text-[11px] font-bold text-[#ECC86A] transition-colors hover:border-[#D4AF37] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+          >
+            Enquire about this sample
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="mt-2">
+          <PhotoAttribution />
+        </div>
+      </div>
+    </section>
+  );
+};
 
 export default TemplateMarketplace;

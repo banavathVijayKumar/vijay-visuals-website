@@ -6,6 +6,7 @@
 
 import { BUSINESS_CATEGORIES } from './content';
 import { TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
+import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
 
 export { BUSINESS_CATEGORIES };
 
@@ -483,6 +484,7 @@ export function createDraftFromTemplate(
 ): DemoBusinessDraft {
   const categoryId = categoryForTemplate(template.id);
   const profile = DEMO_CATEGORY_PROFILES[categoryId];
+  const visual = getTemplateVisual(template.id);
   const unique = Math.random().toString(36).slice(2, 8);
   const slug = `${slugifyDemoName(template.demo_slug || template.name) || 'demo-business'}-${unique}`;
   return {
@@ -492,35 +494,48 @@ export function createDraftFromTemplate(
     templateId: template.id,
     templateName: template.name,
     identity: {
-      businessName: template.name,
-      tagline: profile.heroHeadline,
+      businessName: visual.businessName,
+      tagline: visual.headline,
       email: '',
       phone: '',
       whatsapp: '',
       address: '',
       mapUrl: '',
       businessHours: '',
-      logoImage: '',
+      logoImage: visual.logo,
     },
     design: {
       primaryColor: template.accent_color || profile.defaultPrimary,
-      accentColor: '#0B0B10',
-      background: '#0B0B10',
-      fontFamily: 'Cinzel',
-      buttonStyle: 'rounded',
-      headerStyle: 'standard',
-      footerStyle: 'simple',
-      spacing: 'comfortable',
-      sectionLayout: 'grid',
+      accentColor: template.accent_color || profile.defaultPrimary,
+      background: visual.background,
+      fontFamily: visual.fontFamily,
+      buttonStyle: visual.buttonStyle,
+      headerStyle: visual.headerStyle,
+      footerStyle: visual.footerStyle,
+      spacing: visual.spacing,
+      sectionLayout: visual.sectionLayout,
     },
     content: {
-      heroHeadline: profile.heroHeadline,
-      heroSubheadline: profile.heroSubheadline,
-      aboutText: `Sample ${profile.label.toLowerCase()} website content. Replace this with your own business story in Customize.`,
-      bannerImage: profile.banner,
-      galleryImages: [profile.banner],
+      heroHeadline: visual.headline,
+      heroSubheadline: `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`,
+      aboutText: `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`,
+      bannerImage: visual.hero,
+      galleryImages: [...visual.gallery],
     },
-    items: profile.items.map((sample) => ({ ...sample, sizes: [...sample.sizes], colors: [...sample.colors], options: [...sample.options] })),
+    items: visual.sampleItems.map((sample, index) => {
+      const fallback = profile.items[index] || profile.items[0];
+      return {
+        id: `${template.id}-sample-${index + 1}`,
+        name: sample.name,
+        description: `Sample listing. ${sample.description}`,
+        price: sample.price,
+        category: sample.category,
+        image: visual.gallery[index % visual.gallery.length],
+        sizes: [...fallback.sizes],
+        colors: [...fallback.colors],
+        options: [...fallback.options],
+      };
+    }),
     sections: createSections(categoryId),
     updatedAt: new Date().toISOString(),
     serverTenantId: options.serverTenantId,

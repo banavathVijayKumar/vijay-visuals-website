@@ -7,6 +7,8 @@ import type {
   ReviewRecord,
   TenantRecord,
 } from '../types/platform';
+import { TEMPLATES_DATA } from '../lib/templatesData';
+import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
 
 export interface DemoStorefrontData {
   tenant: TenantRecord;
@@ -283,6 +285,49 @@ const DEMO_STOREFRONTS: Readonly<Record<string, DemoStorefrontData>> = {
     ],
   },
 };
+
+// Align the three safe, frontend-only demo fixtures with the exact template
+// visuals shown in the marketplace. No database row or checkout is created.
+const DEMO_TEMPLATE_BY_SLUG: Readonly<Record<string, string>> = {
+  'deccan-royal-couture': 'fashion-boutique',
+  'nocturne-audio-tech': 'electronics-store',
+  'nizam-heritage-kitchen': 'restaurant',
+};
+
+for (const [slug, templateId] of Object.entries(DEMO_TEMPLATE_BY_SLUG)) {
+  const entry = DEMO_STOREFRONTS[slug];
+  const template = TEMPLATES_DATA.find((candidate) => candidate.id === templateId);
+  if (!entry || !template) continue;
+  const visual = getTemplateVisual(templateId);
+  entry.tenant.name = `${template.name} (Sample)`;
+  entry.tenant.templateId = template.id;
+  entry.tenant.templateName = template.name;
+  entry.tenant.tagline = visual.headline;
+  entry.tenant.heroHeadline = visual.headline;
+  entry.tenant.heroSubheadline = `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`;
+  entry.tenant.description = `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`;
+  entry.tenant.logoText = template.name.slice(0, 6).toUpperCase();
+  entry.tenant.logoImage = visual.logo;
+  entry.tenant.bannerImage = visual.hero;
+  entry.tenant.galleryImages = [...visual.gallery];
+  entry.tenant.primaryColor = visual.palette.accent;
+  entry.tenant.accentColor = visual.palette.from;
+  entry.tenant.fontFamily = visual.fontFamily;
+  entry.tenant.pwaThemeColor = visual.palette.from;
+  entry.tenant.seoTitle = `${template.name} — Sample Storefront`;
+  entry.tenant.seoDescription = `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`;
+  entry.products.forEach((product, index) => {
+    const sample = visual.sampleItems[index] || visual.sampleItems[0];
+    product.name = sample.name;
+    product.description = `Sample listing. ${sample.description} ${TEMPLATE_VISUAL_DISCLOSURE}`;
+    product.category = sample.category;
+    product.imageUrl = visual.gallery[index % visual.gallery.length];
+    product.images = [product.imageUrl];
+  });
+  entry.reviews.forEach((review) => {
+    review.productName = entry.products[0]?.name || review.productName;
+  });
+}
 
 export const DEMO_STORE_SLUGS = new Set(Object.keys(DEMO_STOREFRONTS));
 

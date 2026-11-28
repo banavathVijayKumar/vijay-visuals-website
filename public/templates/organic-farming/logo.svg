@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" data-asset-kind="typographic-sample-logo" aria-label="Typographic sample logo for SAMPLE ORGANIC FIELDS">
+  <title>SAMPLE ORGANIC FIELDS — sample logo</title>
+  <defs><linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12300A"/><stop offset="1" stop-color="#204A13"/></linearGradient></defs>
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="url(#mark)" stroke="#33691E" stroke-width="5"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#9BDD7E" stroke-width="2" opacity=".55"/>
+  <text x="128" y="146" text-anchor="middle" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="72" font-weight="700" letter-spacing="3">OF</text>
+  <text x="128" y="214" text-anchor="middle" fill="#9BDD7E" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700" letter-spacing="5">SAMPLE</text>
+</svg>

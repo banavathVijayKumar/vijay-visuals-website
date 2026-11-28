@@ -1,0 +1,2090 @@
+[
+  {
+    "id": "grocery-store",
+    "name": "Sri Krishna Kirana & Daily Provisions",
+    "category": "Grocery Store",
+    "sampleBusinessName": "SAMPLE FRESH MART",
+    "hero": "/templates/grocery-store/hero.jpg",
+    "gallery": [
+      "/templates/grocery-store/gallery-1.jpg",
+      "/templates/grocery-store/gallery-2.jpg",
+      "/templates/grocery-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/grocery-store/logo.svg",
+    "motifs": [
+      "groceryBasket",
+      "farm",
+      "supermarketShelves",
+      "dairy"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Vegetable stall at supermarket",
+          "photographer": "Greta Hoffman",
+          "sourceUrl": "https://www.pexels.com/photo/9705821/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/grocery-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Vibrant Display of Fresh Market Vegetables",
+          "photographer": "Muhamad Guruh Budi Hartono",
+          "sourceUrl": "https://www.pexels.com/photo/37321079/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/grocery-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Crop woman choosing ripe tomatoes in grocery store",
+          "photographer": "Gustavo Fring",
+          "sourceUrl": "https://www.pexels.com/photo/4173316/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/grocery-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Vegetable stall at supermarket",
+          "photographer": "Greta Hoffman",
+          "sourceUrl": "https://www.pexels.com/photo/9705830/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/grocery-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "supermarket",
+    "name": "MegaMart Hypermarket & Foods",
+    "category": "Supermarket",
+    "sampleBusinessName": "SAMPLE SUPERMART",
+    "hero": "/templates/supermarket/hero.jpg",
+    "gallery": [
+      "/templates/supermarket/gallery-1.jpg",
+      "/templates/supermarket/gallery-2.jpg",
+      "/templates/supermarket/gallery-3.jpg"
+    ],
+    "logo": "/templates/supermarket/logo.svg",
+    "motifs": [
+      "supermarketShelves",
+      "groceryBasket",
+      "farm",
+      "dairy"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Cart park in modern supermarket",
+          "photographer": "Nothing Ahead",
+          "sourceUrl": "https://www.pexels.com/photo/7451964/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/supermarket/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Vibrant Supermarket Aisles with Products",
+          "photographer": "Swarup Sarkar",
+          "sourceUrl": "https://www.pexels.com/photo/32550092/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/supermarket/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Photo Of Woman Pushing Cart",
+          "photographer": "Hobi industri",
+          "sourceUrl": "https://www.pexels.com/photo/4053267/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/supermarket/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Stocked Grocery Store Aisle in Tadoussac",
+          "photographer": "Clément Proust",
+          "sourceUrl": "https://www.pexels.com/photo/40069127/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/supermarket/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "clothing-store",
+    "name": "Vastra Heritage Men & Women Apparel",
+    "category": "Clothing Store",
+    "sampleBusinessName": "SAMPLE ETHNIC WEAR",
+    "hero": "/templates/clothing-store/hero.jpg",
+    "gallery": [
+      "/templates/clothing-store/gallery-1.jpg",
+      "/templates/clothing-store/gallery-2.jpg",
+      "/templates/clothing-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/clothing-store/logo.svg",
+    "motifs": [
+      "apparel",
+      "couture",
+      "apparel",
+      "apparel"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Woman in Black and Gold Dress",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/4427641/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/clothing-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Woman Touching the Yellow Sari from the Mannequin",
+          "photographer": "Lara Jameson",
+          "sourceUrl": "https://www.pexels.com/photo/8886948/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/clothing-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Young Woman in a Traditional Indian Sari Standing and Posing in the City Street",
+          "photographer": "Sourabh Narwade",
+          "sourceUrl": "https://www.pexels.com/photo/27139259/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/clothing-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Traditional Attire in a Serene Outdoor Setting",
+          "photographer": "ornob Sadi",
+          "sourceUrl": "https://www.pexels.com/photo/37442997/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/clothing-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "fashion-boutique",
+    "name": "Vogue Silk & Designer Couture",
+    "category": "Fashion Boutique",
+    "sampleBusinessName": "SAMPLE ATELIER",
+    "hero": "/templates/fashion-boutique/hero.jpg",
+    "gallery": [
+      "/templates/fashion-boutique/gallery-1.jpg",
+      "/templates/fashion-boutique/gallery-2.jpg",
+      "/templates/fashion-boutique/gallery-3.jpg"
+    ],
+    "logo": "/templates/fashion-boutique/logo.svg",
+    "motifs": [
+      "couture",
+      "apparel",
+      "jewellery",
+      "couture"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Women Looking at the Details of the Red Veil",
+          "photographer": "Lara Jameson",
+          "sourceUrl": "https://www.pexels.com/photo/8886934/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/fashion-boutique/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Photo of a Woman Holding a Yellow Fabric",
+          "photographer": "Lara Jameson",
+          "sourceUrl": "https://www.pexels.com/photo/8886932/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/fashion-boutique/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Elegant South Asian Fashion Model in Traditional Attire",
+          "photographer": "Muneeb Malhotra",
+          "sourceUrl": "https://www.pexels.com/photo/28851461/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/fashion-boutique/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Elegant Woman in Luxurious Pink Silk Saree",
+          "photographer": "Milton Das",
+          "sourceUrl": "https://www.pexels.com/photo/35108811/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/fashion-boutique/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "mobile-store",
+    "name": "Apex Mobile World & Smart Gadgets",
+    "category": "Mobile Store",
+    "sampleBusinessName": "SAMPLE MOBILE POINT",
+    "hero": "/templates/mobile-store/hero.jpg",
+    "gallery": [
+      "/templates/mobile-store/gallery-1.jpg",
+      "/templates/mobile-store/gallery-2.jpg",
+      "/templates/mobile-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/mobile-store/logo.svg",
+    "motifs": [
+      "mobile",
+      "electronics",
+      "mobile",
+      "electronics"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "A Set of Tables and Shelves with Displayed Cellphones",
+          "photographer": "Mathias Reding",
+          "sourceUrl": "https://www.pexels.com/photo/11297769/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/mobile-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Sleek Smartphone Display at Tech Store",
+          "photographer": "webber Amir",
+          "sourceUrl": "https://www.pexels.com/photo/28919443/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/mobile-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Modern Tech: Smartphones and Headphones on Black",
+          "photographer": "Büşra Karabal",
+          "sourceUrl": "https://www.pexels.com/photo/32912404/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/mobile-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Smartphone on Green Background",
+          "photographer": "Nataliya Vaitkevich",
+          "sourceUrl": "https://www.pexels.com/photo/6214362/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/mobile-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "electronics-store",
+    "name": "ElectroVision Home Appliances & TV",
+    "category": "Electronics Store",
+    "sampleBusinessName": "SAMPLE TECH HOUSE",
+    "hero": "/templates/electronics-store/hero.jpg",
+    "gallery": [
+      "/templates/electronics-store/gallery-1.jpg",
+      "/templates/electronics-store/gallery-2.jpg",
+      "/templates/electronics-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/electronics-store/logo.svg",
+    "motifs": [
+      "electronics",
+      "mobile",
+      "electronics",
+      "electronics"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "White Wireless Headphones",
+          "photographer": "PublicDomainPNG.com",
+          "sourceUrl": "https://www.pexels.com/photo/747438/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/electronics-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Close-Up Shot of Wireless Headphoens",
+          "photographer": "Mario Mota",
+          "sourceUrl": "https://www.pexels.com/photo/14935011/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/electronics-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "White and Silver Headphones",
+          "photographer": "Pavel Danilyuk",
+          "sourceUrl": "https://www.pexels.com/photo/8038326/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/electronics-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Wireless Headphones near Wall",
+          "photographer": "Andrey Matveev",
+          "sourceUrl": "https://www.pexels.com/photo/27350775/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/electronics-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "medical-store",
+    "name": "Sanjeevani Medico & Surgical Essentials",
+    "category": "Medical Store",
+    "sampleBusinessName": "SAMPLE CARE PHARMACY",
+    "hero": "/templates/medical-store/hero.jpg",
+    "gallery": [
+      "/templates/medical-store/gallery-1.jpg",
+      "/templates/medical-store/gallery-2.jpg",
+      "/templates/medical-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/medical-store/logo.svg",
+    "motifs": [
+      "pharmacy",
+      "pharmacy",
+      "clinic",
+      "pharmacy"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Pharmacist in front of Shelves with Medicines",
+          "photographer": "World Sikh Organization of Canada",
+          "sourceUrl": "https://www.pexels.com/photo/14797855/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/medical-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Pharmacist with Medicament",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/8657301/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/medical-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Customer Talking with Pharmacist by Medicaments Display",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/8657368/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/medical-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Women Looking at the Medicine Bottles at the Shelves",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/8657370/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/medical-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "pharmacy",
+    "name": "Aura Care Chemist & Wellness",
+    "category": "Pharmacy",
+    "sampleBusinessName": "SAMPLE WELLNESS PHARMACY",
+    "hero": "/templates/pharmacy/hero.jpg",
+    "gallery": [
+      "/templates/pharmacy/gallery-1.jpg",
+      "/templates/pharmacy/gallery-2.jpg",
+      "/templates/pharmacy/gallery-3.jpg"
+    ],
+    "logo": "/templates/pharmacy/logo.svg",
+    "motifs": [
+      "pharmacy",
+      "spa",
+      "pharmacy",
+      "clinic"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "An Elderly Woman Looking at the Product she is Holding while Standing Beside a Woman in White Uniform",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/8657366/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pharmacy/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Photograph of Brown Medicine Bottles",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/8657378/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pharmacy/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "A Heart Shaped Pills and Medicines on a Marble Surface",
+          "photographer": "Nataliya Vaitkevich",
+          "sourceUrl": "https://www.pexels.com/photo/7615411/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pharmacy/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Man Sitting and Holding Pills",
+          "photographer": "doTERRA International, LLC",
+          "sourceUrl": "https://www.pexels.com/photo/15837847/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pharmacy/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "hospital-clinic",
+    "name": "Prana Multispeciality Hospital & Diagnostic Clinic",
+    "category": "Hospital and Clinic",
+    "sampleBusinessName": "SAMPLE CITY CLINIC",
+    "hero": "/templates/hospital-clinic/hero.jpg",
+    "gallery": [
+      "/templates/hospital-clinic/gallery-1.jpg",
+      "/templates/hospital-clinic/gallery-2.jpg",
+      "/templates/hospital-clinic/gallery-3.jpg"
+    ],
+    "logo": "/templates/hospital-clinic/logo.svg",
+    "motifs": [
+      "clinic",
+      "clinic",
+      "office",
+      "pharmacy"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Couple Looking at Documents in Reception of Medical Center",
+          "photographer": "Pavel Danilyuk",
+          "sourceUrl": "https://www.pexels.com/photo/7108325/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hospital-clinic/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "A Receptionist and a Practitioner at the Reception",
+          "photographer": "Cedric Fauntleroy",
+          "sourceUrl": "https://www.pexels.com/photo/4269274/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hospital-clinic/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Waiting Room in a Hospital",
+          "photographer": "Los Muertos Crew",
+          "sourceUrl": "https://www.pexels.com/photo/8459996/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hospital-clinic/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Couple in Health Clinic",
+          "photographer": "Pavel Danilyuk",
+          "sourceUrl": "https://www.pexels.com/photo/7108330/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hospital-clinic/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "restaurant",
+    "name": "Royal Feast Cloud Kitchen & Restaurant",
+    "category": "Restaurant",
+    "sampleBusinessName": "SAMPLE SPICE HOUSE",
+    "hero": "/templates/restaurant/hero.jpg",
+    "gallery": [
+      "/templates/restaurant/gallery-1.jpg",
+      "/templates/restaurant/gallery-2.jpg",
+      "/templates/restaurant/gallery-3.jpg"
+    ],
+    "logo": "/templates/restaurant/logo.svg",
+    "motifs": [
+      "food",
+      "food",
+      "hotel",
+      "food"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Delicious Biryani and Manchurian Dish Close-Up",
+          "photographer": "Arto Suraj",
+          "sourceUrl": "https://www.pexels.com/photo/28909537/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/restaurant/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Delicious Variety of Indian Cuisine on Table",
+          "photographer": "Valeria Boltneva",
+          "sourceUrl": "https://www.pexels.com/photo/32083370/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/restaurant/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Delicious Indian Chicken Biryani with Spicy Curry",
+          "photographer": "Kunal Lakhotia",
+          "sourceUrl": "https://www.pexels.com/photo/28674660/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/restaurant/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Biryani on the Plate",
+          "photographer": "Alberta Studios",
+          "sourceUrl": "https://www.pexels.com/photo/9743517/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/restaurant/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "cloud-kitchen",
+    "name": "SpiceRoute Express Cloud Kitchen & Delivery",
+    "category": "Cloud Kitchen",
+    "sampleBusinessName": "SAMPLE KITCHEN CO.",
+    "hero": "/templates/cloud-kitchen/hero.jpg",
+    "gallery": [
+      "/templates/cloud-kitchen/gallery-1.jpg",
+      "/templates/cloud-kitchen/gallery-2.jpg",
+      "/templates/cloud-kitchen/gallery-3.jpg"
+    ],
+    "logo": "/templates/cloud-kitchen/logo.svg",
+    "motifs": [
+      "kitchen",
+      "food",
+      "kitchen",
+      "kitchen"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Cook Working in Mask",
+          "photographer": "Luis Becerra Fotógrafo",
+          "sourceUrl": "https://www.pexels.com/photo/15671373/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/cloud-kitchen/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Round White Ceramic Plates",
+          "photographer": "Rene Terp",
+          "sourceUrl": "https://www.pexels.com/photo/2977515/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/cloud-kitchen/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Professional Chefs Working in a Busy Kitchen",
+          "photographer": "Prateek Lall",
+          "sourceUrl": "https://www.pexels.com/photo/38539265/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/cloud-kitchen/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Chef Pouring Saucepan in Industrial Kitchen",
+          "photographer": "DΛVΞ GΛRCIΛ",
+          "sourceUrl": "https://www.pexels.com/photo/36242473/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/cloud-kitchen/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "hotel",
+    "name": "Grand Heritage Palace Hotel & Suites",
+    "category": "Hotel",
+    "sampleBusinessName": "SAMPLE STAY HOTEL",
+    "hero": "/templates/hotel/hero.jpg",
+    "gallery": [
+      "/templates/hotel/gallery-1.jpg",
+      "/templates/hotel/gallery-2.jpg",
+      "/templates/hotel/gallery-3.jpg"
+    ],
+    "logo": "/templates/hotel/logo.svg",
+    "motifs": [
+      "hotel",
+      "interior",
+      "hotel",
+      "food"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Modern bedroom interior with painting against soft bed",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/6434592/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hotel/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Elegant Hotel Bedroom with Classic Decor",
+          "photographer": "Faheem Ahamad",
+          "sourceUrl": "https://www.pexels.com/photo/40624479/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hotel/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Clear Wine Glass on Brown Wooden Table Top Near Bed",
+          "photographer": "AS Photography",
+          "sourceUrl": "https://www.pexels.com/photo/97083/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hotel/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Drawn Curtain Next to a Wood Panel",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/7507131/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hotel/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "bakery",
+    "name": "Velvet Crumbs Artisan Bakery & Pastry",
+    "category": "Bakery",
+    "sampleBusinessName": "SAMPLE BAKE HOUSE",
+    "hero": "/templates/bakery/hero.jpg",
+    "gallery": [
+      "/templates/bakery/gallery-1.jpg",
+      "/templates/bakery/gallery-2.jpg",
+      "/templates/bakery/gallery-3.jpg"
+    ],
+    "logo": "/templates/bakery/logo.svg",
+    "motifs": [
+      "bakery",
+      "food",
+      "bakery",
+      "bakery"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Bread and Cakes in a Bakery",
+          "photographer": "Boys in Bristol Photography",
+          "sourceUrl": "https://www.pexels.com/photo/17593891/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bakery/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Artisanal Bread and Pastries Baking in Oven",
+          "photographer": "Yasin Onuş",
+          "sourceUrl": "https://www.pexels.com/photo/36445141/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bakery/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Delicious Variety of Artisan Bakery Pastries",
+          "photographer": "Faheem Ahamad",
+          "sourceUrl": "https://www.pexels.com/photo/40408086/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bakery/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Display of Freshly Baked Breads and Pastries",
+          "photographer": "rao qingwei",
+          "sourceUrl": "https://www.pexels.com/photo/31484077/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bakery/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "jewellery-store",
+    "name": "Kalyan Heritage Gold & Diamond Atelier",
+    "category": "Jewellery Store",
+    "sampleBusinessName": "SAMPLE GOLD ATELIER",
+    "hero": "/templates/jewellery-store/hero.jpg",
+    "gallery": [
+      "/templates/jewellery-store/gallery-1.jpg",
+      "/templates/jewellery-store/gallery-2.jpg",
+      "/templates/jewellery-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/jewellery-store/logo.svg",
+    "motifs": [
+      "jewellery",
+      "couture",
+      "jewellery",
+      "jewellery"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Elegant Gold Necklace with Gemstone Charms on Display",
+          "photographer": "Saif photos",
+          "sourceUrl": "https://www.pexels.com/photo/38774780/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/jewellery-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Silver-colored Ring in Box",
+          "photographer": "Terje Sollie",
+          "sourceUrl": "https://www.pexels.com/photo/298852/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/jewellery-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Elegant Diamond Jewelry with Blue Packaging",
+          "photographer": "The Glorious Studio",
+          "sourceUrl": "https://www.pexels.com/photo/29245547/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/jewellery-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Elegant Gold and Diamond Wedding Rings Display",
+          "photographer": "Jana Kukebal",
+          "sourceUrl": "https://www.pexels.com/photo/30541169/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/jewellery-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "photography-studio",
+    "name": "Frame & Light Portrait Photography",
+    "category": "Portrait & Event Photography",
+    "sampleBusinessName": "SAMPLE LIGHT STUDIO",
+    "hero": "/templates/photography-studio/hero.jpg",
+    "gallery": [
+      "/templates/photography-studio/gallery-1.jpg",
+      "/templates/photography-studio/gallery-2.jpg",
+      "/templates/photography-studio/gallery-3.jpg"
+    ],
+    "logo": "/templates/photography-studio/logo.svg",
+    "motifs": [
+      "camera",
+      "wedding",
+      "camera",
+      "event"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Cameras and Lenses on Table",
+          "photographer": "Amar Preciado",
+          "sourceUrl": "https://www.pexels.com/photo/18880006/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/photography-studio/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Camera on the Desk",
+          "photographer": "Amar Preciado",
+          "sourceUrl": "https://www.pexels.com/photo/11234300/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/photography-studio/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Photo Of Black Cameras On Wooden Table",
+          "photographer": "Athena Sandrini",
+          "sourceUrl": "https://www.pexels.com/photo/3653769/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/photography-studio/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Cupboard with Glasses, and Cameras in the Studio",
+          "photographer": "Dan",
+          "sourceUrl": "https://www.pexels.com/photo/28277575/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/photography-studio/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "video-editing-studio",
+    "name": "Frame Forward Creator Portfolio",
+    "category": "Creator Video Portfolio",
+    "sampleBusinessName": "SAMPLE FRAME LAB",
+    "hero": "/templates/video-editing-studio/hero.jpg",
+    "gallery": [
+      "/templates/video-editing-studio/gallery-1.jpg",
+      "/templates/video-editing-studio/gallery-2.jpg",
+      "/templates/video-editing-studio/gallery-3.jpg"
+    ],
+    "logo": "/templates/video-editing-studio/logo.svg",
+    "motifs": [
+      "video",
+      "camera",
+      "video",
+      "office"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Computer and a Laptop with Editing Software",
+          "photographer": "Amar Preciado",
+          "sourceUrl": "https://www.pexels.com/photo/11063289/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/video-editing-studio/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Professional Video Editing Studio Setup",
+          "photographer": "Jakub Zerdzicki",
+          "sourceUrl": "https://www.pexels.com/photo/39694504/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/video-editing-studio/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Professional Video Editing Workspace with Keyboard",
+          "photographer": "Jakub Zerdzicki",
+          "sourceUrl": "https://www.pexels.com/photo/30229850/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/video-editing-studio/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Laptop and Computer on the Desk with Video Editing",
+          "photographer": "Amar Preciado",
+          "sourceUrl": "https://www.pexels.com/photo/11025645/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/video-editing-studio/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "wedding-photography",
+    "name": "Royal Moments Wedding Photography",
+    "category": "Wedding Photography Business",
+    "sampleBusinessName": "SAMPLE WEDDING STORIES",
+    "hero": "/templates/wedding-photography/hero.jpg",
+    "gallery": [
+      "/templates/wedding-photography/gallery-1.jpg",
+      "/templates/wedding-photography/gallery-2.jpg",
+      "/templates/wedding-photography/gallery-3.jpg"
+    ],
+    "logo": "/templates/wedding-photography/logo.svg",
+    "motifs": [
+      "wedding",
+      "camera",
+      "wedding",
+      "jewellery"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Newlywed Couple Standing and Embracing",
+          "photographer": "Oğuz Uğur",
+          "sourceUrl": "https://www.pexels.com/photo/19027172/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/wedding-photography/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Outdoor Wedding Portrait of a Happy Couple",
+          "photographer": "Niru Tigga",
+          "sourceUrl": "https://www.pexels.com/photo/41220673/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/wedding-photography/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Joyful Bride and Groom Embrace Outdoors",
+          "photographer": "Talha Kuğu",
+          "sourceUrl": "https://www.pexels.com/photo/38644048/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/wedding-photography/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Joyful Wedding Moment in Antalya, Türkiye",
+          "photographer": "Samet Tecimen",
+          "sourceUrl": "https://www.pexels.com/photo/39447666/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/wedding-photography/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "event-management",
+    "name": "Shree Utsav Royal Wedding & Corporate Events",
+    "category": "Event Management",
+    "sampleBusinessName": "SAMPLE EVENT STUDIO",
+    "hero": "/templates/event-management/hero.jpg",
+    "gallery": [
+      "/templates/event-management/gallery-1.jpg",
+      "/templates/event-management/gallery-2.jpg",
+      "/templates/event-management/gallery-3.jpg"
+    ],
+    "logo": "/templates/event-management/logo.svg",
+    "motifs": [
+      "event",
+      "wedding",
+      "event",
+      "florist"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Room Decorated for Wedding",
+          "photographer": "HONG SON",
+          "sourceUrl": "https://www.pexels.com/photo/6028500/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-management/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Elegant Wedding Ceremony Stage with Floral Decor",
+          "photographer": "Cưới Hỏi Hồng Biên",
+          "sourceUrl": "https://www.pexels.com/photo/39204572/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-management/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Outdoor Wedding Ceremony with Floral Decorations",
+          "photographer": "Galang Abdian",
+          "sourceUrl": "https://www.pexels.com/photo/38605704/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-management/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Elegant Wedding Stage with Floral Decor",
+          "photographer": "The Visionary Vows",
+          "sourceUrl": "https://www.pexels.com/photo/33485972/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-management/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "real-estate",
+    "name": "Apex Luxury Villas & Prime Real Estate",
+    "category": "Real Estate",
+    "sampleBusinessName": "SAMPLE HOMES",
+    "hero": "/templates/real-estate/hero.jpg",
+    "gallery": [
+      "/templates/real-estate/gallery-1.jpg",
+      "/templates/real-estate/gallery-2.jpg",
+      "/templates/real-estate/gallery-3.jpg"
+    ],
+    "logo": "/templates/real-estate/logo.svg",
+    "motifs": [
+      "property",
+      "interior",
+      "property",
+      "office"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Facade of cozy residential house surrounded by green trees",
+          "photographer": "Maria Orlova",
+          "sourceUrl": "https://www.pexels.com/photo/4913326/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/real-estate/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Lawn and Steps in front of a Mansion",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/8143683/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/real-estate/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Beautiful Villa Seen from Front Yard",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/8082328/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/real-estate/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Modern Building Against Sky",
+          "photographer": "Expect Best",
+          "sourceUrl": "https://www.pexels.com/photo/323780/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/real-estate/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "automobile-showroom",
+    "name": "SpeedCraft Luxury Cars & Pre-Owned Motors",
+    "category": "Automobile Showroom",
+    "sampleBusinessName": "SAMPLE MOTORS",
+    "hero": "/templates/automobile-showroom/hero.jpg",
+    "gallery": [
+      "/templates/automobile-showroom/gallery-1.jpg",
+      "/templates/automobile-showroom/gallery-2.jpg",
+      "/templates/automobile-showroom/gallery-3.jpg"
+    ],
+    "logo": "/templates/automobile-showroom/logo.svg",
+    "motifs": [
+      "auto",
+      "auto",
+      "office",
+      "auto"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Modern Expensive Cars in the Garage",
+          "photographer": "Dextar Studio ™",
+          "sourceUrl": "https://www.pexels.com/photo/18108314/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/automobile-showroom/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Happy Couple Shopping for a New Car at Dealership",
+          "photographer": "Vitaly Gariev",
+          "sourceUrl": "https://www.pexels.com/photo/36729871/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/automobile-showroom/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Luxury Sports Cars in Showroom Display",
+          "photographer": "Borta",
+          "sourceUrl": "https://www.pexels.com/photo/30905269/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/automobile-showroom/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Vintage Red Cars in Modern Indoor Showroom",
+          "photographer": "Valentina Sergi",
+          "sourceUrl": "https://www.pexels.com/photo/36546530/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/automobile-showroom/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "bike-garage",
+    "name": "MotoFix Superbike Care & Custom Garage",
+    "category": "Bike Garage",
+    "sampleBusinessName": "SAMPLE RIDE GARAGE",
+    "hero": "/templates/bike-garage/hero.jpg",
+    "gallery": [
+      "/templates/bike-garage/gallery-1.jpg",
+      "/templates/bike-garage/gallery-2.jpg",
+      "/templates/bike-garage/gallery-3.jpg"
+    ],
+    "logo": "/templates/bike-garage/logo.svg",
+    "motifs": [
+      "bike",
+      "hardware",
+      "bike",
+      "apparel"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Motocross Motorbikes Parked in Garage",
+          "photographer": "Jeremy Stowell",
+          "sourceUrl": "https://www.pexels.com/photo/28220914/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bike-garage/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "A Man Taking Out Rusty Tools From a Toolbox",
+          "photographer": "Kindel Media",
+          "sourceUrl": "https://www.pexels.com/photo/8550634/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bike-garage/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Man Fixing a Motorcycle",
+          "photographer": "Kindel Media",
+          "sourceUrl": "https://www.pexels.com/photo/8550645/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bike-garage/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Bearded man repairing motorcycle in workshop",
+          "photographer": "Andrea Piacquadio",
+          "sourceUrl": "https://www.pexels.com/photo/3855217/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/bike-garage/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "beauty-salon",
+    "name": "Luxe Aura Unisex Salon & Makeover Studio",
+    "category": "Beauty Salon",
+    "sampleBusinessName": "SAMPLE STYLE SALON",
+    "hero": "/templates/beauty-salon/hero.jpg",
+    "gallery": [
+      "/templates/beauty-salon/gallery-1.jpg",
+      "/templates/beauty-salon/gallery-2.jpg",
+      "/templates/beauty-salon/gallery-3.jpg"
+    ],
+    "logo": "/templates/beauty-salon/logo.svg",
+    "motifs": [
+      "salon",
+      "spa",
+      "salon",
+      "salon"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Backwash chairs in modern beauty salon",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7195805/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/beauty-salon/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Reception desk in beauty studio",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7195809/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/beauty-salon/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Backwash chairs near cosmetology supplies",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7195811/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/beauty-salon/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Beauty Salon in Commercial Centre",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/13068358/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/beauty-salon/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "spa-wellness",
+    "name": "Ananda Ayurvedic Wellness Spa & Retreat",
+    "category": "Spa",
+    "sampleBusinessName": "SAMPLE CALM SPA",
+    "hero": "/templates/spa-wellness/hero.jpg",
+    "gallery": [
+      "/templates/spa-wellness/gallery-1.jpg",
+      "/templates/spa-wellness/gallery-2.jpg",
+      "/templates/spa-wellness/gallery-3.jpg"
+    ],
+    "logo": "/templates/spa-wellness/logo.svg",
+    "motifs": [
+      "spa",
+      "salon",
+      "spa",
+      "farm"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Person Getting a Massage",
+          "photographer": "Ron Lach",
+          "sourceUrl": "https://www.pexels.com/photo/9146381/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/spa-wellness/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Woman Massaging a Man",
+          "photographer": "Tima Miroshnichenko",
+          "sourceUrl": "https://www.pexels.com/photo/6186738/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/spa-wellness/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Interior of a Massage Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7598366/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/spa-wellness/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Back Massage",
+          "photographer": "Ron Lach",
+          "sourceUrl": "https://www.pexels.com/photo/9146378/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/spa-wellness/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "gym-fitness",
+    "name": "Spartan Elite Crossfit & Strength Gym",
+    "category": "Gym and Fitness",
+    "sampleBusinessName": "SAMPLE STRENGTH CLUB",
+    "hero": "/templates/gym-fitness/hero.jpg",
+    "gallery": [
+      "/templates/gym-fitness/gallery-1.jpg",
+      "/templates/gym-fitness/gallery-2.jpg",
+      "/templates/gym-fitness/gallery-3.jpg"
+    ],
+    "logo": "/templates/gym-fitness/logo.svg",
+    "motifs": [
+      "gym",
+      "gym",
+      "gym",
+      "apparel"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Black and Gray Exercise Equipment",
+          "photographer": "Denys Gromov",
+          "sourceUrl": "https://www.pexels.com/photo/4716814/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/gym-fitness/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Modern Gym Interior with Exercise Machines",
+          "photographer": "大 董",
+          "sourceUrl": "https://www.pexels.com/photo/40371849/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/gym-fitness/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Modern Gym Equipment in Bright Fitness Center",
+          "photographer": "大 董",
+          "sourceUrl": "https://www.pexels.com/photo/40371850/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/gym-fitness/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Modern Gym with Advanced Fitness Equipment",
+          "photographer": "大 董",
+          "sourceUrl": "https://www.pexels.com/photo/40371847/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/gym-fitness/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "education-coaching",
+    "name": "Chanakya IAS & Competitive Academy",
+    "category": "Education and Coaching",
+    "sampleBusinessName": "SAMPLE LEARNING CENTRE",
+    "hero": "/templates/education-coaching/hero.jpg",
+    "gallery": [
+      "/templates/education-coaching/gallery-1.jpg",
+      "/templates/education-coaching/gallery-2.jpg",
+      "/templates/education-coaching/gallery-3.jpg"
+    ],
+    "logo": "/templates/education-coaching/logo.svg",
+    "motifs": [
+      "education",
+      "office",
+      "education",
+      "education"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Teacher Assisting Two Female Students in a Classroom",
+          "photographer": "World Sikh Organization of Canada",
+          "sourceUrl": "https://www.pexels.com/photo/18870256/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/education-coaching/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Teacher and Children in Classroom",
+          "photographer": "kimmi jun",
+          "sourceUrl": "https://www.pexels.com/photo/18506737/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/education-coaching/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Multiethnic students studying math together at round table",
+          "photographer": "Monstera Production",
+          "sourceUrl": "https://www.pexels.com/photo/6238038/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/education-coaching/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Teacher and Student Collaborating in Classroom",
+          "photographer": "Ahmet Kurt",
+          "sourceUrl": "https://www.pexels.com/photo/35745677/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/education-coaching/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "travel-agency",
+    "name": "WanderLust Global Holidays & Pilgrimage Tours",
+    "category": "Travel Agency",
+    "sampleBusinessName": "SAMPLE HOLIDAY DESK",
+    "hero": "/templates/travel-agency/hero.jpg",
+    "gallery": [
+      "/templates/travel-agency/gallery-1.jpg",
+      "/templates/travel-agency/gallery-2.jpg",
+      "/templates/travel-agency/gallery-3.jpg"
+    ],
+    "logo": "/templates/travel-agency/logo.svg",
+    "motifs": [
+      "travel",
+      "property",
+      "travel",
+      "farm"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Photo of a Beach and Sea",
+          "photographer": "Asad Photo Maldives",
+          "sourceUrl": "https://www.pexels.com/photo/11435608/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/travel-agency/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Birds Eye View of Summer Resorts on Sea Coast in Cancun in Mexico",
+          "photographer": "Israel Torres",
+          "sourceUrl": "https://www.pexels.com/photo/20210498/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/travel-agency/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "People in the Waikiki Beach",
+          "photographer": "Jess Loiterton",
+          "sourceUrl": "https://www.pexels.com/photo/7502450/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/travel-agency/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Tranquil Tropical Beach with Hammock and Palm Trees",
+          "photographer": "Alion N",
+          "sourceUrl": "https://www.pexels.com/photo/39592035/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/travel-agency/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "furniture-store",
+    "name": "TeakWood Artisans Handcrafted Furniture",
+    "category": "Furniture Store",
+    "sampleBusinessName": "SAMPLE WOOD WORKS",
+    "hero": "/templates/furniture-store/hero.jpg",
+    "gallery": [
+      "/templates/furniture-store/gallery-1.jpg",
+      "/templates/furniture-store/gallery-2.jpg",
+      "/templates/furniture-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/furniture-store/logo.svg",
+    "motifs": [
+      "furniture",
+      "interior",
+      "furniture",
+      "hardware"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Creative furniture store with cozy sofas and coffee tables",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/6758238/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/furniture-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Contemporary store with elegant furniture for bedroom and living room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7535062/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/furniture-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Wood Furniture on Display in an Antique Shop",
+          "photographer": "Tima Miroshnichenko",
+          "sourceUrl": "https://www.pexels.com/photo/6830012/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/furniture-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Pile of Books Under Wooden Chairs on a Display Shelf",
+          "photographer": "Markus Winkler",
+          "sourceUrl": "https://www.pexels.com/photo/13796745/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/furniture-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "interior-design",
+    "name": "Sylvan Living Interiors & 3D Modular Spaces",
+    "category": "Interior Design",
+    "sampleBusinessName": "SAMPLE SPACE STUDIO",
+    "hero": "/templates/interior-design/hero.jpg",
+    "gallery": [
+      "/templates/interior-design/gallery-1.jpg",
+      "/templates/interior-design/gallery-2.jpg",
+      "/templates/interior-design/gallery-3.jpg"
+    ],
+    "logo": "/templates/interior-design/logo.svg",
+    "motifs": [
+      "interior",
+      "furniture",
+      "interior",
+      "office"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Television against sofa in modern living room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/6980724/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Interior Design of Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7546648/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "An Interior of a Living Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/8089172/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Cushioned Sofa in the Modern Design Living Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/6920451/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "hardware-store",
+    "name": "BuildTech Tools, Paints & Sanitary Hardware",
+    "category": "Hardware Store",
+    "sampleBusinessName": "SAMPLE TOOL DEPOT",
+    "hero": "/templates/hardware-store/hero.jpg",
+    "gallery": [
+      "/templates/hardware-store/gallery-1.jpg",
+      "/templates/hardware-store/gallery-2.jpg",
+      "/templates/hardware-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/hardware-store/logo.svg",
+    "motifs": [
+      "hardware",
+      "furniture",
+      "hardware",
+      "office"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Diverse Range of Hardware Tools Displayed in Store",
+          "photographer": "Joaquin Reyes Ramos",
+          "sourceUrl": "https://www.pexels.com/photo/38575493/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hardware-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Grey Steel Kitchenwares",
+          "photographer": "neil kelly",
+          "sourceUrl": "https://www.pexels.com/photo/735338/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hardware-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "A Man in Blue Shirt Tending a Store",
+          "photographer": "Emrah Yazıcıoğlu",
+          "sourceUrl": "https://www.pexels.com/photo/12917478/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hardware-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Old Hardware Storefront with Tools and Supplies",
+          "photographer": "Zeynep Sude Emek",
+          "sourceUrl": "https://www.pexels.com/photo/29151932/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/hardware-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "pet-store",
+    "name": "HappyPaws Pet Store & Veterinary Care",
+    "category": "Pet Store",
+    "sampleBusinessName": "SAMPLE PET CARE",
+    "hero": "/templates/pet-store/hero.jpg",
+    "gallery": [
+      "/templates/pet-store/gallery-1.jpg",
+      "/templates/pet-store/gallery-2.jpg",
+      "/templates/pet-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/pet-store/logo.svg",
+    "motifs": [
+      "pet",
+      "farm",
+      "pet",
+      "pet"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "A Dog in a Pet Salon",
+          "photographer": "Goochie Poochie Grooming",
+          "sourceUrl": "https://www.pexels.com/photo/19145874/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Small Dog on Table in Busy Shop Environment",
+          "photographer": "NEOSiAM 18+",
+          "sourceUrl": "https://www.pexels.com/photo/39283097/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "British Shorthair Cat in a Pet Store in Hong Kong",
+          "photographer": "Andreas Klug",
+          "sourceUrl": "https://www.pexels.com/photo/39611722/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Female Veterinarian Grooming a Dog",
+          "photographer": "Gustavo Fring",
+          "sourceUrl": "https://www.pexels.com/photo/6816849/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "organic-farming",
+    "name": "Dharti Ratna Organic Farm & Fresh Harvest",
+    "category": "Organic Farming",
+    "sampleBusinessName": "SAMPLE ORGANIC FIELDS",
+    "hero": "/templates/organic-farming/hero.jpg",
+    "gallery": [
+      "/templates/organic-farming/gallery-1.jpg",
+      "/templates/organic-farming/gallery-2.jpg",
+      "/templates/organic-farming/gallery-3.jpg"
+    ],
+    "logo": "/templates/organic-farming/logo.svg",
+    "motifs": [
+      "farm",
+      "groceryBasket",
+      "dairy",
+      "farm"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Person Harvesting Onions",
+          "photographer": "Alexandra Kollstrem",
+          "sourceUrl": "https://www.pexels.com/photo/9117894/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/organic-farming/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Person Washing Vegetables",
+          "photographer": "Taryn Elliott",
+          "sourceUrl": "https://www.pexels.com/photo/3889959/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/organic-farming/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Colorful Fresh Produce at an Outdoor Market",
+          "photographer": "Kazys Photography",
+          "sourceUrl": "https://www.pexels.com/photo/31834232/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/organic-farming/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Fresh Vegetables in Wicker Basket on Display",
+          "photographer": "Surya Travel",
+          "sourceUrl": "https://www.pexels.com/photo/38384708/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/organic-farming/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "dairy-business",
+    "name": "Prakriti A2 Desi Cow Milk & Dairy",
+    "category": "Dairy Business",
+    "sampleBusinessName": "SAMPLE DAIRY FARM",
+    "hero": "/templates/dairy-business/hero.jpg",
+    "gallery": [
+      "/templates/dairy-business/gallery-1.jpg",
+      "/templates/dairy-business/gallery-2.jpg",
+      "/templates/dairy-business/gallery-3.jpg"
+    ],
+    "logo": "/templates/dairy-business/logo.svg",
+    "motifs": [
+      "dairy",
+      "farm",
+      "dairy",
+      "kitchen"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Cow Farm",
+          "photographer": "Mark Stebnicki",
+          "sourceUrl": "https://www.pexels.com/photo/11357087/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/dairy-business/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Group of Cows in Rustic Farm Setting",
+          "photographer": "Jhostin Peraza",
+          "sourceUrl": "https://www.pexels.com/photo/30010790/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/dairy-business/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Cows in a Dairy Farm",
+          "photographer": "Mark Stebnicki",
+          "sourceUrl": "https://www.pexels.com/photo/11679513/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/dairy-business/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Black and White Cow on Green Grass Field Near Green Trees",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/4909803/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/dairy-business/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "florist-gift-store",
+    "name": "Blossom & Petals Fresh Flowers & Luxury Gifts",
+    "category": "Florist and Gift Store",
+    "sampleBusinessName": "SAMPLE BLOOM SHOP",
+    "hero": "/templates/florist-gift-store/hero.jpg",
+    "gallery": [
+      "/templates/florist-gift-store/gallery-1.jpg",
+      "/templates/florist-gift-store/gallery-2.jpg",
+      "/templates/florist-gift-store/gallery-3.jpg"
+    ],
+    "logo": "/templates/florist-gift-store/logo.svg",
+    "motifs": [
+      "florist",
+      "gift",
+      "florist",
+      "wedding"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Happy ethnic florist wrapping bouquet in paper",
+          "photographer": "Amina Filkins",
+          "sourceUrl": "https://www.pexels.com/photo/5409690/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/florist-gift-store/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Woman Holding a Vase with Flowers",
+          "photographer": "Pavel Danilyuk",
+          "sourceUrl": "https://www.pexels.com/photo/6764299/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/florist-gift-store/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Vibrant Nighttime Flower Market Scene",
+          "photographer": "ilayda 0700",
+          "sourceUrl": "https://www.pexels.com/photo/35855712/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/florist-gift-store/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Woman preparing floral bouquet in floral shop",
+          "photographer": "Amina Filkins",
+          "sourceUrl": "https://www.pexels.com/photo/5409707/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/florist-gift-store/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "legal-financial",
+    "name": "Nyaya Legal & Corporate Tax Advisory",
+    "category": "Legal and Financial Services",
+    "sampleBusinessName": "SAMPLE ADVISORY",
+    "hero": "/templates/legal-financial/hero.jpg",
+    "gallery": [
+      "/templates/legal-financial/gallery-1.jpg",
+      "/templates/legal-financial/gallery-2.jpg",
+      "/templates/legal-financial/gallery-3.jpg"
+    ],
+    "logo": "/templates/legal-financial/logo.svg",
+    "motifs": [
+      "legal",
+      "office",
+      "legal",
+      "property"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "A Lawyer Talking the Couple",
+          "photographer": "Pavel Danilyuk",
+          "sourceUrl": "https://www.pexels.com/photo/8112164/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/legal-financial/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Male entrepreneur working at laptop in workplace",
+          "photographer": "Sora Shimazaki",
+          "sourceUrl": "https://www.pexels.com/photo/5668888/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/legal-financial/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Close-Up Shot of a Laptop beside a Scales of Justice",
+          "photographer": "KATRIN BOLOVTSOVA",
+          "sourceUrl": "https://www.pexels.com/photo/6077665/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/legal-financial/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Group of coworkers in law office",
+          "photographer": "Sora Shimazaki",
+          "sourceUrl": "https://www.pexels.com/photo/5673490/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/legal-financial/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "digital-marketing",
+    "name": "Elevate Media Digital Marketing & Growth SEO",
+    "category": "Digital Marketing Agency",
+    "sampleBusinessName": "SAMPLE GROWTH LAB",
+    "hero": "/templates/digital-marketing/hero.jpg",
+    "gallery": [
+      "/templates/digital-marketing/gallery-1.jpg",
+      "/templates/digital-marketing/gallery-2.jpg",
+      "/templates/digital-marketing/gallery-3.jpg"
+    ],
+    "logo": "/templates/digital-marketing/logo.svg",
+    "motifs": [
+      "marketing",
+      "video",
+      "marketing",
+      "office"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "A Group of People Standing While Having a Discussion",
+          "photographer": "Mikael Blomkvist",
+          "sourceUrl": "https://www.pexels.com/photo/6476192/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/digital-marketing/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "People Having a Meeting Near the Computer on the Table",
+          "photographer": "Mikael Blomkvist",
+          "sourceUrl": "https://www.pexels.com/photo/6476185/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/digital-marketing/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "A Group of People Discussing Marketing Plans",
+          "photographer": "Mikael Blomkvist",
+          "sourceUrl": "https://www.pexels.com/photo/6476255/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/digital-marketing/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "People Sitting at the Table",
+          "photographer": "Mikael Blomkvist",
+          "sourceUrl": "https://www.pexels.com/photo/6476785/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/digital-marketing/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "custom-business",
+    "name": "Enterprise Bespoke Multi-Tenant Business Portal",
+    "category": "Custom Business Template",
+    "sampleBusinessName": "SAMPLE BUSINESS HUB",
+    "hero": "/templates/custom-business/hero.jpg",
+    "gallery": [
+      "/templates/custom-business/gallery-1.jpg",
+      "/templates/custom-business/gallery-2.jpg",
+      "/templates/custom-business/gallery-3.jpg"
+    ],
+    "logo": "/templates/custom-business/logo.svg",
+    "motifs": [
+      "office",
+      "property",
+      "marketing",
+      "hardware"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Woman and Men Working at Office",
+          "photographer": "Mikhail Nilov",
+          "sourceUrl": "https://www.pexels.com/photo/8102000/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/custom-business/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "People Working Together at the Office",
+          "photographer": "olia danilevich",
+          "sourceUrl": "https://www.pexels.com/photo/6326260/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/custom-business/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Man Having Online Meeting in Office",
+          "photographer": "Jack Sparrow",
+          "sourceUrl": "https://www.pexels.com/photo/5918384/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/custom-business/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Three Women Wearing Formal Clothes Sitting in Front of Conference Table",
+          "photographer": "Christina Morillo",
+          "sourceUrl": "https://www.pexels.com/photo/1181358/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/custom-business/gallery-3.jpg"
+        }
+      ]
+    }
+  }
+]
