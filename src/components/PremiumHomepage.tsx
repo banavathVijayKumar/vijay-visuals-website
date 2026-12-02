@@ -21,7 +21,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { BannerSlider } from './BannerSlider';
 import { FeatureExplanation } from './FeatureExplanation';
 import {
@@ -125,15 +124,6 @@ export function PremiumHomepage({
       {/* 1. Premium Header + Navigation */}
       <header className="sticky top-0 z-50 border-b border-[#14141e]/60 bg-[#060609]/90 backdrop-blur-md w-full">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4">
-          <a
-            href="/"
-            onClick={() => onNavigate('studio')}
-            aria-label="Vijay Visuals — home"
-            className="flex items-center gap-2 sm:gap-2.5 shrink-0"
-          >
-            <VijayVisualsLogo variant="compact" size="md" mode="dark" onClick={() => onNavigate('studio')} />
-          </a>
-
           <nav className="hidden sm:flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs font-medium text-[#A7A7BA]">
             <a
               href="#hero"
@@ -369,7 +359,7 @@ export function PremiumHomepage({
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#060609]/90 to-transparent">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#D4AF37]/40 bg-[#060609]/80 backdrop-blur text-[9px] font-semibold text-[#ECC86A]">
-                      {count} templates
+                      {count === 1 ? '1 template' : `${count} templates`}
                     </span>
                     <h3 className="text-sm font-bold text-white mt-1">{cat.label}</h3>
                   </div>
@@ -415,12 +405,22 @@ export function PremiumHomepage({
                       <span className="text-xs text-[#8E8EA2] ml-2">one-time</span>
                     </div>
                     <ul className="space-y-2 mb-6 text-xs text-[#B8B8C8]">
-                      {detail.featuresEn.slice(0, 4).map((f, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <Check className="w-3 h-3 text-[#D4AF37] shrink-0 mt-0.5" />
-                          <span>{f}</span>
-                        </li>
-                      ))}
+                      {detail.featuresEn.map((f, i) => {
+                        if (i === 0 && f.includes('₹')) {
+                          return (
+                            <li key={i} className="flex items-start gap-2">
+                              <Check className="w-3 h-3 text-[#D4AF37] shrink-0 mt-0.5" />
+                              <span>One selected eligible template included with your package.</span>
+                            </li>
+                          );
+                        }
+                        return (
+                          <li key={i} className="flex items-start gap-2">
+                            <Check className="w-3 h-3 text-[#D4AF37] shrink-0 mt-0.5" />
+                            <span>{f}</span>
+                          </li>
+                        );
+                      }).slice(0, 4)}
                     </ul>
                   </div>
                   <div className="border-t border-[#242433] p-4">
@@ -473,7 +473,7 @@ export function PremiumHomepage({
             {[
               { title: 'Transparent Pricing', desc: 'Every package price is shown upfront. No hidden fees.', icon: <Zap className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Server-Verified Payments', desc: 'Every payment is verified server-side before entitlement is activated.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
-              { title: 'Secure Payment Gateway', desc: 'Razorpay is the only platform payment gateway for Preview checkout.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
+              { title: 'Secure Payment Gateway', desc: 'Razorpay is the only platform payment gateway for secure checkout.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: '36 Industry Templates', desc: 'Across 16 business categories with real preview images.', icon: <Building2 className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Customer Dashboard', desc: 'Manage your purchased package, edit features and preview before publishing.', icon: <LayoutDashboard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Edit Before Publish', desc: 'Changes are never auto-published. You control when your site goes live.', icon: <Play className="w-5 h-5 text-[#D4AF37]" /> },
