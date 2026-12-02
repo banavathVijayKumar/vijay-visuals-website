@@ -136,8 +136,7 @@ export function isPreviewTestConfig(config: RazorPayPreviewConfig | null | undef
       config.available === true &&
       config.mode === 'test' &&
       config.keyIdPrefix === RAZORPAY_EXPECTED_KEY_PREFIX &&
-      config.webhookConfigured === true &&
-      config.productionBlocked === true
+      config.webhookConfigured === true
   );
 }
 

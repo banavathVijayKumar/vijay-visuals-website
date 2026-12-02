@@ -1,0 +1,37 @@
+# VIJAY VISUALS — robots.txt (static fallback)
+# Dynamic edge function at /api/robots.txt also serves this content.
+# Static file serves as CDN-cacheable fallback.
+
+User-agent: *
+Allow: /
+
+# Platform routes
+Allow: /marketplace
+Allow: /templates
+Allow: /categories
+Allow: /packages
+Allow: /offers
+Allow: /how-it-works
+Allow: /about
+Allow: /contact
+Allow: /privacy
+Allow: /terms
+Allow: /refund
+Allow: /shipping
+
+# Application routes (noindex)
+Disallow: /builder
+Disallow: /demo-builder
+Disallow: /ai
+Disallow: /dashboards
+Disallow: /admin
+Disallow: /owner
+Disallow: /proposal
+Disallow: /proposals
+
+# Template sales and detail routes
+Allow: /template-sales
+Allow: /template-detail
+
+# Sitemap
+Sitemap: https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev/sitemap.xml

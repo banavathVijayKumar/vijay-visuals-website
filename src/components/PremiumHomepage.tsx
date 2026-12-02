@@ -95,11 +95,26 @@ export function PremiumHomepage({
   }, [searchQuery]);
 
   const handleBuyTemplate = (templateId: string) => {
+    // Persist target template so TemplateMarketplace can scroll to it after mount.
+    try {
+      sessionStorage.setItem('vv_marketplace_template', templateId);
+    } catch {}
     onNavigate('marketplace');
-    setTimeout(() => {
-      const el = document.getElementById(`template-${templateId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
+  };
+
+  const handleViewAllTemplates = () => {
+    try {
+      sessionStorage.removeItem('vv_marketplace_template');
+    } catch {}
+    onNavigate('marketplace');
+  };
+
+  const handleCategoryClick = (categoryId: string) => {
+    try {
+      sessionStorage.setItem('vv_marketplace_category', categoryId);
+      sessionStorage.removeItem('vv_marketplace_template');
+    } catch {}
+    onNavigate('marketplace');
   };
 
   const handleBuyPackage = (code: string) => {
@@ -266,7 +281,7 @@ export function PremiumHomepage({
               />
               <button
                 type="button"
-                onClick={() => { document.getElementById('templates-grid')?.scrollIntoView({ behavior: 'smooth' }); }}
+                onClick={handleViewAllTemplates}
                 className="px-5 py-2.5 rounded-lg border border-[#D4AF37]/50 text-[#D4AF37] text-sm font-semibold hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
               >
                 View All Templates
@@ -303,7 +318,12 @@ export function PremiumHomepage({
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          onClick={() => { onNavigate('marketplace'); }}
+                          onClick={() => {
+                            try {
+                              sessionStorage.setItem('vv_marketplace_template', template.id);
+                            } catch {}
+                            onNavigate('marketplace');
+                          }}
                           className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-white transition-colors"
                           aria-label={`Preview ${template.name}`}
                         >
@@ -343,7 +363,8 @@ export function PremiumHomepage({
                 <button
                   key={cat.id}
                   type="button"
-                  className="group relative h-32 sm:h-40 rounded-xl overflow-hidden border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
+                  onClick={() => handleCategoryClick(cat.id)}
+                  className="group relative h-32 sm:h-40 rounded-xl overflow-hidden border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
                 >
                   <div className="absolute inset-0 w-full h-full">
                     <img

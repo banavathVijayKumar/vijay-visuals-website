@@ -1,6 +1,6 @@
 # VIJAY VISUALS — PRODUCTION DEPLOYMENT, OPERATIONS & HANDOVER GUIDE
 
-> **HISTORICAL / PARTIALLY SUPERSEDED RUNBOOK.** The endpoint table and migration examples below still mention Razorpay-era flows. Current policy is **Cashfree only**; do not configure or reintroduce Razorpay, Stripe or any other gateway. Historical Razorpay ledger data is preserved read-only. No Production action is authorized without separate owner approval; use the current `.env.example` and the Cashfree-only guidance in this repository for launch preparation.
+> **CURRENT AUTHORIZED RUNBOOK.** Razorpay is the sole approved platform payment gateway. Razorpay Test Mode (`rzp_test_*`) is authorized for Preview only. Razorpay Live Mode is disabled (`RAZORPAY_LIVE_APPROVED="false"`). Cashfree has been removed (migration 0037). Historical Cashfree ledger data is preserved read-only only. No Production action is authorized without separate owner approval; use `.env.example` and Razorpay guidance for launch preparation.
 
 **Existing Production Project**: `vijay-visuals-site` (`https://vijay-visuals-site.pages.dev`)  
 **Existing GitHub Repository**: `https://github.com/banavathVijayKumar/vijay-visuals-website`  

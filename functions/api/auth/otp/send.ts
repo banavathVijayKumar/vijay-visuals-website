@@ -88,13 +88,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (!session) {
       return errorJson('Registration session not found.', 403);
     }
-    if (String(session.email || '').trim().toLowerCase() !== cleanEmail) {
+    const sessionEmail = String(session.email || '').trim().toLowerCase();
+    // An empty session email means the SMS-first flow created the session
+    // without an email yet; this endpoint binds it now. A non-empty session
+    // email must match the requested email.
+    if (sessionEmail.length > 0 && sessionEmail !== cleanEmail) {
       return errorJson('Registration session email does not match.', 403);
     }
     if (phone && String(session.phone || '') !== phone) {
       return errorJson('Registration session phone does not match.', 403);
     }
     registrationSessionId = candidateSessionId;
+
+    // Bind this email to the BO registration session (mirrors sms/send.ts
+    // binding the phone). Safe to run before or after SMS OTP; the session
+    // row is created by whichever OTP send is called first.
+    if (registrationSessionId) {
+      await env.DB.prepare(
+        `UPDATE auth_bo_registration_sessions
+         SET email = COALESCE(?, email),
+             expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes')
+         WHERE id = ?`
+      )
+        .bind(cleanEmail, registrationSessionId)
+        .run();
+    }
   }
 
   const clientIp = getClientIp(request);

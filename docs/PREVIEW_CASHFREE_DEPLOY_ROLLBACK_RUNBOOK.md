@@ -1,12 +1,11 @@
-# VIJAY VISUALS — Current Cashfree-only Preview Deploy / Rollback Runbook
+# VIJAY VISUALS — Current Razorpay Preview Deploy / Rollback Runbook
 
-**Date:** 2026-11-28  
+**Date:** 2026-12-02  
 **Scope:** Safe Preview preparation only. No Production deployment, remote D1 command, DNS/DNS-SSL change, secret entry, merge, commit or push is authorized by this document.  
 **Audit branch:** `preview/vijay-visuals-p0-safe-2026-11-26`  
 **Audited Preview deployment:** `6b5d3e96-0acd-45b1-83d2-5de3194d5157`
 
-This runbook supersedes the action sections of the historical Razorpay-era docs:
-`docs/GLOBAL_PRODUCTION_RELEASE_PLAN.md` and `docs/PRODUCTION_DEPLOYMENT_AND_OPERATIONS.md`. Those files are retained only as historical context; Razorpay must not be configured or reintroduced.
+Razorpay is the sole approved platform payment gateway. Razorpay Test Mode (`rzp_test_*`) is authorized for Preview only. Razorpay Live Mode is disabled (`RAZORPAY_LIVE_APPROVED="false"`). Cashfree has been removed (migration 0037). Historical Cashfree ledger records are preserved read-only only.
 
 ---
 
@@ -17,8 +16,8 @@ Stop and ask Vijay explicitly before any of the following:
 - commit, push, merge, or deploy;
 - touching Production Supabase, Production D1, Cloudflare Pages settings, DNS, domains, SSL, or secrets;
 - entering/generating/rotating Live API keys, webhook secrets, Gmail OAuth secrets, or any other credential;
-- registering/changing a Cashfree Production webhook;
-- starting a Live payment, refund, payout, settlement, or RiskShield activation;
+- registering/changing a Razorpay Production webhook;
+- starting a Live payment, refund, payout, settlement, or any live money movement;
 - applying the intentionally unstaged `supabase/migrations/0001_vijay_visuals_rls_and_auth.sql` role-lockdown migration.
 
 Raw `profiles.role='platform_owner'` remains non-privileged. The singleton `platform_owner` table remains authoritative, and the Owner route stays `/dashboards/platform-owner`.
@@ -32,10 +31,9 @@ Run only on the local working copy. No network or account access is required by 
 ```bash
 npm run lint
 npm run build
-npm run test:cashfree-hardening
-npm run test:cashfree-safety
-npm run test:cashfree-webhook-freshness
-npm run test:cashfree-architecture
+npm run test:razorpay-preview
+npm run test:razorpay-checkout
+npm run test:sandbox-payment
 npm run test:backup-restore
 ```
 
@@ -50,14 +48,13 @@ The audited Preview deployment used the existing branch preview build. No manual
 If Vijay later authorizes a Preview-only deploy, follow the repository's normal branch-preview mechanism and verify:
 
 - `/api/health` returns safe booleans only;
-- `/api/payments/config` reports Cashfree only and Sandbox-only configuration;
-- `/api/payments/razorpay/config` remains `404`;
-- `/api/webhooks/cashfree` GET remains active;
-- checkout keeps Online (Cashfree) and COD as separate methods;
+- `/api/payments/config` reports Razorpay only and Test Mode only;
+- `/api/webhooks/razorpay` GET remains active;
+- checkout keeps Online (Razorpay) and COD as separate methods;
 - policy routes `/privacy`, `/terms`, `/refund`, `/shipping`, `/cancellation` return the SPA page;
 - no secret value appears in bundle, logs, reports, or browser responses.
 
-Never put `CASHFREE_CLIENT_SECRET`, `CASHFREE_WEBHOOK_SECRET`, `GMAIL_OAUTH_*`, Supabase service-role keys, OTPs, bank details, or personal documents into client code or reports.
+Never put `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GMAIL_OAUTH_*`, Supabase service-role keys, OTPs, bank details, or personal documents into client code or reports.
 
 ---
 
@@ -87,7 +84,7 @@ The following rollback files exist under `cloudflare/d1/rollback/`:
 
 ### 4.3 Migrations without dedicated SQL rollback
 
-There is no dedicated rollback SQL for `0008` or `0010`–`0026` (including the Cashfree, owner-singleton, idempotency, OTP, and Preview-completion migrations). For those migrations, rollback means **restore from a verified pre-change snapshot**, not guess at destructive `DROP` statements.
+There is no dedicated rollback SQL for `0008` or `0010`–`0026` (including the Razorpay, owner-singleton, idempotency, OTP, and Preview-completion migrations). For those migrations, rollback means **restore from a verified pre-change snapshot**, not guess at destructive `DROP` statements.
 
 Before any separately authorized Production migration/deployment, Vijay must personally take and verify a full D1 snapshot. OpenCode has not done this and must not do it under the Preview-only safety rules.
 
@@ -102,7 +99,7 @@ After explicit owner approval only:
 1. identify the last known-good Production deployment;
 2. confirm DNS/domain state has not changed;
 3. perform the Pages rollback in the Cloudflare dashboard;
-4. verify `/api/health`, Cashfree-only config, webhook GET status, login, Owner dashboard, checkout, COD, and policy routes;
+4. verify `/api/health`, Razorpay-only config, webhook GET status, login, Owner dashboard, checkout, COD, and policy routes;
 5. record only safe status words and non-secret deployment IDs.
 
 ---
@@ -124,14 +121,13 @@ No Production snapshot, restore, migration, or rollback was executed for this re
 
 ## 7. Owner-only external steps still pending
 
-1. Complete Cashfree KYC/VCIP via `care@cashfree.com`; report only `APPROVED`/`PENDING` status words.
-2. Clarify the PG **“Product is not activated”** toast and confirm full Live activation.
-3. Confirm which secret signs Live PG webhooks.
-4. Register refund events (`REFUND_STATUS_WEBHOOK`, `AUTO_REFUND_STATUS_WEBHOOK`) only after an authorized Live webhook decision.
-5. Explicitly perform one low-value Live payment and verify receipt, ledger, webhook, and retry behavior.
-6. Obtain Easy Split approval, vendor KYC, addendum, and one provider-confirmed split before considering `CASHFREE_SPLIT_ENABLED`.
-7. Configure any Gmail OAuth variables securely in Cloudflare Pages Secrets and approve one real OTP retest. Gmail is not connected in this session; no draft was saved and no email was sent.
-8. Complete Production DNS/TLS, policy legal review, and a Production backup/restore drill under separate approval.
+1. Obtain Razorpay Test keys (`rzp_test_*`): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` — add as Cloudflare Pages encrypted Secrets for Preview only.
+2. Keep `RAZORPAY_LIVE_APPROVED="false"` — do not configure `rzp_live_*` keys or enable Live Mode without explicit owner approval.
+3. Enable `RAZORPAY_ROUTE_ENABLED="true"` only after Razorpay Route approval + seller KYC (Flow 2 seller payouts).
+4. Configure `SMS_PROVIDER_API_KEY` for BO dual-OTP registration (email + SMS).
+5. Configure `RESEND_API_KEY` (or `GMAIL_OAUTH_*`) for email OTP delivery.
+6. Owner approves template pricing via `PATCH /api/platform-owner/template-pricing` — all 36 `tpl-*` SKUs currently inactive/zero-price.
+7. Complete Production DNS/TLS, policy legal review, and a Production backup/restore drill under separate approval.
 
 ---
 

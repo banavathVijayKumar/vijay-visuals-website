@@ -12,7 +12,9 @@ import {
   CINEBHARAT_PLAN_CODE,
   isAuthorizedWebsitePackageCode,
   isTemplatePlanCode,
+  TEMPLATE_PLAN_CODE_PREFIX,
 } from '../_planTiers';
+import { APPROVED_PACKAGE_CODES, getTemplatePackage } from '../../../src/lib/templatePackageMapping';
 import type { PagesContext } from '../_shared';
 import {
   checkRateLimit,
@@ -300,11 +302,37 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const purpose =
     body?.purpose && ALLOWED_PURPOSES.has(body.purpose) ? body.purpose : 'platform_subscription';
 
-  const plan = await context.env.DB.prepare(
+  let plan = await context.env.DB.prepare(
     'SELECT code, name, monthly_price_inr, yearly_price_inr, setup_fee_inr, gst_percent FROM subscription_plans WHERE code = ? AND is_active = 1 LIMIT 1'
   )
     .bind(planCode)
     .first<PlanRow>();
+
+  // Per-template SKUs (tpl-*) resolve pricing from the approved package
+  // mapping instead of D1 subscription_plans. All 36 tpl-* rows are seeded
+  // inactive/zero-price until the Owner activates them; this fallback charges
+  // the mapped package price (Starter ₹2,999 / Gold ₹7,999 / Premium ₹14,999)
+  // without any D1 write or price activation.
+  if (!plan && isTemplatePlanCode(planCode)) {
+    const templateId = planCode.slice(TEMPLATE_PLAN_CODE_PREFIX.length);
+    const assignment = getTemplatePackage(templateId);
+    if (assignment) {
+      const pkg = APPROVED_PACKAGE_CODES[assignment.packageCode];
+      const gstConfig = await getPlatformGstConfig(context.env);
+      const gstPercent = resolveEffectiveGstPercent(
+        gstConfig.registrationStatus,
+        gstConfig.taxRatePercent ?? 18
+      );
+      plan = {
+        code: planCode,
+        name: `${pkg.name} Package — ${templateId}`,
+        monthly_price_inr: pkg.price,
+        yearly_price_inr: pkg.price,
+        setup_fee_inr: 0,
+        gst_percent: gstPercent,
+      } as PlanRow;
+    }
+  }
 
   if (!plan) {
     return errorJson(`Unknown or inactive planCode "${planCode}".`, 404);

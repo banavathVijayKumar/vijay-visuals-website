@@ -219,7 +219,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                 <div className="flex items-center justify-between py-6">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg border border-white/20 bg-black/50 flex items-center justify-center overflow-hidden">
-                      <img src={visual.logo} alt={visual.businessName} className="w-full h-full object-cover" />
+                      <img src={visual.logo} alt={visual.businessName} width="40" height="40" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </div>
                     <div>
                       <h1 className="font-bold text-white text-lg tracking-tight">{visual.businessName}</h1>
@@ -339,8 +339,11 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                           <img
                             src={product.image}
                             alt={product.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            width="300"
+                            height="200"
                             loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                           />
                         </div>
                         <div className="flex items-baseline gap-1 mb-1">
@@ -419,7 +422,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                         {cart.map((item) => (
                           <div key={item.product.id} className="flex gap-4">
                             <div className="w-16 h-16 rounded overflow-hidden bg-[#08080A] flex-shrink-0">
-                              <img src={item.product.image} alt={item.product.name} className="w-full h-full object-cover" />
+                              <img src={item.product.image} alt={item.product.name} width="80" height="80" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex justify-between">

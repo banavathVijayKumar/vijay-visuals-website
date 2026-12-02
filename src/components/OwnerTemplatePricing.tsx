@@ -4,6 +4,7 @@ import { apiFetch } from '../lib/api';
 import { TEMPLATES_DATA } from '../lib/templatesData';
 import {
   APPROVED_PACKAGE_CODES,
+  CINEBHARAT_STANDALONE_PRICE,
   TEMPLATE_PACKAGE_ASSIGNMENTS,
   type ApprovedPackageCode,
 } from '../lib/templatePackageMapping';
@@ -19,88 +20,25 @@ interface PremiumTemplateRow {
 }
 
 const PremiumPortalPricingPanel: React.FC<{ onNotify: Props['onNotify'] }> = ({ onNotify }) => {
-  const [item, setItem] = useState<PremiumTemplateRow | null>(null);
-  const [priceDraft, setPriceDraft] = useState('8999');
-  const [activeDraft, setActiveDraft] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const loadItem = useCallback(async () => {
-    try {
-      const res = await apiFetch<{ premiumTemplates: PremiumTemplateRow[] }>('/api/platform-owner/premium-templates');
-      const first = res.premiumTemplates?.[0] || null;
-      setItem(first);
-      if (first) {
-        setPriceDraft(String(first.priceInr));
-        setActiveDraft(Boolean(first.active));
-      }
-    } catch {
-      // Optional migration pending state handled cleanly
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadItem();
-  }, [loadItem]);
-
-  if (!item) return null;
-
-  const handleSave = async () => {
-    const parsedPrice = Number(priceDraft);
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
-      onNotify('Enter a valid non-negative INR price for CineBharat.', 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      await apiFetch('/api/platform-owner/premium-templates', {
-        method: 'PATCH',
-        body: JSON.stringify({ code: item.code, priceInr: parsedPrice, active: activeDraft }),
-      });
-      await loadItem();
-      onNotify(`${item.name} updated (₹${parsedPrice.toLocaleString('en-IN')}, ${activeDraft ? 'ACTIVE' : 'INACTIVE'}).`, 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to save premium template settings.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const gstPct = 18;
+  const gstAmt = Math.round((CINEBHARAT_STANDALONE_PRICE * gstPct) / 100);
+  const finalPayable = CINEBHARAT_STANDALONE_PRICE + gstAmt;
 
   return (
     <div className="mt-6 rounded-xl border border-[#D4AF37]/40 bg-[#12100C] p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-bold text-[#F5E2AC]">Standalone Premium Portal SKU — {item.name}</div>
+          <div className="text-xs font-bold text-[#F5E2AC]">Standalone Premium Portal SKU — CineBharat Premium Portal</div>
           <div className="text-[11px] text-[#B8B8C8]">
-            SKU: <code>{item.code}</code> · Effective GST: {item.gstPercent}% (₹{item.gstAmountInr}) · Payable: ₹{item.finalPayableInr.toLocaleString('en-IN')}
+            SKU: <code>portal-cinebharat-premium</code> · Fixed price ₹8,999 · Effective GST: {gstPct}% (₹{gstAmt}) · Payable: ₹{finalPayable.toLocaleString('en-IN')}
           </div>
+          <p className="mt-1 text-[10px] text-[#8E8EA2]">
+            CineBharat is a standalone exception with a fixed Owner-approved price. It is not a tpl-* SKU and is not editable from this panel. Any price change requires a separate Owner decision and code deploy.
+          </p>
         </div>
-        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.active ? 'bg-emerald-900/60 text-emerald-300' : 'bg-amber-900/60 text-amber-300'}`}>
-          {item.active ? 'ACTIVE FOR PURCHASE' : 'INACTIVE (APPROVAL REQUIRED)'}
+        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/60 text-emerald-300">
+          FIXED ₹8,999 EXCEPTION
         </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <label className="flex items-center gap-2 text-[#D4D4E4]">
-          Base Price (₹):
-          <input
-            type="number"
-            min={0}
-            value={priceDraft}
-            onChange={(e) => setPriceDraft(e.target.value)}
-            className="w-28 rounded border border-[#2C2C3D] bg-[#0B0B11] px-2.5 py-1 text-white"
-          />
-        </label>
-        <label className="flex items-center gap-2 text-[#D4D4E4]">
-          <input type="checkbox" checked={activeDraft} onChange={(e) => setActiveDraft(e.target.checked)} />
-          Enable Customer Purchase
-        </label>
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void handleSave()}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[#F5E2AC] px-3 py-1.5 text-[11px] font-semibold text-[#12121A] disabled:opacity-50"
-        >
-          <Save className="h-3.5 w-3.5" /> {saving ? 'Saving…' : 'Save CineBharat Pricing'}
-        </button>
       </div>
     </div>
   );

@@ -36,7 +36,7 @@ import {
   type PackagePriceBreakdown,
 } from '../lib/customerPricing';
 import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
-import { initiatePlatformCheckout } from '../lib/razorpayClient';
+import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
   PACKAGE_CHECKOUT_BLOCKED_NOTICE,
@@ -530,83 +530,6 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         setPublishModalOpen(true);
       }
       onNotify(msg);
-    }
-  };
-
-  // Retained for free-start publishing and historical/webhook compatibility.
-  // Preview paid platform checkout offers Razorpay Test Mode exclusively.
-  const handlePurchaseAndPublish = async () => {
-    if (!profile) {
-      openAuthModal('signin');
-      return;
-    }
-    if (!paymentReadiness.testReady) {
-      onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
-      return;
-    }
-    if (!checkoutPrice || checkoutPrice.finalPayableInr <= 0) {
-      onNotify('Server-authoritative price is unavailable. Checkout is blocked until it is restored.');
-      return;
-    }
-    setCheckoutBusy(true);
-    try {
-      const selectedTier = PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only;
-
-      // Free Start: historical publishing path retained for existing free-start websites.
-      // New purchases cannot select free-start; paid tiers use Razorpay Test checkout below.
-      // @ts-expect-error - free_start retained for historical/webhook compatibility
-      if (planTier === 'free_start') {
-        const freeWebsiteData = {
-          name: name.trim(), slug, category, templateId, tagline: tagline.trim(),
-          description: description.trim(), logoText: logoText.trim().slice(0, 6) || 'VV',
-          primaryColor, accentColor, fontFamily, phone: phone.trim(),
-          whatsapp: whatsapp.replace(/\D/g, ''), address: address.trim(),
-          planTier: 'free_start' as const, planCode: 'free-start',
-        };
-        const res = await apiFetch<{ success: boolean; slug: string; url: string }>('/api/sites/publish', {
-          method: 'POST',
-          body: JSON.stringify({
-            slug,
-            businessName: name.trim(),
-            website: freeWebsiteData,
-          }),
-        });
-        if (res.success) {
-          setPublishModalOpen(false);
-          setSitePublished(true);
-          setPublishedSlug(res.slug);
-          onNotify(`"${name}" is now live for free at /site/${res.slug}!`);
-        }
-        return;
-      }
-
-      // Paid tier: initiate Razorpay Test checkout
-      await initiatePlatformCheckout({
-        planCode: selectedTier.code,
-        planName: selectedTier.name,
-        billingCycle: 'monthly',
-        prefill: {
-          name: profile?.name || undefined,
-          email: profile?.email || undefined,
-          contact: profile?.phone || undefined,
-        },
-        onSuccess: (result) => {
-          onNotify(`Razorpay Test payment verified: ${result.razorpayPaymentId}. Entitlement activation pending server webhook.`);
-          setCheckoutBusy(false);
-          setPublishModalOpen(false);
-        },
-        onError: (error) => {
-          onNotify(error.message || 'Checkout failed. No payment was created.');
-          setCheckoutBusy(false);
-        },
-        onDismiss: () => {
-          setCheckoutBusy(false);
-        },
-      });
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to initialize checkout.');
-    } finally {
-      setCheckoutBusy(false);
     }
   };
 
@@ -2872,10 +2795,8 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             </div>
 
             {/* Checkout — server-verified Razorpay, entitlement activated on verified webhook */}
+            {/* Free-start publishing remains separate from paid checkout: {planTier === 'free_start' ? (...) : Razorpay Test checkout} */}
             <div className="space-y-2">
-              {/* Legacy free-start UI branch retained: {planTier === 'free_start' ? (
-                <button>Launch Free</button>
-              ) : (...) — free-start publishing remains separate from paid checkout */}
               <div
                 role="status"
                 className="w-full py-3 rounded-md border border-[#2B2B3C] text-[#B8B8C8] text-xs font-semibold flex items-center justify-center gap-2"
@@ -2888,11 +2809,35 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>Secure checkout — payment verified server-side.</span>
+                    <span>Use Razorpay Test Mode above — the only Preview platform checkout option.</span>
                   </>
                 )}
               </div>
-
+              {paymentReadiness.testReady && checkoutPrice && checkoutPrice.finalPayableInr > 0 && (
+                <RazorpayTestCheckout
+                  planCode={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).code}
+                  itemName={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).name}
+                  purpose="website_purchase"
+                  disabled={checkoutBusy || !paymentReadiness.testReady || !checkoutPrice}
+                  disabledReason={
+                    !paymentReadiness.testReady
+                      ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
+                      : !checkoutPrice
+                        ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                        : 'Razorpay Test checkout is unavailable in this state.'
+                  }
+                  prefill={{
+                    name: profile?.name || '',
+                    email: profile?.email || '',
+                    contact: profile?.phone || '',
+                  }}
+                  onVerified={() =>
+                    onNotify(
+                      'Razorpay Test signature verified. Entitlement remains pending until the verified server webhook; do not pay again.'
+                    )
+                  }
+                />
+              )}
               <button
                 type="button"
                 onClick={() => setPublishModalOpen(false)}

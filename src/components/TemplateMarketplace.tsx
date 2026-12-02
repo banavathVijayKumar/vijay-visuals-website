@@ -115,6 +115,19 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
 
   useEffect(() => {
     let active = true;
+    // Restore homepage category/template intent stored in sessionStorage.
+    try {
+      const storedCategory = sessionStorage.getItem('vv_marketplace_category');
+      if (storedCategory && storedCategory !== 'all') {
+        setCategory(storedCategory);
+      }
+      const storedTemplate = sessionStorage.getItem('vv_marketplace_template');
+      if (storedTemplate) {
+        setDetailTemplateId(storedTemplate);
+      }
+      sessionStorage.removeItem('vv_marketplace_category');
+      sessionStorage.removeItem('vv_marketplace_template');
+    } catch {}
     apiFetch<{ ok: boolean; ownedPlanCodes: string[]; count: number }>(
       '/api/customer/template-purchases',
       { method: 'GET' }
@@ -612,6 +625,16 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  navigateToTemplateSales(detailTemplate.id);
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-[#08080A] hover:brightness-110"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                Go to Sales Page
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   const demoSlug = DEMO_BY_TEMPLATE.get(detailTemplate.id);
                   if (demoSlug) onOpenStorefront(demoSlug);
                   else onNotify('No live demo is available for this template yet.');
@@ -700,13 +723,23 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  navigateToTemplateSales(purchaseTemplate.id);
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-4 py-2.5 text-xs font-bold text-[#08080A] hover:brightness-110"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                Go to Sales Page & Buy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setPurchaseTemplateId(null);
                   handleUseTemplate(purchaseTemplate);
                 }}
                 className="inline-flex items-center justify-center gap-2 rounded-md border border-[#2B2B3C] px-4 py-2.5 text-xs font-bold text-[#C5C5D6]"
               >
                 Preview Design in Builder
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"

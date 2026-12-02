@@ -1,8 +1,8 @@
 # VIJAY VISUALS — COMPLETE ENVIRONMENT VARIABLES & SECRETS AUDIT
 
-> **SUPERSEDED / HISTORICAL RAZORPAY-ERA AUDIT — DO NOT USE FOR LAUNCH.** The Razorpay, Stripe and `WHATSAPP_ACCESS_TOKEN` entries below are historical only. Current authorized configuration is **Cashfree only**, Meta WhatsApp Cloud API with approved templates, and Resend for email. See `.env.example` for the current variable set and the Cashfree-only guidance in this repository. Never configure or reintroduce Razorpay; preserve historical Razorpay records only.
+> **CURRENT AUTHORIZED CONFIGURATION — Razorpay is the sole approved platform payment gateway.** Razorpay Test Mode (`rzp_test_*`) is authorized for Preview only. Razorpay Live Mode is disabled (`RAZORPAY_LIVE_APPROVED="false"`). Cashfree has been removed (migration 0037). Historical Cashfree ledger records are preserved read-only only. See `.env.example` for the current variable set.
 
-**Deployment Target**: Cloudflare Pages (`vijay-visuals-site`) + Cloudflare D1 (`vijay-visuals-marketplace`) + Supabase Auth  
+**Deployment Target**: Cloudflare Pages (`vijay-visuals-site`) + Cloudflare D1 (`vijay-visuals-preview` for Preview, `vijay-visuals-marketplace` for Production) + Supabase Auth  
 **Security Rule**: NEVER paste secret values into source files, `.env` committed to Git, browser localStorage, or frontend `VITE_*` variables. Configure all secrets exclusively inside **Cloudflare Pages -> Settings -> Environment Variables (Encrypt / Secret)**.
 
 ---

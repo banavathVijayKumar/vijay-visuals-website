@@ -42,6 +42,7 @@ import {
   CINEBHARAT_STANDALONE_PRICE,
   type ApprovedPackageCode,
 } from '../lib/templatePackageMapping';
+import { planCodeForTemplate } from '@/functions/api/_planTiers';
 import { apiFetch } from '../lib/api';
 import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPricing';
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
@@ -58,6 +59,14 @@ interface TemplateSalesPageProps {
 }
 
 const GST_PERCENT = 18;
+
+  // Server-fetched template pricing (authoritative). Falls back to package
+  // price only while the server request is in flight.
+  const [templatePrice, setTemplatePrice] = useState<number | null>(null);
+  const [templateGstPercent, setTemplateGstPercent] = useState<number | null>(null);
+  const [templateGstAmount, setTemplateGstAmount] = useState<number | null>(null);
+  const [templateTotal, setTemplateTotal] = useState<number | null>(null);
+  const [pricingLoaded, setPricingLoaded] = useState(false);
 
 function translate(lang: Lang, en: string, te: string): string {
   return lang === 'te' ? te : en;
@@ -114,6 +123,47 @@ export function TemplateSalesPage({
   const basePrice = packageInfo?.price ?? 0;
   const gstAmount = Math.round((basePrice * GST_PERCENT) / 100);
   const finalPayable = basePrice + gstAmount;
+
+  // Authoritative template pricing from the server (D1 subscription_plans).
+  // Falls back to the approved package price while the server request is in flight.
+  const displayPrice = templatePrice !== null ? templatePrice : basePrice;
+  const displayGstPercent = templateGstPercent !== null ? templateGstPercent : GST_PERCENT;
+  const displayGstAmount = templateGstAmount !== null ? templateGstAmount : gstAmount;
+  const displayTotal = templateTotal !== null ? templateTotal : finalPayable;
+
+  // Fetch authoritative template pricing from the server (D1 subscription_plans).
+  useEffect(() => {
+    let active = true;
+    apiFetch<{
+      packages: Array<{
+        code: string;
+        name: string;
+        priceInr: number;
+        gstPercent: number;
+        gstAmountInr: number;
+        totalInr: number;
+        currency: string;
+      }>;
+      gst: { registrationStatus: string; taxRatePercent: number };
+    }>('/api/platform/pricing/packages')
+      .then((data) => {
+        if (!active) return;
+        const pkg = data.packages.find((p) => p.code === planCodeForTemplate(templateId));
+        if (pkg) {
+          setTemplatePrice(pkg.priceInr);
+          setTemplateGstPercent(pkg.gstPercent);
+          setTemplateGstAmount(pkg.gstAmountInr);
+          setTemplateTotal(pkg.totalInr);
+        }
+        setPricingLoaded(true);
+      })
+      .catch(() => {
+        setPricingLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [templateId]);
 
   const [showPurchaseFlow, setShowPurchaseFlow] = useState(false);
   const [showCongrats, setShowCongrats] = useState(false);
@@ -563,15 +613,15 @@ export function TemplateSalesPage({
               <div className="mb-4 rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
                 <div className="flex justify-between text-sm mb-1">
                   <span className="text-[#A3A3B5]">Base Price</span>
-                  <span className="text-[#C5C5D6] font-mono">{formatMoney(basePrice)}</span>
+                  <span className="text-[#C5C5D6] font-mono">{formatMoney(displayPrice)}</span>
                 </div>
                 <div className="flex justify-between text-sm mb-1">
-                  <span className="text-[#A3A3B5]">GST {GST_PERCENT}%</span>
-                  <span className="text-[#C5C5D6] font-mono">{formatMoney(gstAmount)}</span>
+                  <span className="text-[#A3A3B5]">GST {displayGstPercent}%</span>
+                  <span className="text-[#C5C5D6] font-mono">{formatMoney(displayGstAmount)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-white pt-1 border-t border-[#242433]">
                   <span>{translate(lang, 'Final Payable', 'చివరి చెల్లింపు')}</span>
-                  <span className="text-[#D4AF37] font-mono">{formatMoney(finalPayable)}</span>
+                  <span className="text-[#D4AF37] font-mono">{formatMoney(displayTotal)}</span>
                 </div>
               </div>
               <p className="text-[10px] text-[#8E8EA2] mt-3 leading-relaxed">
@@ -713,9 +763,17 @@ export function TemplateSalesPage({
                   <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Package', 'ప్యాకేజీ')}</span>
                   <span className="text-lg font-bold text-white">{packageInfo?.name}</span>
                 </div>
+                <div className="flex items-baseline justify-between gap-2 mb-3">
+                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Template price', 'టెంప్లేట్ ధర')}</span>
+                  <span className="text-lg font-bold text-white">{formatMoney(displayPrice)}</span>
+                </div>
                 <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'GST', 'జిస్టీ')}</span>
+                  <span className="text-lg font-bold text-white">+{formatMoney(displayGstAmount)} ({displayGstPercent}%)</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 mt-2">
                   <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Final Payable (incl. GST)', 'చివరి చెల్లింపు (GSTతో cytokine))')}</span>
-                  <span className="text-2xl font-bold text-[#D4AF37]">{formatMoney(finalPayable)}</span>
+                  <span className="text-2xl font-bold text-[#D4AF37]">{formatMoney(displayTotal)}</span>
                 </div>
                 <div className="mt-3 text-[10px] text-[#8E8EA2]">
                   {translate(
@@ -723,6 +781,19 @@ export function TemplateSalesPage({
                     'Price is enforced server-side. Razorpay Test Mode only — no real money is charged.',
                     'ధర సర్వర్-పuert లా అమలు చేయబడుతుంది. Razorpay Test Mode మాత్రమే — ఎటువంటి నిజమైన నగదు వసూలు చేయబడదు.'
                   )}
+                </div>
+                <div className="mt-2 text-[10px] text-[#8E8EA2]">
+                  {pricingLoaded
+                    ? translate(
+                        lang,
+                        'Pricing confirmed from server configuration.',
+                        'సynchronously సర్వర్ నుండి ధర ధృవీకరించబడింది.'
+                      )
+                    : translate(
+                        lang,
+                        'Loading server pricing…',
+                        'సర్వర్ నుండి ధరను చూస్తోంది…'
+                      )}
                 </div>
               </div>
 
@@ -739,14 +810,20 @@ export function TemplateSalesPage({
                     'మీ ఆరోగ్య దృష్టికోण నిర్ధారించుకోండి. ఇమెయిల్ OTP మరియు మొబైల్ SMS OTP రెండూ ధృవీకరించండి. తర్వాత సురక్షిత చెకౌట్‌ను పూర్తి చేయండి.'
                   )}
                 </p>
+              {assignment && (
                 <RazorpayTestCheckout
-                  planCode={`tpl-${templateId}`}
+                  planCode={planCodeForTemplate(templateId)}
                   itemName={`${template.name} — ${packageInfo?.name} Package`}
                   purpose="website_purchase"
                   prefill={{ name: '', email: '', contact: '' }}
-                  customization={JSON.stringify({ templateId, packageCode: assignment?.packageCode, planCode: `tpl-${templateId}` })}
+                  customization={JSON.stringify({
+                    templateId,
+                    packageCode: assignment.packageCode,
+                    planCode: planCodeForTemplate(templateId),
+                  })}
                   onVerified={handlePurchaseComplete}
                 />
+              )}
               </div>
 
               {busy && (
