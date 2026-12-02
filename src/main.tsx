@@ -21,6 +21,20 @@ if (typeof window !== 'undefined') {
         sessionStorage.setItem(reloadKey, String(now));
         window.location.reload();
       }
+    } else {
+      // Any other JavaScript error: render visible error message instead of blank screen
+      const root = document.getElementById('root');
+      if (root && !root.querySelector('[data-vv-js-error]')) {
+        root.innerHTML = `
+          <div data-vv-js-error style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#08080A;color:#E8E8ED;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;">
+            <div style="max-width:520px;background:#12121A;border:1px solid #D4AF37/40;border-radius:14px;padding:28px;">
+              <div style="margin-bottom:12px;color:#F59E0B;">⚠ JavaScript Error</div>
+              <div style="margin-bottom:16px;font-size:14px;color:#A1A1AA;word-break:break-word;">${event?.message || 'Unknown error'}</div>
+              <div style="margin-bottom:12px;font-size:11px;color:#8E8EA2;word-break:break-all;">${event?.filename || ''}:${event?.lineno || 0}:${event?.colno || 0}</div>
+              <button onclick="location.reload()" style="background:#D4AF37;color:#08080A;border:none;padding:10px 20px;border-radius:6px;font-weight:600;cursor:pointer;">Reload Page</button>
+            </div>
+          </div>`;
+      }
     }
   });
 
