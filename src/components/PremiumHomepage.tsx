@@ -21,7 +21,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { BannerSlider } from './BannerSlider';
 import { FeatureExplanation } from './FeatureExplanation';
@@ -36,6 +35,7 @@ import {
 import { TEMPLATES_DATA } from '../lib/templatesData';
 import { getTemplateVisual } from '../lib/templateVisuals';
 import { getPackageDetail, PACKAGE_DETAILS } from '../lib/packageDetails';
+import { categoryForTemplate } from '../data/demoBuilder';
 import { apiFetch } from '../lib/api';
 import { initiatePlatformCheckout } from '../lib/razorpayClient';
 import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
@@ -213,7 +213,7 @@ export function PremiumHomepage({
         <div className="absolute inset-0 w-full h-full">
           <img
             src="/assets/images/hero_vijay_studio_1795055804014.jpg"
-            alt="Vijay Visuals studio"
+            alt="Vijay Visuals premium website marketplace"
             width={1920}
             height={1080}
             loading="eager"
@@ -231,8 +231,8 @@ export function PremiumHomepage({
             <span className="text-transparent bg-gradient-to-r from-[#D4AF37] via-[#F5E2AC] to-[#C29729] bg-clip-text">Online, Your Way</span>
           </h1>
           <p className="text-lg sm:text-xl text-[#B8B8C8] mb-10 max-w-2xl mx-auto leading-relaxed">
-            Choose from 36 industry-approved templates across 16 business categories. Transparent pricing from ₹50.
-            No hidden fees. Razorpay Test Mode checkout with server-side verification.
+            Choose from 36 industry-approved templates across 16 business categories. Transparent package pricing.
+            Secure checkout with server-side verification.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <button
@@ -256,17 +256,9 @@ export function PremiumHomepage({
       {/* 3. Promotional Banner Slider */}
       <section id="offers" className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-6 mb-10">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">Current Offers</h2>
-              <p className="text-sm text-[#8E8EA2]">Real, time-bound promotions. No fake countdowns or misleading claims.</p>
-            </div>
-          </div>
           <BannerSlider lang={lang as 'en' | 'te'} fetchFromApi />
         </div>
       </section>
-
-      {/* 4. Featured Templates */}
       <section id="templates" className="py-16 sm:py-24 bg-[#060609]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
@@ -405,6 +397,7 @@ export function PremiumHomepage({
             ].map((code) => {
               const detail = PACKAGE_DETAILS[code];
               if (!detail) return null;
+              const displayName = code === 'starter-website' ? 'Starter' : code === 'business-website' ? 'Gold' : 'Premium';
               return (
                 <article
                   key={code}
@@ -413,7 +406,7 @@ export function PremiumHomepage({
                   <div className="p-6">
                     <div className="flex items-start justify-between gap-3 mb-2">
                       <div>
-                        <h3 className="text-base font-bold text-white">{detail.nameEn}</h3>
+                        <h3 className="text-base font-bold text-white">{displayName}</h3>
                         <p className="text-xs text-[#8E8EA2]">{detail.shortDescEn}</p>
                       </div>
                     </div>
@@ -436,7 +429,7 @@ export function PremiumHomepage({
                       onClick={() => handleBuyPackage(code)}
                       className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60 transition-colors"
                     >
-                      View {detail.nameEn}
+                      View {displayName} Package
                     </button>
                   </div>
                 </article>
@@ -455,7 +448,7 @@ export function PremiumHomepage({
               { step: 1, title: 'Browse', desc: 'Explore templates, categories and packages on our marketplace.', icon: <Globe className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 2, title: 'Preview', desc: 'Open any template to see its design, features and exact price.', icon: <Eye className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 3, title: 'Register', desc: 'Sign up with email OTP and SMS OTP verification.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
-              { step: 4, title: 'Purchase', desc: 'Pay securely through Razorpay Test Mode. Server verifies every payment.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
+              { step: 4, title: 'Purchase', desc: 'Pay securely through the configured payment flow. Every payment is verified server-side.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 5, title: 'Publish', desc: 'Activate your entitlement, edit features, preview and publish.', icon: <Rocket className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item) => (
               <div key={item.step} className="flex flex-col items-center gap-4 text-center">
@@ -478,9 +471,9 @@ export function PremiumHomepage({
           <p className="text-sm text-[#8E8EA2] text-center mb-12">Transparent pricing, secure payments and real templates — no surprises.</p>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              { title: 'Transparent Pricing', desc: 'Every template and package price is shown upfront. No hidden fees.', icon: <Zap className="w-5 h-5 text-[#D4AF37]" /> },
-              { title: 'Server-Verified Payments', desc: 'Razorpay Test Mode with server-side signature verification and idempotency.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
-              { title: 'No Cashfree', desc: 'Razorpay is the only platform payment gateway in Preview.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
+              { title: 'Transparent Pricing', desc: 'Every package price is shown upfront. No hidden fees.', icon: <Zap className="w-5 h-5 text-[#D4AF37]" /> },
+              { title: 'Server-Verified Payments', desc: 'Every payment is verified server-side before entitlement is activated.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
+              { title: 'Secure Payment Gateway', desc: 'Razorpay is the only platform payment gateway for Preview checkout.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: '36 Industry Templates', desc: 'Across 16 business categories with real preview images.', icon: <Building2 className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Customer Dashboard', desc: 'Manage your purchased package, edit features and preview before publishing.', icon: <LayoutDashboard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Edit Before Publish', desc: 'Changes are never auto-published. You control when your site goes live.', icon: <Play className="w-5 h-5 text-[#D4AF37]" /> },
@@ -499,21 +492,18 @@ export function PremiumHomepage({
       <section id="feature-help" className="py-16 sm:py-24 bg-[#060609]">
         <FeatureExplanation lang={lang as 'en' | 'te'} />
       </section>
-
-      {/* 10. Founder Section */}
-      <section id="founder" className="py-16 sm:py-24 bg-[#0A0A0F]">
+{/* 9. Founder Section */}
+      <section id="founder" className="py-8 sm:py-12 bg-[#0A0A0F]">
         <div className="max-w-4xl mx-auto px-6 sm:px-8">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-12 sm:gap-16">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-12">
             <div className="flex-shrink-0 sm:w-1/2">
-              <div
-                className="group relative w-full h-[400px] sm:h-[560px] flex-shrink-0"
+              <div className="group relative w-full h-[400px] sm:h-[560px] flex-shrink-0"
                 style={{
                   animation: 'fadeInFounder 1.2s ease-out forwards',
                   opacity: 0,
                 }}
               >
-                <div
-                  className="absolute inset-0 rounded-full border-2 border-[#D4AF37]/40 shadow-[0_0_40px_rgba(212,175,55,0.25)] transition-all duration-500 ease-in-out group-hover:border-[#D4AF37]/80 group-hover:shadow-[0_0_50px_rgba(212,175,55,0.4)]"
+                <div className="absolute inset-0 rounded-full border-2 border-[#D4AF37]/40 shadow-[0_0_40px_rgba(212,175,55,0.25)] transition-all duration-500 ease-in-out group-hover:border-[#D4AF37]/80 group-hover:shadow-[0_0_50px_rgba(212,175,55,0.4)]"
                   style={{
                     transform: 'scale(1)',
                     transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -549,9 +539,8 @@ export function PremiumHomepage({
               </div>
             </div>
             <div className="flex-1 sm:w-1/2">
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-4">Founder</h2>
-              <p className="text-lg sm:text-xl font-semibold text-white leading-tight mb-2">Vijay Kumar</p>
-              <p className="text-sm sm:text-base text-[#ECC86A] font-medium mb-6">Founder &amp; Creative Director</p>
+              <p className="text-sm text-[#8E8EA2] mb-2">Vijay Kumar</p>
+              <p className="text-xs text-[#B8B8C8] mb-6">Founder &amp; Creative Director</p>
               <p className="text-sm text-[#B8B8C8] leading-relaxed mb-6">
                 Vijay Visuals is built on the principle that every business deserves a professional,
                 transparent online presence. We combine premium design with honest package pricing
@@ -617,7 +606,4 @@ export function PremiumHomepage({
   );
 }
 
-function categoryForTemplate(templateId: string): string {
-  const template = TEMPLATES_DATA.find((t) => t.id === templateId);
-  return template ? template.category : '';
-}
+
