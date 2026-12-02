@@ -12,10 +12,12 @@ export interface PromoBanner {
   startDate?: string;
   endDate?: string;
   active: boolean;
+  isDraft?: boolean;
 }
 
 function isBannerActive(banner: PromoBanner): boolean {
   if (!banner.active) return false;
+  if (banner.isDraft) return false;
   const now = new Date();
   if (banner.startDate && new Date(banner.startDate) > now) return false;
   if (banner.endDate && new Date(banner.endDate) < now) return false;

@@ -18,10 +18,12 @@ interface PublicBanner {
   imageUrl: string;
   ctaLabel: string;
   ctaHref: string;
+  isDraft: boolean;
 }
 
-function isBannerActive(b: { start_date?: string | null; end_date?: string | null; active: number | boolean }): boolean {
+function isBannerActive(b: { start_date?: string | null; end_date?: string | null; active: number | boolean; is_draft?: number | boolean }): boolean {
   if (!b.active) return false;
+  if (b.is_draft) return false;
   const now = new Date();
   if (b.start_date && new Date(b.start_date) > now) return false;
   if (b.end_date && new Date(b.end_date) < now) return false;
@@ -34,7 +36,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   try {
     const res = await context.env.DB.prepare(
       `SELECT id, title, subtitle, image_url, cta_label, cta_href,
-              start_date, end_date, active, display_order
+              start_date, end_date, active, is_draft, display_order
        FROM platform_promotional_banners
        ORDER BY display_order ASC, created_at DESC`
     ).all<{
@@ -47,6 +49,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       start_date?: string | null;
       end_date?: string | null;
       active: number | boolean;
+      is_draft?: number | boolean;
       display_order: number;
     }>();
 
@@ -59,6 +62,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         imageUrl: r.image_url,
         ctaLabel: r.cta_label,
         ctaHref: r.cta_href,
+        isDraft: Boolean(r.is_draft),
       }));
 
     return jsonResponse({ banners });

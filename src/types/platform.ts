@@ -629,4 +629,104 @@ export interface CartItem {
   variant: string;
 }
 
-export type AppView = 'studio' | 'builder' | 'demo-builder' | 'marketplace' | 'cinebharat-sales' | 'cinebharat-demo' | 'storefront' | 'dashboards' | 'customer-dashboard' | 'owner-dashboard' | 'ai' | 'demo' | 'proposal' | 'policy' | 'onboard' | 'not-found' | 'access-denied' | 'package-detail' | 'package-compare' | 'templates' | 'categories' | 'packages' | 'offers' | 'template-detail' | 'my-account' | 'how-it-works' | 'about' | 'contact' | 'login' | 'my-orders' | 'owner-banners' | 'owner-customers' | 'owner-packages-templates';
+export type BannerLayout = 'hero' | 'split' | 'center' | 'floating';
+
+export type BannerTextAlignment = 'left' | 'center' | 'right';
+
+export type BannerFontSize = 'sm' | 'md' | 'lg' | 'xl';
+
+export type BannerCropMode = 'cover' | 'contain' | 'fill';
+
+export type BannerTransitionStyle = 'slide' | 'fade' | 'zoom';
+
+export interface BannerStudioBanner {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  imageUrl: string;
+  videoUrl?: string | null;
+  ctaLabel: string;
+  ctaHref: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  active: boolean;
+  displayOrder: number;
+  layout: BannerLayout;
+  textAlignment: BannerTextAlignment;
+  fontSize: BannerFontSize;
+  textColor: string;
+  backgroundColor: string;
+  overlayOpacity: number;
+  buttonTextColor: string;
+  buttonBgColor: string;
+  focalX: number;
+  focalY: number;
+  cropMode: BannerCropMode;
+  slideDuration: number;
+  transitionStyle: BannerTransitionStyle;
+  isDraft: boolean;
+  publishedAt?: string | null;
+  versionNumber: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface BannerMedia {
+  id: number;
+  originalName: string;
+  storageUrl: string;
+  fileType: 'image' | 'video';
+  mimeType: string;
+  fileSizeBytes: number;
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
+  uploadedBy?: string;
+  uploadedAt?: string;
+  replacedBy?: number | null;
+  isActive: boolean;
+}
+
+export interface BannerVersion {
+  id: number;
+  bannerId: number;
+  versionNumber: number;
+  title: string;
+  subtitle?: string | null;
+  imageUrl: string;
+  videoUrl?: string | null;
+  ctaLabel: string;
+  ctaHref: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  active: boolean;
+  displayOrder: number;
+  layout: BannerLayout;
+  textAlignment: BannerTextAlignment;
+  fontSize: BannerFontSize;
+  textColor: string;
+  backgroundColor: string;
+  overlayOpacity: number;
+  buttonTextColor: string;
+  buttonBgColor: string;
+  focalX: number;
+  focalY: number;
+  cropMode: BannerCropMode;
+  slideDuration: number;
+  transitionStyle: BannerTransitionStyle;
+  createdBy?: string;
+  createdAt?: string;
+  publishedAt?: string | null;
+  status: string;
+}
+
+export interface SliderSettings {
+  autoplay: boolean;
+  autoplayInterval: number;
+  showNavigation: boolean;
+  showDots: boolean;
+  pauseOnHover: boolean;
+  respectReducedMotion: boolean;
+}
+
+export type AppView = 'studio' | 'builder' | 'demo-builder' | 'marketplace' | 'cinebharat-sales' | 'cinebharat-demo' | 'storefront' | 'dashboards' | 'customer-dashboard' | 'owner-dashboard' | 'ai' | 'demo' | 'proposal' | 'policy' | 'onboard' | 'not-found' | 'access-denied' | 'package-detail' | 'package-compare' | 'templates' | 'categories' | 'packages' | 'offers' | 'template-detail' | 'my-account' | 'how-it-works' | 'about' | 'contact' | 'login' | 'my-orders' | 'owner-banners' | 'owner-customers' | 'owner-packages-templates' | 'owner-banner-studio';

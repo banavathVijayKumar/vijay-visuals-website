@@ -25,6 +25,7 @@ import { ContactSupportPage } from './components/ContactSupportPage';
 import { LoginRegisterPage } from './components/LoginRegisterPage';
 import { CustomerOrdersPage } from './components/CustomerOrdersPage';
 import { OwnerBannerManagement } from './components/OwnerBannerManagement';
+import { OwnerBannerStudio } from './components/OwnerBannerStudio';
 import { OwnerCustomersOrders } from './components/OwnerCustomersOrders';
 import { OwnerPackageTemplateManagement } from './components/OwnerPackageTemplateManagement';
 import { WebsiteBuilder } from './components/WebsiteBuilder';
@@ -137,6 +138,7 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (pathname === '/login') return { view: 'login', slug: null };
   if (pathname === '/my-orders') return { view: 'my-orders', slug: null };
   if (pathname === '/owner/banners') return { view: 'owner-banners', slug: null };
+  if (pathname === '/owner/banner-studio') return { view: 'owner-banner-studio', slug: null };
   if (pathname === '/owner/customers') return { view: 'owner-customers', slug: null };
   if (pathname === '/owner/packages-templates') return { view: 'owner-packages-templates', slug: null };
   if (pathname === '/packages/compare' || pathname.startsWith('/packages/compare/')) return { view: 'package-compare', slug: null };
@@ -384,8 +386,10 @@ function PlatformShell() {
                                       ? '/owner/banners'
                                       : view === 'owner-customers'
                                         ? '/owner/customers'
-                                        : view === 'owner-packages-templates'
-                                          ? '/owner/packages-templates'
+                                      : view === 'owner-packages-templates'
+                                        ? '/owner/packages-templates'
+                                        : view === 'owner-banner-studio'
+                                          ? '/owner/banner-studio'
                                           : `/${view}`;
       window.history.pushState({}, '', appendLangParam(route, lang));
       window.scrollTo({ top: 0, behavior: getScrollBehavior() });
@@ -676,6 +680,12 @@ function PlatformShell() {
         {activeView === 'owner-packages-templates' && (
           <ErrorBoundary sectionName="Owner Package & Template Management">
             <OwnerPackageTemplateManagement lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} onNotify={showToast} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'owner-banner-studio' && (
+          <ErrorBoundary sectionName="Owner Banner Studio">
+            <OwnerBannerStudio lang={lang as 'en' | 'te'} onNavigate={(v: string) => navigateTo(v as AppView)} onNotify={showToast} />
           </ErrorBoundary>
         )}
 
