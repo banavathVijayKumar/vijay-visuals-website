@@ -35,6 +35,7 @@ export function AdminReviewsModeration({ onNotify }: AdminReviewsModerationProps
 
   const loadModerationQueue = async () => {
     setLoading(true);
+    setReviews([]);
     try {
       const res = await apiFetch<{
         reviews: Array<ReviewRecord & { business_name?: string }>;

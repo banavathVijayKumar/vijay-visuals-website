@@ -550,14 +550,14 @@ export const AiAutomationCenter: React.FC<AiAutomationCenterProps> = ({
             {[
               { key: 'cloudflareD1', label: 'Cloudflare D1 Multi-Tenant Edge DB', active: integrations.cloudflareD1 ?? integrations.postgresql },
               { key: 'geminiAi', label: 'Server-Side Gemini AI Engine', active: integrations.geminiAi ?? integrations.gemini },
-              { key: 'cashfreeGateway', label: 'Cashfree Payments & Webhook Engine', active: (integrations as any).cashfreeGateway ?? (integrations as any).cashfree ?? true },
+              { key: 'razorpayGateway', label: 'Razorpay Payments & Webhook Engine', active: false },
               { key: 'whatsappCloudApi', label: 'WhatsApp Business Cloud API (External Token)', active: integrations.whatsappCloudApi ?? integrations.whatsapp },
               { key: 'smtpEmail', label: 'SMTP Transactional Email Relay (External Credentials)', active: integrations.smtpEmail ?? integrations.smtp },
             ].map((item) => (
               <div key={item.key} className="flex justify-between py-1.5 border-b border-[#1A1A26] last:border-0">
                 <span className="text-[#B8B8C8]">{item.label}</span>
                 <span className={item.active ? 'text-emerald-400 font-medium' : 'text-amber-300'}>
-                  {item.active ? 'Connected' : 'Requires External Credentials'}
+                  {item.key === 'razorpayGateway' ? 'Pending Live Activation' : item.active ? 'Connected' : 'Requires External Credentials'}
                 </span>
               </div>
             ))}

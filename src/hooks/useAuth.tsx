@@ -56,6 +56,8 @@ interface AuthContextValue {
   isSupabaseConfigured: boolean;
   profile: UserProfile | null;
   ownedTenants: TenantRecord[];
+  /** Server-verified tenant IDs the user actually owns; excludes delegated staff. */
+  ownerWorkspaceTenantIds: string[];
   deliveryProfiles: DeliveryPartnerRecord[];
   /** Server-computed from active tenant_memberships; never inferred from role alone. */
   deliveryEligible: boolean;
@@ -80,6 +82,7 @@ const AuthContext = createContext<AuthContextValue>({
   isSupabaseConfigured: initialSupabaseConfigured,
   profile: null,
   ownedTenants: [],
+  ownerWorkspaceTenantIds: [],
   deliveryProfiles: [],
   deliveryEligible: false,
   isPlatformOwner: false,
@@ -101,6 +104,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [supabaseReady, setSupabaseReady] = useState<boolean>(initialSupabaseConfigured);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [ownedTenants, setOwnedTenants] = useState<TenantRecord[]>([]);
+  const [ownerWorkspaceTenantIds, setOwnerWorkspaceTenantIds] = useState<string[]>([]);
   const [deliveryProfiles, setDeliveryProfiles] = useState<DeliveryPartnerRecord[]>([]);
   const [deliveryEligible, setDeliveryEligible] = useState(false);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
@@ -117,6 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!activeSession?.user || !client) {
       setProfile(null);
       setOwnedTenants([]);
+      setOwnerWorkspaceTenantIds([]);
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
@@ -145,12 +150,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = await apiFetch<{
         user?: UserProfile;
         ownedTenants?: TenantRecord[];
+        ownerWorkspaceTenantIds?: string[];
         deliveryProfiles?: DeliveryPartnerRecord[];
         deliveryEligible?: boolean;
         isPlatformOwner?: boolean;
       }>('/api/me');
       setProfile(data.user || mappedProfile);
       setOwnedTenants(data.ownedTenants || []);
+      setOwnerWorkspaceTenantIds(data.ownerWorkspaceTenantIds || []);
       setDeliveryProfiles(data.deliveryProfiles || []);
       setDeliveryEligible(data.deliveryEligible === true);
       setIsPlatformOwner(data.isPlatformOwner === true);
@@ -160,6 +167,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Delivery access stays closed because eligibility is server-verified.
       setProfile(mappedProfile);
       setOwnedTenants([]);
+      setOwnerWorkspaceTenantIds([]);
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
@@ -171,6 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!client) {
       setProfile(null);
       setOwnedTenants([]);
+      setOwnerWorkspaceTenantIds([]);
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
@@ -289,6 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSupabaseUser(null);
       setProfile(null);
       setOwnedTenants([]);
+      setOwnerWorkspaceTenantIds([]);
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
@@ -303,6 +313,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isSupabaseConfigured: supabaseReady,
         profile,
         ownedTenants,
+        ownerWorkspaceTenantIds,
         deliveryProfiles,
         deliveryEligible,
         isPlatformOwner,

@@ -1,7 +1,7 @@
 // ============================================================================
 // PATCH /api/admin/users/:id/role — Super Admin user role change
 // Ported from server.ts (Express) to Cloudflare Pages + D1 vv_users.
-// The numeric id matches admin/overview.ts (rowid, then list-order fallback).
+// The id is the stable vv_users.id; numeric rowid is explicit legacy support only.
 // ============================================================================
 
 import { requireAdmin } from '../../../_auth';
@@ -27,11 +27,15 @@ const ALLOWED_ROLES = new Set([
 
 // vv_users is a mirror. Supabase `profiles.role` stays authoritative and is
 // rewritten from it on every authenticated request.
+// D1 vv_users.role CHECK constraint permits only 'customer' and 'admin'.
+// Privileged UI roles (business_owner, staff, delivery_partner) are stored
+// in Supabase profiles and read via platformRole; the D1 mirror collapses
+// them to 'customer' to satisfy the CHECK constraint.
 const D1_ROLE_BY_UI_ROLE: Record<string, string> = {
   super_admin: 'admin',
-  business_owner: 'business_owner',
-  staff: 'staff',
-  delivery_partner: 'delivery_partner',
+  business_owner: 'customer',
+  staff: 'customer',
+  delivery_partner: 'customer',
   customer: 'customer',
 };
 
@@ -46,58 +50,52 @@ interface UserRow {
   created_at?: string;
 }
 
-function parseId(raw: string): number | null {
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 ? id : null;
+function parseId(raw: string): string | null {
+  const id = decodeURIComponent(raw).trim();
+  return /^[A-Za-z0-9_-]{3,120}$/.test(id) ? id : null;
 }
 
 async function resolveUserById(
   env: PagesContext['env'],
-  id: number
+  id: string
 ): Promise<UserRow | null> {
   try {
-    const byRowId = await env.DB!.prepare(
+    const byId = await env.DB!.prepare(
       `SELECT rowid AS d1_rowid, id, auth_subject, email, full_name, role, status, created_at
-       FROM vv_users WHERE rowid = ? LIMIT 1`
+       FROM vv_users WHERE id = ? LIMIT 1`
     )
       .bind(id)
       .first<UserRow>();
-    if (byRowId) return byRowId;
+    if (byId) return byId;
   } catch {
-    // Legacy schema may not expose auth_subject; try a narrower query.
     try {
       const narrow = await env.DB!.prepare(
-        'SELECT rowid AS d1_rowid, id, email, full_name, role, status, created_at FROM vv_users WHERE rowid = ? LIMIT 1'
+        'SELECT rowid AS d1_rowid, id, email, full_name, role, status, created_at FROM vv_users WHERE id = ? LIMIT 1'
       )
         .bind(id)
         .first<UserRow>();
       if (narrow) return narrow;
     } catch {
-      // Fall through to UI-order resolution.
+      // Fall through to explicit legacy rowid compatibility.
     }
   }
 
-  try {
-    const byId = await env.DB!.prepare(
-      'SELECT rowid AS d1_rowid, id, email, full_name, role, status, created_at FROM vv_users WHERE id = ? LIMIT 1'
-    )
-      .bind(String(id))
-      .first<UserRow>();
-    if (byId) return byId;
-  } catch {
-    // Fall through to UI-order resolution.
+  // Explicit legacy rowid compatibility only. Never resolve by list index.
+  if (/^\d+$/.test(id)) {
+    try {
+      return await env.DB!.prepare(
+        'SELECT rowid AS d1_rowid, id, email, full_name, role, status, created_at FROM vv_users WHERE rowid = ? LIMIT 1'
+      )
+        .bind(Number(id))
+        .first<UserRow>();
+    } catch {}
   }
-
-  // admin/overview.ts exposes users with id = index + 1 from this exact ordering.
-  const listed = await env.DB!.prepare(
-    'SELECT rowid AS d1_rowid, id, email, full_name, role, status, created_at FROM vv_users ORDER BY created_at DESC LIMIT 200'
-  ).all<UserRow>();
-  return listed.results?.[id - 1] || null;
+  return null;
 }
 
-function mapUser(row: UserRow, id: number, role: string): Record<string, unknown> {
+function mapUser(row: UserRow, role: string): Record<string, unknown> {
   return {
-    id,
+    id: String(row.id || ''),
     uid: String(row.id || ''),
     email: String(row.email || ''),
     name: String(row.full_name || row.email || 'User'),
@@ -162,7 +160,7 @@ export async function onRequestPatch(
       details: { email: existing.email, role, supabaseRole, source: 'supabase_profile' },
     });
 
-    return jsonResponse({ user: mapUser(existing, id, role) });
+    return jsonResponse({ user: mapUser(existing, role) });
   } catch {
     return errorJson('Failed to update user role.', 500);
   }

@@ -70,9 +70,15 @@ export async function onRequestPatch(
           .run();
       }
 
-      if (body.unsubscribed) {
+      if (body.unsubscribed === true) {
         await env.DB.prepare(
           `UPDATE crm_contacts_leads SET unsubscribed_at = datetime('now'), marketing_consent = 0 WHERE id = ?`
+        )
+          .bind(leadId)
+          .run();
+      } else if (body.unsubscribed === false) {
+        await env.DB.prepare(
+          `UPDATE crm_contacts_leads SET unsubscribed_at = NULL, marketing_consent = 1 WHERE id = ?`
         )
           .bind(leadId)
           .run();
@@ -97,9 +103,12 @@ export async function onRequestPatch(
           }
           if (body.stage) match.stage = sanitizeText(body.stage, 30);
           if (typeof body.loyaltyPoints === 'number') match.loyaltyPoints = Math.max(0, body.loyaltyPoints);
-          if (body.unsubscribed) {
+          if (body.unsubscribed === true) {
             match.unsubscribed = true;
             match.marketingConsent = false;
+          } else if (body.unsubscribed === false) {
+            match.unsubscribed = false;
+            match.marketingConsent = true;
           }
           await env.DB.prepare(
             `UPDATE customer_website_publications SET website_json = ?, updated_at = datetime('now') WHERE website_id = ?`

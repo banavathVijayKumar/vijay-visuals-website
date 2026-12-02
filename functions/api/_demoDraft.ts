@@ -114,6 +114,7 @@ export interface SanitizedDemoDraft {
     sizes: string[];
     colors: string[];
     options: string[];
+    kind: 'product' | 'service';
   }>;
   sections: Array<{ id: string; title: string; visible: boolean; layout: string }>;
   updatedAt: string;
@@ -148,6 +149,7 @@ export function sanitizeDemoDraftForStorage(value: unknown): SanitizedDemoDraft 
           sizes: stringList(item.sizes, 12, 40),
           colors: stringList(item.colors, 12, 40),
           options: stringList(item.options, 12, 80),
+          kind: item.kind === 'service' ? ('service' as const) : ('product' as const),
         }))
         .filter((item: any) => item.name)
     : [];

@@ -1,0 +1,81 @@
+import React, { useState } from 'react';
+import { ArrowRight, CheckCircle2, Mail, Lock, Phone, ShieldCheck, User, Zap } from 'lucide-react';
+import { Lang, getI18n } from '../data/content';
+import { AuthModal } from './auth/AuthModal';
+
+interface LoginRegisterPageProps {
+  lang: Lang;
+  onNavigate: (view: string) => void;
+}
+
+export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) {
+  const t = getI18n(lang);
+  const [authOpen, setAuthOpen] = useState(true);
+  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone'>('signin');
+
+  return (
+    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
+      <div className="max-w-md w-full">
+        <div className="text-center mb-8">
+          <button
+            type="button"
+            onClick={() => onNavigate('studio')}
+            className="flex items-center gap-2 text-[#B8B8C8] hover:text-white transition-colors"
+          >
+            <ArrowRight className="w-4 h-4 rotate-180" />
+            <span className="text-sm font-medium">Back to Home</span>
+          </button>
+          <div className="mt-6 flex items-center justify-center gap-2">
+            <div className="w-10 h-10 rounded bg-[#D4AF37] flex items-center justify-center">
+              <User className="w-5 h-5 text-[#08080A]" />
+            </div>
+            <h1 className="text-xl sm:text-2xl font-serif font-bold text-white">Sign In to Vijay Visuals</h1>
+          </div>
+          <p className="text-sm text-[#8E8EA2] mt-3">
+            Access your Customer Dashboard, manage your websites, and track your orders.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8 shadow-[0_0_30px_rgba(212,175,55,0.15)]">
+          <AuthModal
+            isOpen={authOpen}
+            initialMode={authMode}
+            onClose={() => setAuthOpen(false)}
+            onSuccess={(user) => {
+              setAuthOpen(false);
+              onNavigate('customer-dashboard');
+            }}
+          />
+        </div>
+
+        <div className="mt-8 rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+          <h3 className="text-sm font-bold text-white mb-4">Why Create an Account?</h3>
+          <ul className="space-y-3 text-sm text-[#B8B8C8]">
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+              <span>Manage your purchased websites and packages</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+              <span>Track orders and payment history</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+              <span>Submit and track support tickets</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+              <span>Edit your website before publishing</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="mt-6 text-center">
+          <p className="text-xs text-[#6B6B84]">
+            Both email OTP and SMS OTP verification are required before checkout.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

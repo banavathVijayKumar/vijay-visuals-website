@@ -42,6 +42,35 @@ export const SUPPORT_CATEGORIES = [
 
 export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number];
 
+type TicketMessage = {
+  sender: string;
+  senderName?: string;
+  text: string;
+  at: string;
+  attachmentUrl?: string;
+  attachments?: string[];
+};
+
+/** Normalizes legacy/malformed stored message JSON into UI-safe records. */
+function parseTicketMessages(raw: unknown): TicketMessage[] {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '[]') : raw;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(Boolean).map((m: any) => ({
+      ...m,
+      sender: String(m?.sender ?? ''),
+      senderName: m?.senderName == null ? undefined : String(m.senderName),
+      text: String(m?.text ?? ''),
+      at: String(m?.at ?? ''),
+      attachments: Array.isArray(m?.attachments)
+        ? m.attachments.filter((a: unknown): a is string => typeof a === 'string')
+        : [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export const TICKET_STATUSES = [
   'open',
   'in_progress',
@@ -121,9 +150,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         attachmentUrl?: string;
         attachments?: string[];
       }> = [];
-      try {
-        messages = JSON.parse(t.messages_json || '[]');
-      } catch {}
+      messages = parseTicketMessages(t.messages_json);
 
       return {
         id: t.id,
@@ -385,9 +412,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       at: string;
       attachments?: string[];
     }> = [];
-    try {
-      messages = JSON.parse(existing.messages_json || '[]');
-    } catch {}
+    messages = parseTicketMessages(existing.messages_json);
 
     const attachments: string[] = [];
     if (Array.isArray(body.attachments)) {

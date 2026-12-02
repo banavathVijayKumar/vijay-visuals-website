@@ -135,7 +135,7 @@ db.prepare(
      shipping_inr, total_inr, payment_method, payment_status, order_status)
    VALUES (10, 'VV-SCAN-10', 'site-1', 'owner-1', 'customer-1', 'Customer Name', '9000000000',
      'customer@local.invalid', 'Address', '[{"productId":101,"quantity":2},{"productId":102,"quantity":1}]',
-     1500, 0, 0, 0, 1500, 'cashfree_online', 'paid', 'confirmed')`
+      1500, 0, 0, 0, 1500, 'razorpay_online', 'paid', 'confirmed')`
 ).run();
 db.prepare(
   `INSERT INTO delivery_assignments

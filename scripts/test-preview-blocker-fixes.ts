@@ -186,7 +186,7 @@ await it('legacy Express delivery routes enforce tenant and assignment authoriza
   assert.match(server, /assertTenantAccess\(req, partner\.tenantId\)/);
   assert.match(server, /assertTenantAccess\(req, existing\.tenantId\)/);
   assert.match(server, /RESTRICTED_FULFILLMENT_STATUSES/);
-  assert.match(server, /existing\.paymentMethod === 'cashfree_online'/);
+  assert.match(server, /existing\.paymentMethod === 'razorpay_online'/);
 });
 
 await it('new mutation endpoints are rate limited and OTP verification is fail-closed', () => {

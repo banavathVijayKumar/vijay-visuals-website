@@ -102,11 +102,6 @@ function parseFeatures(raw: unknown): string[] {
   }
 }
 
-function cashfreeOrderId(raw: unknown): string {
-  const value = String(raw || '');
-  return value.startsWith('cf_') ? value.slice(3) : value;
-}
-
 function remainingDays(value: string | null | undefined): number | null {
   if (!value) return null;
   const target = new Date(value).getTime();
@@ -155,7 +150,7 @@ function lockedReason(status: DisplayPackageStatus): string | null {
   if (status === 'cancelled') return 'Recurring subscription was cancelled.';
   if (status === 'expired') return 'Recurring subscription has expired.';
   if (status === 'failed') return 'Payment failed; a successful payment is required.';
-  if (status === 'pending') return 'Payment is awaiting server-side Cashfree verification.';
+  if (status === 'pending') return 'Payment is awaiting server-side Razorpay verification.';
   return 'No active entitlement has been granted for this feature.';
 }
 
@@ -331,8 +326,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           baseAmountInr: payment ? Number(payment.base_amount_inr) : null,
           gstAmountInr: payment ? Number(payment.gst_amount_inr) : null,
           receiptNumber: payment?.receipt || null,
-          cashfreeOrderId: payment ? cashfreeOrderId(payment.razorpay_order_id) : null,
-          cashfreePaymentId: payment?.razorpay_payment_id || null,
+          gatewayOrderId: payment ? (String(payment.razorpay_order_id || '').startsWith('cf_') ? String(payment.razorpay_order_id).slice(3) : String(payment.razorpay_order_id || '')) : null,
+          gatewayPaymentId: payment?.razorpay_payment_id || null,
           purchaseDate: payment?.paid_at || payment?.created_at || null,
           activationDate: entitled ? payment?.paid_at || subscription?.current_period_start || null : null,
           refundId: payment?.refund_id || null,

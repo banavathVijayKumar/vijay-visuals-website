@@ -1,7 +1,7 @@
 // Canonical plan tier values shared by Pages Functions and the React client.
 
 export const PLAN_TIERS = [
-  'free_start',
+  'starter_preview',
   'starter_website',
   'website_only',
   'ecommerce_website',
@@ -11,14 +11,21 @@ export const PLAN_TIERS = [
 
 export type PlanTier = (typeof PLAN_TIERS)[number];
 
-export const FREE_START_TIER: PlanTier = 'free_start';
+export const FREE_START_TIER: string = 'free_start';
 export const FREE_START_PLAN_CODE = 'free-start';
 
 /** Per-template one-time SKUs share this prefix and reuse the existing package pipeline. */
 export const TEMPLATE_PLAN_CODE_PREFIX = 'tpl-';
 
+export const CINEBHARAT_TEMPLATE_ID = 'cinebharat-premium';
+export const CINEBHARAT_PLAN_CODE = 'portal-cinebharat-premium';
+
+export const PREMIUM_PORTAL_PLAN_CODES: ReadonlySet<string> = new Set<string>([
+  CINEBHARAT_PLAN_CODE,
+]);
+
 export const AUTHORIZED_WEBSITE_PACKAGE_CODES: ReadonlySet<string> = new Set<string>([
-  'free-start',
+  'starter-preview',
   'starter-website',
   'business-website',
   'ecommerce-website',
@@ -37,6 +44,10 @@ export function isTemplatePlanCode(value: unknown): value is string {
   );
 }
 
+export function isPremiumPortalPlanCode(value: unknown): value is string {
+  return typeof value === 'string' && PREMIUM_PORTAL_PLAN_CODES.has(value.toLowerCase());
+}
+
 /**
  * One classification helper for checkout, webhook and publishing decisions.
  * Never trust a client-supplied amount; only the plan code may be supplied.
@@ -44,7 +55,11 @@ export function isTemplatePlanCode(value: unknown): value is string {
 export function isAuthorizedWebsitePackageCode(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const code = value.toLowerCase();
-  return AUTHORIZED_WEBSITE_PACKAGE_CODES.has(code) || isTemplatePlanCode(code);
+  return (
+    AUTHORIZED_WEBSITE_PACKAGE_CODES.has(code) ||
+    isTemplatePlanCode(code) ||
+    isPremiumPortalPlanCode(code)
+  );
 }
 
 export function planCodeForTemplate(templateId: string): string {

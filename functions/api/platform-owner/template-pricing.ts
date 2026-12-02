@@ -8,6 +8,11 @@
 
 import { requireOwner } from '../_auth';
 import { isTemplatePlanCode, planCodeForTemplate } from '../_planTiers';
+import { getPlatformGstConfig, PlatformGstConfig } from '../_gst';
+import {
+  GST_NOT_CHARGED_NOTE,
+  resolveEffectiveGstPercent,
+} from '../../../src/lib/gstConfig';
 import {
   PagesContext,
   errorJson,
@@ -129,9 +134,10 @@ function parseTerms(raw: unknown): TemplateTerms {
   };
 }
 
-function mapRow(row: PlanRow): Record<string, unknown> {
+function mapRow(row: PlanRow, gst: PlatformGstConfig): Record<string, unknown> {
   const code = String(row.code || '').toLowerCase();
   const templateId = code.startsWith('tpl-') ? code.slice(4) : code;
+  const gstPercent = resolveEffectiveGstPercent(gst.registrationStatus, gst.taxRatePercent);
   return {
     templateId,
     code,
@@ -140,7 +146,13 @@ function mapRow(row: PlanRow): Record<string, unknown> {
     active: Boolean(row.is_active),
     category: 'template',
     billingCycle: 'one_time',
-    gstPercent: 18,
+    gstRegistrationStatus: gst.registrationStatus,
+    gstPercent,
+    taxNote:
+      gstPercent > 0
+        ? `GST ${gstPercent}% charged at the configured rate.`
+        : GST_NOT_CHARGED_NOTE,
+    gstCharged: gstPercent > 0,
     ...parseTerms(row.features_json),
     updatedAt: row.updated_at || null,
   };
@@ -184,10 +196,21 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
        WHERE code LIKE 'tpl-%'
        ORDER BY name ASC`
     ).all<PlanRow>();
-    const rows = (result.results || []).filter((row) => isTemplatePlanCode(row.code)).map(mapRow);
+    const gst = await getPlatformGstConfig(env);
+    const rows = (result.results || [])
+      .filter((row) => isTemplatePlanCode(row.code))
+      .map((row) => mapRow(row, gst));
     return jsonResponse({
       ok: true,
       templates: rows,
+      gst: {
+        registrationStatus: gst.registrationStatus,
+        taxRatePercent: resolveEffectiveGstPercent(gst.registrationStatus, gst.taxRatePercent),
+        taxNote:
+          gst.registrationStatus === 'NOT_REGISTERED'
+            ? GST_NOT_CHARGED_NOTE
+            : 'GST is charged only at the explicit configured rate.',
+      },
       category: 'template',
       billingCycle: 'one_time',
       writeMode: 'owner_authorized',
@@ -315,7 +338,8 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       },
     });
 
-    return jsonResponse({ ok: true, template: mapRow(updated) });
+    const gst = await getPlatformGstConfig(env);
+    return jsonResponse({ ok: true, template: mapRow(updated, gst) });
   } catch {
     return errorJson('Unable to update template pricing.', 500);
   }

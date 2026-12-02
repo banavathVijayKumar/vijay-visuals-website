@@ -5,7 +5,7 @@
 // ZERO secrets exposed in logs or API responses.
 // ============================================================================
 
-import { CloudflareEnv, escapeHtml, sanitizeText } from './_shared';
+import { CloudflareEnv, escapeHtml, randomHex, sanitizeText } from './_shared';
 import { PLATFORM_CONTACT } from './_platformContact';
 import { isGmailOAuthConfigured, sendGmailOAuthMessage } from './_gmailOAuth';
 
@@ -27,10 +27,112 @@ export interface EmailSendOptions {
 
 export interface EmailSendResult {
   ok: boolean;
-  status: 'sent' | 'delivered' | 'setup_required' | 'failed' | 'idempotent_duplicate';
+  status:
+    | 'sent'
+    | 'delivered'
+    | 'setup_required'
+    | 'failed'
+    | 'idempotent_duplicate'
+    | 'in_progress';
   providerMessageId?: string;
   error?: string;
   notice?: string;
+}
+
+/** A claim older than this is treated as abandoned and may be taken over. */
+const EMAIL_CLAIM_STALE_MINUTES = 5;
+
+type EmailClaimOutcome =
+  | { kind: 'acquired'; token: string }
+  | { kind: 'sent' }
+  | { kind: 'in_progress' }
+  | { kind: 'unavailable' };
+
+/**
+ * Atomically claims a keyed email before the provider is contacted. This is the
+ * database-level guard that prevents two concurrent webhook deliveries from
+ * both sending the same activation email. The notification log remains the
+ * durable audit record; this table only arbitrates the in-flight send.
+ *
+ * Fails open to the legacy notification-log dedupe when the additive table is
+ * not present yet, so an un-migrated environment never loses email delivery.
+ */
+async function claimEmailDelivery(
+  env: CloudflareEnv,
+  input: { idempotencyKey: string; recipient: string; eventType: string }
+): Promise<EmailClaimOutcome> {
+  if (!env.DB || !input.idempotencyKey) return { kind: 'unavailable' };
+  const token = randomHex(16);
+  try {
+    const inserted = await env.DB.prepare(
+      `INSERT OR IGNORE INTO email_delivery_claims (
+        idempotency_key, recipient_contact, event_type, status, claim_token,
+        claimed_at, updated_at
+      ) VALUES (?, ?, ?, 'claimed', ?, datetime('now'), datetime('now'))`
+    )
+      .bind(input.idempotencyKey, input.recipient, input.eventType, token)
+      .run();
+    if ((inserted.meta?.changes || 0) > 0) return { kind: 'acquired', token };
+
+    const existing = await env.DB.prepare(
+      `SELECT status FROM email_delivery_claims WHERE idempotency_key = ? LIMIT 1`
+    )
+      .bind(input.idempotencyKey)
+      .first<{ status: string }>();
+    if (!existing) return { kind: 'unavailable' };
+    if (existing.status === 'sent') return { kind: 'sent' };
+
+    if (existing.status === 'failed') {
+      // A failed delivery is always retryable, but only one worker may win the
+      // atomic re-claim.
+      const retaken = await env.DB.prepare(
+        `UPDATE email_delivery_claims
+         SET status = 'claimed', claim_token = ?, claimed_at = datetime('now'),
+             completed_at = NULL, updated_at = datetime('now')
+         WHERE idempotency_key = ? AND status = 'failed'`
+      )
+        .bind(token, input.idempotencyKey)
+        .run();
+      return (retaken.meta?.changes || 0) > 0
+        ? { kind: 'acquired', token }
+        : { kind: 'in_progress' };
+    }
+
+    // status === 'claimed': take over only a genuinely stalled claim.
+    const stolen = await env.DB.prepare(
+      `UPDATE email_delivery_claims
+       SET claim_token = ?, claimed_at = datetime('now'), updated_at = datetime('now')
+       WHERE idempotency_key = ? AND status = 'claimed'
+         AND claimed_at <= datetime('now', ?)`
+    )
+      .bind(token, input.idempotencyKey, `-${EMAIL_CLAIM_STALE_MINUTES} minutes`)
+      .run();
+    return (stolen.meta?.changes || 0) > 0
+      ? { kind: 'acquired', token }
+      : { kind: 'in_progress' };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+async function completeEmailClaim(
+  env: CloudflareEnv,
+  idempotencyKey: string,
+  token: string,
+  status: 'sent' | 'failed'
+): Promise<void> {
+  if (!env.DB) return;
+  try {
+    await env.DB.prepare(
+      `UPDATE email_delivery_claims
+       SET status = ?, completed_at = datetime('now'), updated_at = datetime('now')
+       WHERE idempotency_key = ? AND claim_token = ?`
+    )
+      .bind(status, idempotencyKey, token)
+      .run();
+  } catch {
+    // The claim table is an optimization; never break delivery on cleanup.
+  }
 }
 
 const DEFAULT_SENDER = 'Vijay Visuals <notifications@vijayvisuals.com>';
@@ -257,7 +359,7 @@ export async function sendTransactionalEmail(
 
   // If no email provider secret is configured
   if (!gmailOtpConfigured && !resendApiKey && !sendgridApiKey) {
-    const notice = 'Transactional email provider (RESEND_API_KEY) is not yet configured in Cloudflare Pages secrets.';
+    const notice = 'Email delivery is temporarily unavailable.';
     if (env.DB) {
       try {
         await env.DB.prepare(
@@ -289,6 +391,33 @@ export async function sendTransactionalEmail(
       notice,
       error: notice,
     };
+  }
+
+  // Atomically claim the keyed send before contacting any provider so two
+  // concurrent webhook deliveries cannot both dispatch the same email.
+  let claimToken = '';
+  if (idempotencyKey) {
+    const claim = await claimEmailDelivery(env, {
+      idempotencyKey,
+      recipient: cleanEmail,
+      eventType,
+    });
+    if (claim.kind === 'sent') {
+      return {
+        ok: true,
+        status: 'idempotent_duplicate',
+        notice: 'Duplicate email send safely skipped.',
+      };
+    }
+    if (claim.kind === 'in_progress') {
+      return {
+        ok: false,
+        status: 'in_progress',
+        error: 'Email delivery already in progress for this idempotency key.',
+        notice: 'Concurrent duplicate email send skipped.',
+      };
+    }
+    if (claim.kind === 'acquired') claimToken = claim.token;
   }
 
   let deliveryStatus: 'sent' | 'failed' = 'failed';
@@ -395,6 +524,12 @@ export async function sendTransactionalEmail(
       deliveryStatus = 'failed';
       errorDetail = err?.message || 'SendGrid network communication error';
     }
+  }
+
+  // Release the in-flight claim so a failed send stays retryable and a
+  // successful send suppresses every later concurrent attempt.
+  if (claimToken) {
+    await completeEmailClaim(env, idempotencyKey || '', claimToken, deliveryStatus);
   }
 
   // Record audit log in D1. A keyed retry updates the existing attempt row so
@@ -698,7 +833,7 @@ export function buildPaymentReceiptEmailHtml(params: {
       Dear ${safeCustomer},
     </p>
     <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.6; color: #CCCCCC;">
-      We have successfully received and verified your payment through <strong>Cashfree Payment Gateway</strong>. Your project is now scheduled for development.
+      We have successfully received and verified your payment through <strong>Razorpay Payment Gateway</strong>. Your project is now scheduled for development.
     </p>
 
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #14141E; border: 1px solid #242436; border-radius: 8px; margin: 20px 0; padding: 16px;">
@@ -707,7 +842,7 @@ export function buildPaymentReceiptEmailHtml(params: {
         <td style="padding: 8px 12px; font-size: 13px; font-weight: 700; color: #FFFFFF; text-align: right;">${safeOrder}</td>
       </tr>
       <tr>
-        <td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">CASHFREE PAYMENT ID</td>
+        <td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">RAZORPAY PAYMENT ID</td>
         <td style="padding: 8px 12px; font-size: 12px; font-family: monospace; color: #DFBA5A; text-align: right; border-top: 1px solid #1E1E2C;">${safePaymentId}</td>
       </tr>
       <tr>
@@ -727,6 +862,51 @@ export function buildPaymentReceiptEmailHtml(params: {
     </div>
   `;
   return baseEmailWrapper(content, `Payment Receipt: ${sanitizeText(orderNumber, 120)}`);
+}
+
+export function buildPackageActivationEmailHtml(params: {
+  customerName: string;
+  packageName: string;
+  amountFormatted: string;
+  gstFormatted: string;
+  paymentId: string;
+  activatedAt: string;
+  dashboardUrl: string;
+}): string {
+  const safeCustomer = escapeHtml(sanitizeText(params.customerName, 80));
+  const safePackage = escapeHtml(sanitizeText(params.packageName, 120));
+  const safeAmount = escapeHtml(sanitizeText(params.amountFormatted, 60));
+  const safeGst = escapeHtml(sanitizeText(params.gstFormatted, 60));
+  const safePaymentId = escapeHtml(sanitizeText(params.paymentId, 120));
+  const safeActivatedAt = escapeHtml(sanitizeText(params.activatedAt, 80));
+  const safeDashboardUrl = escapeHtml(sanitizeText(params.dashboardUrl, 300));
+
+  const content = `
+    <h2 style="margin: 0 0 8px 0; font-size: 20px; font-weight: 700; color: #22C55E;">
+      Package Successfully Activated
+    </h2>
+    <p style="margin: 0 0 20px 0; font-size: 14px; color: #A0A0B2;">
+      Dear ${safeCustomer},
+    </p>
+    <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.6; color: #CCCCCC;">
+      Your verified Razorpay payment has activated the package shown below. Website creation and publication remain separate until you complete the website setup and required checks.
+    </p>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #14141E; border: 1px solid #242436; border-radius: 8px; margin: 20px 0; padding: 16px;">
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94;">PACKAGE</td><td style="padding: 8px 12px; font-size: 13px; font-weight: 700; color: #FFFFFF; text-align: right;">${safePackage}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">AMOUNT PAID</td><td style="padding: 8px 12px; font-size: 15px; font-weight: 800; color: #22C55E; text-align: right; border-top: 1px solid #1E1E2C;">${safeAmount}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">GST</td><td style="padding: 8px 12px; font-size: 13px; color: #FFFFFF; text-align: right; border-top: 1px solid #1E1E2C;">${safeGst}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">RAZORPAY PAYMENT ID</td><td style="padding: 8px 12px; font-size: 12px; font-family: monospace; color: #DFBA5A; text-align: right; border-top: 1px solid #1E1E2C;">${safePaymentId}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">ACTIVATED AT</td><td style="padding: 8px 12px; font-size: 12px; color: #FFFFFF; text-align: right; border-top: 1px solid #1E1E2C;">${safeActivatedAt}</td></tr>
+    </table>
+
+    <div style="text-align: center; margin: 32px 0 16px 0;">
+      <a href="${safeDashboardUrl}" style="background: linear-gradient(135deg, #ECC86A 0%, #DFBA5A 50%, #B38D2C 100%); color: #08080C; text-decoration: none; padding: 14px 28px; font-weight: 700; border-radius: 6px; font-size: 13px; display: inline-block; letter-spacing: 0.5px; text-transform: uppercase;">
+        Open Customer Dashboard
+      </a>
+    </div>
+  `;
+  return baseEmailWrapper(content, `Package Activated: ${sanitizeText(params.packageName, 120)}`);
 }
 
 /**

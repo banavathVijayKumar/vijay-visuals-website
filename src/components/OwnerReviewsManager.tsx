@@ -66,6 +66,8 @@ export function OwnerReviewsManager({
   const loadReviewsData = async () => {
     if (!websiteId) return;
     setLoading(true);
+    setReviews([]);
+    setAnalytics(null);
     try {
       const res = await apiFetch<{
         reviews: ReviewRecord[];

@@ -2,7 +2,7 @@
 // POST /api/owner/orders/:id/return — Return Request Decision
 // Approve: return_requested -> returned, with idempotent stock restoration.
 // Reject:  return_requested -> delivered, with no stock or payment mutation.
-// Payment status is NEVER changed here: refunds require a verified Cashfree
+// Payment status is NEVER changed here: refunds require a verified Razorpay
 // refund flow and owner/gateway approval. No email, SMS or payout is sent.
 // ============================================================================
 
@@ -230,7 +230,7 @@ export async function onRequestPost(
     order: updated ? mapOrderRowToUi(updated, Number(access.row.rowid || 0)) : null,
     refund: {
       status: 'not_processed',
-      message: 'Gateway refund must be processed separately through a verified Cashfree refund flow.',
+      message: 'Gateway refund must be processed separately through a verified Razorpay refund flow.',
     },
   });
 }

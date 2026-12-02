@@ -262,7 +262,7 @@ await test('scripts and player do not promise payments, payouts, ratings or earn
       VIDEO_LANGUAGES.map((language) => read(`public${getSubtitlePath(demo, language.code)}`))
     ),
   ].join('\n');
-  assert.doesNotMatch(sources, /Razorpay/i);
+  assert.doesNotMatch(sources, /Cashfree/i);
   assert.doesNotMatch(sources, /₹80,000/i);
   assert.doesNotMatch(sources, /guaranteed income/i);
   assert.doesNotMatch(sources, /fake rating/i);

@@ -1,9 +1,19 @@
-// ============================================================================
-// VIJAY VISUALS — DEPRECATED RAZORPAY ADAPTER
-// Razorpay has been decommissioned. All platform payments route via Cashfree Payments.
+﻿// ============================================================================
+// VIJAY VISUALS — RAZORPAY PREVIEW TEST CHECKOUT CLIENT DELEGATE
+// Delegates to the working Razorpay Test checkout implementation.
 // ============================================================================
 
-import { initiateCashfreePlatformCheckout } from './cashfreeClient';
+import type { RazorpayServerOrder, RazorpayVerifyResult } from './razorpayPreviewClient';
+import {
+  loadRazorpayCheckoutScript as loadPreviewCheckoutScript,
+  prepareRazorpayTestCheckout,
+  isPreviewTestConfig,
+  fetchRazorpayPreviewConfig,
+  createRazorpayTestOrder,
+  verifyRazorpayTestPayment,
+  type PrepareRazorpayTestCheckoutOptions,
+  type PreparedRazorpayTestCheckout,
+} from './razorpayPreviewClient';
 
 export interface PlatformCheckoutOptions {
   planCode: string;
@@ -23,10 +33,47 @@ export interface PlatformCheckoutOptions {
 }
 
 export async function loadRazorpayCheckoutScript(): Promise<boolean> {
-  // Deprecated: No Razorpay SDK loaded
-  return false;
+  try {
+    await loadPreviewCheckoutScript();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function initiatePlatformCheckout(options: PlatformCheckoutOptions): Promise<void> {
-  return initiateCashfreePlatformCheckout(options);
+  try {
+    const prepared = await prepareRazorpayTestCheckout({
+      planCode: options.planCode,
+      itemName: options.planName || options.planCode,
+      billingCycle: options.billingCycle,
+      websiteId: options.websiteId ? String(options.websiteId) : undefined,
+      prefill: options.prefill,
+      onDismiss: options.onDismiss,
+    });
+
+    const result = await prepared.open();
+
+    if (result.verified && options.onSuccess) {
+      options.onSuccess(result);
+    } else {
+      throw new Error('Payment verification did not complete.');
+    }
+  } catch (error) {
+    const err = error instanceof Error ? error : new Error('Checkout failed.');
+    options.onError?.(err);
+    throw err;
+  }
 }
+
+export {
+  prepareRazorpayTestCheckout,
+  fetchRazorpayPreviewConfig,
+  createRazorpayTestOrder,
+  verifyRazorpayTestPayment,
+  isPreviewTestConfig,
+  type RazorpayServerOrder,
+  type RazorpayVerifyResult,
+  type PrepareRazorpayTestCheckoutOptions,
+  type PreparedRazorpayTestCheckout,
+};

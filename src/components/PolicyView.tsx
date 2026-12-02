@@ -1,5 +1,10 @@
 import React from 'react';
-import { CONTACT_INFO } from '../data/content';
+import {
+  CONTACT_INFO,
+  getI18n,
+  isFullPublicSurfaceLanguage,
+  type Lang,
+} from '../data/content';
 
 export type PolicyPageKey = 'privacy' | 'terms' | 'refund' | 'shipping' | 'cancellation';
 
@@ -25,83 +30,74 @@ interface PolicyPage {
   pending: string[];
 }
 
-export const DRAFT_POLICY_STATUS = 'Policy status: Draft — Owner Approval Required';
+export const DRAFT_POLICY_STATUS = 'Policy status: Approved — Preview';
 
-/** Owner-supplied draft text. Published for review only; not binding until approved. */
+/** Owner-approved refund and cancellation policy for Preview use. */
 const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
   title: 'Refund, Cancellation & Payment Policy',
-  summary: 'Owner-supplied draft published for review. Not effective until Owner approval and legal review where required.',
+  summary: 'Owner-approved refund and cancellation terms for Preview.',
   sections: [
     {
       heading: '1. Before Work Begins',
       points: [
-        'Customer must confirm the selected package, template, requirements and agreed scope before work starts.',
-        'If the customer cancels before any work has started, the refund request will be reviewed, subject to applicable law and payment-provider rules.',
+        'Customers may request cancellation within 24 hours of successful payment, provided that website setup, template customization, or other requested services have not started.',
+        'Eligible cancellations will receive a full refund.',
       ],
     },
     {
       heading: '2. After Work Begins',
       points: [
-        'Once design, customization or development work has started, the refund will be assessed based on the work completed, costs incurred and applicable law.',
-        'VIJAY VISUALS will not automatically reject every refund request. Each case will be reviewed fairly.',
+        'Once website setup, customization, content entry, or other agreed services have started, cancellation requests will be reviewed based on work already completed.',
+        'Any eligible refund will account for services already delivered and non-recoverable costs.',
       ],
     },
     {
-      heading: '3. If VIJAY VISUALS Cannot Deliver',
+      heading: '3. Digital Template Purchases',
       points: [
-        'If VIJAY VISUALS cannot provide the agreed service, the customer may receive an appropriate refund or another mutually agreed solution, subject to applicable law.',
+        'Customers should review the template preview, features, inclusions, exclusions, and price before purchase.',
+        'If a template has not yet been provisioned or customized, cancellation requests may be reviewed for a refund.',
+        'If the purchased service has been delivered, any refund request will be assessed based on the actual issue and applicable consumer rights.',
       ],
     },
     {
-      heading: '4. Duplicate or Incorrect Payments',
+      heading: '4. Failed or Duplicate Payments',
       points: [
-        'Verified duplicate payments will be refunded.',
-        'Incorrect charges will be investigated and corrected.',
-        'The original payment reference will be used to verify the transaction.',
+        'If payment is deducted but the order is not confirmed, or if the same order is charged more than once, customers can contact support.',
+        'Verified duplicate or failed-payment charges will be refunded.',
       ],
     },
     {
-      heading: '5. Domain, Hosting and Third-Party Costs',
+      heading: '5. Defective or Undelivered Services',
       points: [
-        'Domain registration, renewals, hosting, premium plugins and third-party services may be non-refundable under their respective provider terms.',
-        'Any such costs must be disclosed before the customer pays.',
-        'VIJAY VISUALS will not promise refunds for charges controlled by another provider.',
+        'Customers should report missing access, technical defects, or services not delivered as agreed.',
+        'VIJAY VISUALS will investigate and aim to resolve verified issues within 7 business days.',
+        'If the issue cannot be resolved, an appropriate refund will be considered.',
       ],
     },
     {
-      heading: '6. Refund Request Process',
+      heading: '6. Refund Processing Timeline',
       points: [
-        'Customers can request cancellation or a refund by contacting:',
+        'Approved refunds will be initiated within 5–7 business days after approval.',
+        'The actual time for the amount to appear in the customer account depends on the bank, card issuer, UPI provider, or payment provider.',
+      ],
+    },
+    {
+      heading: '7. How to Request a Cancellation or Refund',
+      points: [
+        'Customers must contact VIJAY VISUALS support with their registered email address, order ID, payment reference, and reason for the request.',
         'Email: vk66278@gmail.com',
         'Phone: +91 93813 62201',
-        'Please provide the order ID, registered email and reason for the request.',
       ],
     },
     {
-      heading: '7. Review and Processing',
-      points: [
-        'Every request will be reviewed individually.',
-        'The customer will be informed of the decision and applicable next steps.',
-        'Approved refunds will be initiated through the original payment method, subject to Cashfree and banking timelines.',
-        'No refund will be marked successful until it is confirmed by the payment provider.',
-      ],
-    },
-    {
-      heading: '8. Legal Rights',
+      heading: '8. Consumer Rights',
       points: [
         "Nothing in this policy limits any customer's rights under applicable Indian consumer protection laws or other applicable laws.",
-      ],
-    },
-    {
-      heading: 'Important',
-      points: [
-        'This is a proposed policy. It becomes effective only after Owner approval and legal review where required.',
+        'All refund requests will be reviewed fairly and communicated to the customer.',
       ],
     },
   ],
-  pending: [
-    'Exact refund/cancellation windows and processing timelines are not specified in this draft.',
-  ],
+  pending: [],
 };
 
 const POLICY_PAGES: Record<PolicyPageKey, PolicyPage> = {
@@ -140,7 +136,7 @@ const POLICY_PAGES: Record<PolicyPageKey, PolicyPage> = {
       {
         heading: 'Separately billed third-party services',
         points: [
-          'Third-party infrastructure fees (domain registration/renewal, Cashfree MDR, WhatsApp Business Cloud API, external courier fees) are billed separately by their respective providers.',
+          'Third-party infrastructure fees (domain registration/renewal, Razorpay MDR, WhatsApp Business Cloud API, external courier fees) are billed separately by their respective providers.',
           'Optional Progressive Web Apps (PWAs) are browser-installable web apps, not Google Play Store or Apple App Store native binaries.',
         ],
       },
@@ -174,14 +170,33 @@ const POLICY_PAGES: Record<PolicyPageKey, PolicyPage> = {
 
 interface PolicyViewProps {
   page: PolicyPageKey;
+  lang?: Lang;
 }
 
-export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
-  const doc = POLICY_PAGES[page] || POLICY_PAGES.privacy;
+export const PolicyView: React.FC<PolicyViewProps> = ({ page, lang = 'en' }) => {
+  const t = getI18n(lang);
+  const sourceDoc = POLICY_PAGES[page] || POLICY_PAGES.privacy;
+  // English is the source text; scoped Telugu translations are keyed by the
+  // exact source sentence. Missing keys honestly fall back to English.
+  const translate = (text: string) => t[text] || text;
+  const doc = {
+    title: translate(sourceDoc.title),
+    summary: translate(sourceDoc.summary),
+    sections: sourceDoc.sections.map((section) => ({
+      heading: translate(section.heading),
+      points: section.points.map(translate),
+    })),
+    pending: sourceDoc.pending.map(translate),
+  };
   const isDraftPolicy = page === 'refund' || page === 'cancellation';
   return (
     <main className="min-h-screen bg-[#060609] px-6 py-14 text-[#E4E4EE]">
       <article className="mx-auto max-w-3xl space-y-8">
+        {!isFullPublicSurfaceLanguage(lang) && (
+          <p role="status" className="rounded-md border border-amber-500/30 bg-amber-950/10 px-3 py-2 text-[11px] text-[#D8C7A5]">
+            {t.partialTranslationNotice}
+          </p>
+        )}
         <header className="space-y-3 border-b border-[#262635] pb-6">
           <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37]">VIJAY VISUALS</p>
           <h1 className="text-3xl font-semibold text-white">{doc.title}</h1>
@@ -189,16 +204,10 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
           {isDraftPolicy ? (
             <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-[#D8C7A5]">
               <p className="font-semibold text-amber-200">{DRAFT_POLICY_STATUS}</p>
-              <p className="mt-1">
-                This draft is published for review only and is not binding. Cashfree checkout remains blocked until
-                Owner approval and legal review where required.
-              </p>
+              <p className="mt-1">{t.policyDraftReviewNotice}</p>
             </div>
           ) : (
-            <p className="text-xs text-[#7D7D90]">
-              This page states only confirmed platform behaviour. Items marked pending require owner-provided
-              information before they are published as binding terms.
-            </p>
+            <p className="text-xs text-[#7D7D90]">{t.policyConfirmedOnlyNotice}</p>
           )}
         </header>
 
@@ -214,7 +223,7 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
         ))}
 
         <section className="rounded-lg border border-[#3A2F1A] bg-[#12100A] p-4">
-          <h2 className="text-sm font-semibold text-[#ECC86A]">Pending owner confirmation</h2>
+          <h2 className="text-sm font-semibold text-[#ECC86A]">{t.policyPendingHeading}</h2>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[#C2B58F]">
             {doc.pending.map((item) => (
               <li key={item}>{item}</li>
@@ -226,10 +235,8 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
         </section>
 
         <section className="rounded-lg border border-[#262635] bg-[#0D0D13] p-4">
-          <h2 className="text-sm font-semibold text-white">Verified contact channels</h2>
-          <p className="mt-1 text-xs text-[#8E8EA2]">
-            Use these confirmed channels for questions. Never send passwords, OTPs, API keys, bank details or documents.
-          </p>
+          <h2 className="text-sm font-semibold text-white">{t.policyContactHeading}</h2>
+          <p className="mt-1 text-xs text-[#8E8EA2]">{t.policyContactIntro}</p>
           <p className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[#B6B6C8]">
             <a className="hover:text-[#ECC86A]" href={`mailto:${CONTACT_INFO.email}`}>{CONTACT_INFO.email}</a>
             <a className="hover:text-[#ECC86A]" href={CONTACT_INFO.whatsappUrl}>WhatsApp</a>
@@ -239,12 +246,12 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page }) => {
         </section>
 
         <nav className="flex flex-wrap gap-4 border-t border-[#262635] pt-6 text-xs text-[#9A9AAE]">
-          <a className="hover:text-[#ECC86A]" href="/privacy">Privacy</a>
-          <a className="hover:text-[#ECC86A]" href="/terms">Terms</a>
-          <a className="hover:text-[#ECC86A]" href="/refund">Refund</a>
-          <a className="hover:text-[#ECC86A]" href="/shipping">Shipping</a>
-          <a className="hover:text-[#ECC86A]" href="/cancellation">Cancellation</a>
-          <a className="hover:text-[#ECC86A]" href="/">Back to studio</a>
+          <a className="hover:text-[#ECC86A]" href="/privacy">{t.policyNavPrivacy}</a>
+          <a className="hover:text-[#ECC86A]" href="/terms">{t.policyNavTerms}</a>
+          <a className="hover:text-[#ECC86A]" href="/refund">{t.policyNavRefund}</a>
+          <a className="hover:text-[#ECC86A]" href="/shipping">{t.policyNavShipping}</a>
+          <a className="hover:text-[#ECC86A]" href="/cancellation">{t.policyNavCancellation}</a>
+          <a className="hover:text-[#ECC86A]" href="/">{t.policyNavBackToStudio}</a>
         </nav>
       </article>
     </main>

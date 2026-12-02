@@ -42,6 +42,34 @@ export function riderEarningsReferenceId(
   return `${EARNINGS_PREFIX}:${websiteId}:${orderId}:${partnerId}`;
 }
 
+/**
+ * Confirms that a duplicate result is backed by a durable ledger row. The
+ * in-process duplicate guard can return before the D1 insert completes, so a
+ * caller must never treat a bare `duplicate` result as proof of posted earnings.
+ */
+export async function hasPostedRiderEarnings(
+  env: CloudflareEnv,
+  input: { websiteId: string; orderId: number; partnerId?: number | null }
+): Promise<boolean> {
+  const websiteId = String(input.websiteId || '');
+  const orderId = Number(input.orderId);
+  const partnerId = Number(input.partnerId || 0);
+  if (!env.DB || !websiteId || !Number.isInteger(orderId) || !Number.isInteger(partnerId) || partnerId <= 0) {
+    return false;
+  }
+  try {
+    const row = await env.DB.prepare(
+      `SELECT id FROM finance_ledger
+       WHERE website_id = ? AND category = ? AND reference_id = ? LIMIT 1`
+    )
+      .bind(websiteId, EARNINGS_CATEGORY, riderEarningsReferenceId(websiteId, orderId, partnerId))
+      .first<{ id?: number }>();
+    return Boolean(row?.id);
+  } catch {
+    return false;
+  }
+}
+
 export async function postRiderEarnings(
   env: CloudflareEnv,
   input: { websiteId: string; orderId: number; partnerId?: number | null }
@@ -192,7 +220,7 @@ function partnerKeyFromReference(referenceId: unknown): string | null {
 
 /**
  * Returns posted rider earnings by tenant + membership id. No payouts are
- * deducted because no Cashfree Payouts integration is active in this codebase.
+ * deducted because no RazorpayX / automated payouts integration is active in this codebase.
  */
 export async function getRiderEarningsByPartner(
   env: CloudflareEnv

@@ -121,6 +121,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     if (!order) return errorJson('Store order not found for this website.', 404);
 
+    const customerEmail = String(order.customer_email || '').trim();
+    const customerPhone = String(order.customer_phone || '').trim();
+    if (!customerEmail || !customerPhone) {
+      return errorJson('Customer contact details are required before shipment creation.', 422);
+    }
+
     let shiprocketOrderId = '';
     let shiprocketShipmentId = '';
     let awbCode = sanitizeText(body.awbCode || '', 80);
@@ -157,8 +163,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           billing_pincode: deliveryPincode || '500001',
           billing_state: sanitizeText(body.state || 'Telangana', 60),
           billing_country: 'India',
-          billing_email: order.customer_email || 'vk66278@gmail.com',
-          billing_phone: order.customer_phone || '9381362201',
+          billing_email: customerEmail,
+          billing_phone: customerPhone,
           shipping_is_billing: true,
           order_items: [
             {
@@ -285,7 +291,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     // Block transitions to out_for_delivery or delivered unless payment is verified as paid.
     // COD orders proceed without online payment restriction.
     const RESTRICTED_FULFILLMENT_STATUSES = ['ready_for_pickup', 'out_for_delivery', 'delivered'];
-    const isOnlinePayment = storeOrder.payment_method === 'cashfree_online' || storeOrder.payment_method !== 'cod';
+    const isOnlinePayment = storeOrder.payment_method !== 'cod';
     if (
       isOnlinePayment &&
       storeOrder.payment_status !== 'paid' &&

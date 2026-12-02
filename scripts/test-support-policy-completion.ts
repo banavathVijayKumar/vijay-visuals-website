@@ -78,7 +78,7 @@ await test('refund and cancellation publish the owner draft without unblocking c
     'No refund will be marked successful until it is confirmed by the payment provider.',
     'Nothing in this policy limits any customer',
     'This is a proposed policy. It becomes effective only after Owner approval and legal review where required.',
-    'Cashfree checkout remains blocked until',
+    'Razorpay checkout remains blocked until',
   ];
   for (const page of ['refund', 'cancellation'] as PolicyPageKey[]) {
     const html = renderToStaticMarkup(React.createElement(PolicyView, { page }));
@@ -87,9 +87,11 @@ await test('refund and cancellation publish the owner draft without unblocking c
     }
   }
   const pricing = read('src/lib/customerPricing.ts');
-  const cashfreeClient = read('src/lib/cashfreeClient.ts');
+  const createOrder = read('functions/api/razorpay/create-order.ts');
   assert.ok(pricing.includes('refundPolicyApproved: false'));
-  assert.ok(cashfreeClient.includes('PAYMENT_READINESS.refundPolicyApproved'));
+  assert.ok(pricing.includes('merchantApprovalVerified: false'));
+  assert.ok(pricing.includes('livePaymentAuthorizationVerified: false'));
+  assert.ok(createOrder.includes('getPaymentReadiness(context.env).readyForTestPayments'));
 });
 
 await test('policies invent no GSTIN, legal entity, address or grievance contact', () => {

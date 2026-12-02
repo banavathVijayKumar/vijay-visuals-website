@@ -70,6 +70,7 @@ export const AdminDeliveriesPanel: React.FC<AdminDeliveriesPanelProps> = ({ onNo
 
   const loadDeliveries = useCallback(async () => {
     setLoading(true);
+    setData(null);
     try {
       const res = await apiFetch<DeliveriesApiResponse>('/api/admin/deliveries');
       setData(res);

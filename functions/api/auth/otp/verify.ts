@@ -9,6 +9,7 @@
 
 import {
   PagesContext,
+  type CloudflareEnv,
   checkRateLimit,
   errorJson,
   getClientIp,
@@ -21,8 +22,104 @@ import {
 import { ensureOtpTable, hashOtp, timingSafeEqual } from '../_otpShared';
 import { provisionVerifiedCustomer } from '../_supabaseAdmin';
 
+// One customer-facing message for every invalid/expired/exhausted code state.
+// Machine-readable `code` values remain for client logic and regressions, but
+// wording must not disclose which OTP state was observed.
+const OTP_INVALID_MESSAGE = 'Invalid or expired verification code. Please request a new code.';
+
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
+}
+
+interface D1RegistrationRow {
+  id: string;
+  auth_provider: string;
+  auth_subject: string;
+  email: string;
+  full_name: string;
+  role: string;
+  status: string;
+}
+
+type D1IdentityInspection =
+  | { ok: true; existing: D1RegistrationRow | null }
+  | { ok: false; code: string; status: number };
+
+function d1IdentityConflict(): Extract<D1IdentityInspection, { ok: false }> {
+  return { ok: false, code: 'IDENTITY_CONFLICT', status: 409 };
+}
+
+/**
+ * Registration must not relink D1 identity onto a privileged, suspended, or
+ * ambiguous row. The subject/id match is authoritative; an email-only match
+ * is accepted only when it is unique and safe. Exported for local regressions.
+ */
+export async function inspectD1RegistrationIdentity(
+  env: CloudflareEnv,
+  email: string,
+  supabaseUserId = ''
+): Promise<D1IdentityInspection> {
+  if (!env.DB) {
+    return { ok: false, code: 'IDENTITY_VERIFICATION_UNAVAILABLE', status: 503 };
+  }
+
+  try {
+    const result = await env.DB.prepare(
+      `SELECT id, auth_provider, auth_subject, email, full_name, role, status
+       FROM vv_users
+       WHERE (? <> '' AND (auth_subject = ? OR id = ?)) OR LOWER(email) = LOWER(?)
+       LIMIT 20`
+    )
+      .bind(supabaseUserId, supabaseUserId, supabaseUserId, email)
+      .all<D1RegistrationRow>();
+    const rows = Array.isArray(result?.results) ? result.results : [];
+    const unique = new Map<string, D1RegistrationRow>();
+    for (const row of rows) {
+      if (row?.id) unique.set(String(row.id), row);
+    }
+
+    const subjectMatches = [...unique.values()].filter(
+      (row) => row.auth_subject === supabaseUserId || row.id === supabaseUserId
+    );
+    const emailMatches = [...unique.values()].filter(
+      (row) => String(row.email || '').trim().toLowerCase() === email
+    );
+    if (subjectMatches.length > 1 || emailMatches.length > 1) return d1IdentityConflict();
+
+    const subjectMatch = subjectMatches[0] || null;
+    const emailMatch = emailMatches[0] || null;
+    if (subjectMatch && emailMatch && subjectMatch.id !== emailMatch.id) {
+      return d1IdentityConflict();
+    }
+
+    const existing = subjectMatch || emailMatch;
+    if (!existing) return { ok: true, existing: null };
+    if (
+      String(existing.role || '').trim().toLowerCase() !== 'customer' ||
+      String(existing.status || '').trim().toLowerCase() !== 'active' ||
+      (subjectMatch && String(subjectMatch.email || '').trim().toLowerCase() !== email)
+    ) {
+      return d1IdentityConflict();
+    }
+    return { ok: true, existing };
+  } catch {
+    return { ok: false, code: 'IDENTITY_VERIFICATION_UNAVAILABLE', status: 503 };
+  }
+}
+
+function identityInspectionFailure(inspection: Extract<D1IdentityInspection, { ok: false }>): Response {
+  const safeMessages: Record<string, string> = {
+    IDENTITY_CONFLICT: 'An account already exists for this email. Please sign in instead.',
+    IDENTITY_VERIFICATION_UNAVAILABLE: 'Account verification is temporarily unavailable. Please try again.',
+  };
+  return json(
+    {
+      ok: false,
+      error: safeMessages[inspection.code] || 'Account verification failed. Please try again.',
+      code: inspection.code,
+    },
+    inspection.status
+  );
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
@@ -95,10 +192,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }>();
 
   if (!record) {
-    return errorJson(
-      'No active verification code found for this email. Please request a new code.',
-      404
-    );
+    return errorJson(OTP_INVALID_MESSAGE, 404);
   }
 
   // 2. Check if already exceeded maximum attempts. The conditional update also
@@ -113,7 +207,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json(
       {
         ok: false,
-        error: 'Too many incorrect attempts. This verification code has been invalidated. Please request a new code.',
+        error: OTP_INVALID_MESSAGE,
         code: 'MAX_ATTEMPTS_EXCEEDED',
       },
       429
@@ -128,7 +222,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json(
       {
         ok: false,
-        error: 'This verification code has expired. Please request a new code.',
+        error: OTP_INVALID_MESSAGE,
         code: 'OTP_EXPIRED',
       },
       400
@@ -158,7 +252,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return json(
         {
           ok: false,
-          error: 'Too many incorrect attempts. This verification code has been invalidated. Please request a new code.',
+          error: OTP_INVALID_MESSAGE,
           code: 'MAX_ATTEMPTS_EXCEEDED',
           remainingAttempts: 0,
         },
@@ -182,7 +276,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return json(
         {
           ok: false,
-          error: 'Too many incorrect attempts. This verification code has been invalidated. Please request a new code.',
+          error: OTP_INVALID_MESSAGE,
           code: 'MAX_ATTEMPTS_EXCEEDED',
           remainingAttempts: 0,
         },
@@ -193,7 +287,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json(
       {
         ok: false,
-        error: `Incorrect verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+        error: OTP_INVALID_MESSAGE,
         code: 'INVALID_OTP',
         remainingAttempts: remaining,
       },
@@ -217,14 +311,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json(
       {
         ok: false,
-        error: 'This verification code is no longer valid. Please request a new code.',
+        error: OTP_INVALID_MESSAGE,
         code: 'OTP_NO_LONGER_VALID',
       },
       409
     );
   }
 
-  // 6. Extract Metadata and Synchronize with canonical D1 vv_users table
+  // 6. Extract metadata needed for phone uniqueness and provisioning.
   let metadata: Record<string, any> = {};
   try {
     metadata = JSON.parse(record.metadata_json || '{}');
@@ -232,6 +326,35 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const fullName = sanitizeText(metadata.fullName || '', 100);
   const phone = sanitizeText(metadata.phone || '', 20);
+
+  // 7. Phone uniqueness: fail closed before provisioning if the SMS-verified
+  // phone is already bound to a different email in auth_bo_registration_sessions.
+  if (phone) {
+    const phoneConflict = await env.DB.prepare(
+      `SELECT id, email FROM auth_bo_registration_sessions
+       WHERE phone = ? AND sms_verified = 1 AND LOWER(email) != LOWER(?)
+       LIMIT 5`
+    )
+      .bind(phone, cleanEmail)
+      .all<{ id: string; email: string }>();
+    const conflicts = Array.isArray(phoneConflict?.results) ? phoneConflict.results : [];
+    if (conflicts.length > 0) {
+      return json(
+        {
+          ok: false,
+          error: 'This phone number is already registered with another account. Please sign in instead.',
+          code: 'PHONE_ALREADY_REGISTERED',
+        },
+        409
+      );
+    }
+  }
+
+  // 8. Fail closed before creating an auth identity if D1 already shows an
+  // unsafe or ambiguous registration target for this email.
+  const d1Preflight = await inspectD1RegistrationIdentity(env, cleanEmail, '');
+  if (!d1Preflight.ok) return identityInspectionFailure(d1Preflight);
+
   // OTP metadata is client-influenced and must never grant a privileged role.
   // Preserve an already-server-assigned role, otherwise create a customer only.
   const resolvedName = fullName.trim() || cleanEmail.split('@')[0];
@@ -256,6 +379,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         EMAIL_ADDRESS_INVALID: 'Please enter a valid email address.',
         PASSWORD_REJECTED: 'Password must be between 6 and 128 characters.',
         ADMIN_LOOKUP_FAILED: 'Account service is temporarily unavailable. Please try again.',
+        ACCOUNT_ALREADY_EXISTS: 'An account already exists for this email. Please sign in instead.',
+        IDENTITY_CONFLICT: 'An account already exists for this email. Please sign in instead.',
+        IDENTITY_VERIFICATION_UNAVAILABLE: 'Account verification is temporarily unavailable. Please try again.',
         PROVISIONING_FAILED: 'Account creation failed. Please try again.',
       };
       return json(
@@ -275,40 +401,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   let effectiveRole: string = 'customer';
 
   try {
-    // Check for existing profile in canonical vv_users
-    const existingUser = await env.DB.prepare(
-      `SELECT id, auth_provider, auth_subject, email, full_name, role, status
-       FROM vv_users
-       WHERE LOWER(email) = LOWER(?) OR auth_subject = ?
-       LIMIT 1`
-    )
-      .bind(cleanEmail, supabaseUserId || cleanEmail)
-      .first<{
-        id: string;
-        auth_provider: string;
-        auth_subject: string;
-        email: string;
-        full_name: string;
-        role: string;
-        status: string;
-      }>();
+    const inspection = await inspectD1RegistrationIdentity(env, cleanEmail, supabaseUserId || '');
+    if (!inspection.ok) return identityInspectionFailure(inspection);
+    const existingUser = inspection.existing;
 
     if (existingUser) {
       // For registration, the canonical D1 identity is the real Supabase UID.
+      // An email-only row is relinked only when it is uniquely customer/active.
       effectiveUserId = supabaseUserId || existingUser.id;
-      // Rule: Never overwrite an existing owner/admin role with customer, and
-      // never elevate a role from OTP registration metadata.
-      const isExistingAdmin = existingUser.role === 'admin';
-      effectiveRole = isExistingAdmin ? 'admin' : 'customer';
+      effectiveRole = 'customer';
       const targetName = (existingUser.full_name && existingUser.full_name.trim()) ? existingUser.full_name : resolvedName;
-
       const linkedSubject = supabaseUserId || existingUser.auth_subject || existingUser.id;
-      await env.DB.prepare(
+
+      const update = await env.DB.prepare(
         `UPDATE vv_users
          SET id = ?, auth_provider = ?, auth_subject = ?, full_name = ?,
-             role = CASE WHEN role = 'admin' THEN 'admin' ELSE ? END,
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = ?`
+             role = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND role = 'customer' AND status = 'active'`
       )
         .bind(
           effectiveUserId,
@@ -319,11 +428,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           existingUser.id
         )
         .run();
+      if (!update.meta?.changes) return identityInspectionFailure(d1IdentityConflict());
     } else {
       effectiveUserId = supabaseUserId || (crypto.randomUUID ? crypto.randomUUID() : `usr_${Date.now()}`);
       effectiveRole = 'customer';
 
-      await env.DB.prepare(
+      const insert = await env.DB.prepare(
         `INSERT INTO vv_users (id, auth_provider, auth_subject, email, full_name, role, status, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, 'active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
       )
@@ -336,13 +446,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           effectiveRole
         )
         .run();
+      if (!insert.meta?.changes) return identityInspectionFailure(d1IdentityConflict());
     }
-  } catch (syncErr: any) {
-    console.error('Failed to sync verified user with D1 vv_users table:', syncErr);
-    return errorJson('Failed to persist customer profile. Please try again.', 500);
+  } catch {
+    console.error('Failed to sync verified user with D1 vv_users table.');
+    return identityInspectionFailure(d1IdentityConflict());
   }
 
-  // 7. Success: the OTP was already claimed atomically before provisioning.
+  // 8. Success: the OTP was already claimed atomically before provisioning.
   return json({
     ok: true,
     verified: true,

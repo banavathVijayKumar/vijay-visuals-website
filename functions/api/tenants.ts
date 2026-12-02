@@ -30,9 +30,8 @@ import {
 import { PublicationRow, mapPublicationToTenant, sanitizeLogoConfig } from './_tenantMapper';
 import { sanitizeCustomPages } from './_customPages';
 import { sanitizeDemoDraftForStorage } from './_demoDraft';
-import { FREE_START_PLAN_CODE } from './_planTiers';
+import { FREE_START_PLAN_CODE, isTemplatePlanCode } from './_planTiers';
 import { ALLOWED_WEBSITE_PACKAGE_CODES } from './plans';
-import { getEdgeCashfreeStatus } from './payments/_cashfree';
 
 const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
@@ -65,9 +64,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         rows = pubs.results || [];
       }
 
-      const cfStatus = getEdgeCashfreeStatus(env);
-      const cashfreeOnlineReady = Boolean(cfStatus.configured);
-
       for (const row of rows) {
         let parsed: Record<string, any> = {};
         try {
@@ -77,10 +73,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           }
         } catch {}
         tenants.push(
-          mapPublicationToTenant(row, parsed, {
-            cashfreeOnlineReady,
-            razorpayOnlineReady: cashfreeOnlineReady,
-          }) as unknown as Record<string, unknown>
+          mapPublicationToTenant(row, parsed, {}) as unknown as Record<string, unknown>
         );
       }
     } catch {
@@ -297,7 +290,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         .bind(websiteId, unlinked.id)
         .run();
 
-      const isWebsitePackage = (ALLOWED_WEBSITE_PACKAGE_CODES as readonly string[]).includes(unlinked.plan_code);
+      const isWebsitePackage =
+        (ALLOWED_WEBSITE_PACKAGE_CODES as readonly string[]).includes(unlinked.plan_code) ||
+        isTemplatePlanCode(unlinked.plan_code);
       const isOneTime = unlinked.billing_cycle === 'one_time' || isWebsitePackage;
 
       if (isOneTime) {
@@ -323,7 +318,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             (website_id, owner_id, plan_code, billing_cycle, status, base_amount_inr, gst_amount_inr,
              total_amount_inr, setup_fee_inr, payment_gateway, gateway_subscription_id,
              current_period_start, current_period_end, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, 'cashfree', ?, datetime('now'), datetime('now', ?), datetime('now'), datetime('now'))`
+           VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, 'razorpay', ?, datetime('now'), datetime('now', ?), datetime('now'), datetime('now'))`
         )
           .bind(
             websiteId,

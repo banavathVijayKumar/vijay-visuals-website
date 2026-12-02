@@ -85,6 +85,8 @@ export async function onRequestGet(
         gstRatePct: amount > 0 ? Math.round((gst / amount) * 100) : 0,
         gstAmountInr: gst,
         status: 'recorded',
+        notes: String(r.notes || ''),
+        createdAt: String(r.created_at || ''),
       };
     });
 
@@ -101,7 +103,11 @@ export async function onRequestGet(
     });
   } catch (err) {
     if (isMissingTableError(err)) {
-      const fallbackRecords = Array.isArray(access.parsed.financeRecords) ? access.parsed.financeRecords : [];
+      const fallbackRecords = (Array.isArray(access.parsed.financeRecords) ? access.parsed.financeRecords : []).map((f: any) => ({
+        ...f,
+        notes: String(f?.notes || ''),
+        createdAt: String(f?.createdAt || ''),
+      }));
       for (const f of fallbackRecords) {
         if (f.recordType === 'expense') totalExpenses += Number(f.amountInr || 0);
         gstPayable += Number(f.gstAmountInr || 0);
@@ -154,7 +160,8 @@ export async function onRequestPost(
   const amountInr = Math.max(0, Math.trunc(Number(body.amountInr) || 0));
   const gstRatePct = Math.max(0, Math.min(28, Number(body.gstRatePct) || 0));
   const gstAmountInr = Math.max(0, Math.trunc(Number(body.gstAmountInr) || 0));
-  const notes = sanitizeText(body.notes || partyName, 300);
+  const remark = sanitizeText(body.notes, 300);
+  const notes = sanitizeText(remark ? `${partyName} — ${remark}` : partyName, 300);
   const referenceNo = `FIN-${Date.now().toString().slice(-6)}`;
 
   if (amountInr <= 0) {

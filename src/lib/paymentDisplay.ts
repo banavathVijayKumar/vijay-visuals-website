@@ -35,3 +35,22 @@ export function formatVerifiedPaymentLabel(state: PaymentDisplayState): string {
   }
   return `₹${amount.toLocaleString('en-IN')} verified payment`;
 }
+
+/** Visible, non-silent fallback for malformed or incomplete money data. */
+export const PAYMENT_AMOUNT_UNAVAILABLE_LABEL = 'Amount unavailable — data error';
+
+export function toFiniteAmountInr(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const amount = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+/**
+ * Formats recorded money for display without ever coercing missing data to ₹0.
+ * A malformed value remains visibly marked as a data error.
+ */
+export function formatRecordedAmountInr(raw: unknown): string {
+  const amount = toFiniteAmountInr(raw);
+  if (amount === null) return PAYMENT_AMOUNT_UNAVAILABLE_LABEL;
+  return `₹${amount.toLocaleString('en-IN')}`;
+}

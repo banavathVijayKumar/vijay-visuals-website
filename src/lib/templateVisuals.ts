@@ -590,7 +590,7 @@ const SPECS: Record<string, VisualSpec> = {
     motifs: ['marketing', 'video', 'marketing', 'office'],
     logoIcon: 'marketing', style: 'technical', from: '#211446', to: '#372168', highlight: '#B9A6F2',
     headline: 'Creative growth, measured honestly',
-    subheadline: 'A sample digital agency with content, SEO readiness and campaign planning pages.',
+    subheadline: 'A sample creative studio with content, SEO readiness and campaign planning pages.',
     items: [
       ['Social Content Pack', 'Sample monthly content package.', '₹14,999', 'Content'],
       ['SEO Readiness Review', 'Sample technical SEO checklist.', '₹6,999', 'SEO'],

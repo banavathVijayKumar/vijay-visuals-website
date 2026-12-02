@@ -265,39 +265,69 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
               </p>
             </div>
 
-            {/* Subtitle: "YOUR BUSINESS · YOUR WEBSITE · YOUR IDENTITY" */}
+            {/* Subtitle: Supporting text under hero title */}
             <p className="text-[11px] sm:text-xs md:text-sm font-bold text-white/95 uppercase tracking-[0.2em] sm:tracking-[0.26em] my-2 drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
-              YOUR BUSINESS &nbsp;·&nbsp; YOUR WEBSITE &nbsp;·&nbsp; YOUR IDENTITY
+              {t.heroSupportingText}
             </p>
 
-            {/* Interactive CTA Buttons */}
+            {/* Interactive CTA Buttons — 4 Prominent Actions */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 sm:gap-4 mt-4 sm:mt-6 w-full">
               
-              {/* Primary: "Watch Demo" */}
+              {/* Primary: "Create My Website" */}
               <a
-                href="/demo"
+                href="/#pricing"
                 onClick={(event) => {
                   event.preventDefault();
-                  handleWatchDemo();
+                  const el = document.getElementById('pricing');
+                  if (el) el.scrollIntoView({ behavior: getScrollBehavior() });
                 }}
                 className="group inline-flex items-center gap-2.5 px-6 sm:px-8 py-3 rounded-full bg-gradient-to-r from-[#FDE082] via-[#E2B743] to-[#B8861B] text-[#08080C] font-bold text-xs sm:text-sm shadow-[0_0_25px_rgba(212,175,55,0.45)] hover:shadow-[0_0_35px_rgba(212,175,55,0.7)] hover:scale-105 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
               >
                 <span className="w-6 h-6 rounded-full bg-[#08080C] flex items-center justify-center text-[#ECC86A] shadow-inner group-hover:scale-110 transition-transform">
                   <Play className="w-3 h-3 fill-current ml-0.5" />
                 </span>
-                <span>Watch Demo</span>
+                <span>{t.ctaCreateWebsite}</span>
               </a>
 
-              {/* Secondary: "Explore Services" */}
+              {/* Secondary: "Build My Online Store" */}
               <a
-                href="/#services"
+                href="/#pricing"
                 onClick={(event) => {
                   event.preventDefault();
-                  handleExploreServices();
+                  const el = document.getElementById('pricing');
+                  if (el) el.scrollIntoView({ behavior: getScrollBehavior() });
                 }}
                 className="inline-flex items-center gap-2 px-6 sm:px-7 py-3 rounded-full bg-[#0E1324]/85 backdrop-blur-sm border border-[#D4AF37]/65 text-[#F5E2AC] font-semibold text-xs sm:text-sm shadow-lg hover:bg-[#D4AF37]/15 hover:border-[#ECC86A] hover:text-white transition-all cursor-pointer whitespace-nowrap"
               >
-                <span>Explore Services</span>
+                <span>Build My Online Store</span>
+                <ArrowRight className="w-4 h-4 text-[#ECC86A] group-hover:translate-x-1 transition-transform" />
+              </a>
+
+              {/* Tertiary: "Get an Android App" */}
+              <a
+                href="/#android-app"
+                onClick={(event) => {
+                  event.preventDefault();
+                  const el = document.getElementById('android-app');
+                  if (el) el.scrollIntoView({ behavior: getScrollBehavior() });
+                }}
+                className="inline-flex items-center gap-2 px-6 sm:px-7 py-3 rounded-full bg-[#0E1324]/85 backdrop-blur-sm border border-[#D4AF37]/65 text-[#F5E2AC] font-semibold text-xs sm:text-sm shadow-lg hover:bg-[#D4AF37]/15 hover:border-[#ECC86A] hover:text-white transition-all cursor-pointer whitespace-nowrap"
+              >
+                <span>Get an Android App</span>
+                <ArrowRight className="w-4 h-4 text-[#ECC86A] group-hover:translate-x-1 transition-transform" />
+              </a>
+
+              {/* Quaternary: "View Pricing" */}
+              <a
+                href="/#pricing"
+                onClick={(event) => {
+                  event.preventDefault();
+                  const el = document.getElementById('pricing');
+                  if (el) el.scrollIntoView({ behavior: getScrollBehavior() });
+                }}
+                className="inline-flex items-center gap-2 px-6 sm:px-7 py-3 rounded-full bg-[#0E1324]/85 backdrop-blur-sm border border-[#D4AF37]/65 text-[#F5E2AC] font-semibold text-xs sm:text-sm shadow-lg hover:bg-[#D4AF37]/15 hover:border-[#ECC86A] hover:text-white transition-all cursor-pointer whitespace-nowrap"
+              >
+                <span>{t.ctaViewPricing}</span>
                 <ArrowRight className="w-4 h-4 text-[#ECC86A] group-hover:translate-x-1 transition-transform" />
               </a>
             </div>

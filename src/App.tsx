@@ -3,13 +3,30 @@ import { Globe } from 'lucide-react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { apiFetch } from './lib/api';
 import { getScrollBehavior } from './lib/motion';
-import { CurrencyCode, GLOBAL_CURRENCIES, Lang, SUPPORTED_LANGUAGES } from './data/content';
+import {
+  CurrencyCode,
+  GLOBAL_CURRENCIES,
+  Lang,
+  SUPPORTED_LANGUAGES,
+} from './data/content';
 import { AppView, OrderRecord, PlatformAnnouncementRecord, PlatformPlanRecord, TenantRecord } from './types/platform';
 import { applyPlatformMetadata } from './lib/platformMetadata';
 import { getStorefrontSlug } from '../shared/seo';
 import { Navbar } from './components/Navbar';
-import { StudioLanding } from './components/StudioLanding';
+import { PremiumHomepage } from './components/PremiumHomepage';
 import { TemplateMarketplace } from './components/TemplateMarketplace';
+import { CategoriesPage } from './components/CategoriesPage';
+import { PackagesPage } from './components/PackagesPage';
+import { OffersPage } from './components/OffersPage';
+import { TemplateDetailPage } from './components/TemplateDetailPage';
+import { HowItWorksPage } from './components/HowItWorksPage';
+import { AboutUsPage } from './components/AboutUsPage';
+import { ContactSupportPage } from './components/ContactSupportPage';
+import { LoginRegisterPage } from './components/LoginRegisterPage';
+import { CustomerOrdersPage } from './components/CustomerOrdersPage';
+import { OwnerBannerManagement } from './components/OwnerBannerManagement';
+import { OwnerCustomersOrders } from './components/OwnerCustomersOrders';
+import { OwnerPackageTemplateManagement } from './components/OwnerPackageTemplateManagement';
 import { WebsiteBuilder } from './components/WebsiteBuilder';
 import { StorefrontView } from './components/StorefrontView';
 import { DashboardsHub } from './components/DashboardsHub';
@@ -24,7 +41,13 @@ import { AuthModal } from './components/auth/AuthModal';
 import { InteractiveDemoHub } from './components/InteractiveDemoHub';
 import { DemoBusinessBuilder } from './components/DemoBusinessBuilder';
 import { CustomerProposalView } from './components/CustomerProposalView';
+import { SelfServiceOnboarding } from './components/onboarding/SelfServiceOnboarding';
+import { CustomerDashboard } from './components/customer/CustomerDashboard';
+import { AccessDenied } from './components/security/AccessDenied';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PackageComparisonPage, PackageDetailPage, MiniPackageCard } from './components/packages/PackageComparisonPage';
+import { CineBharatSalesPage } from './components/cinebharat/CineBharatSalesPage';
+import { CineBharatPortalView } from './components/cinebharat/CineBharatPortalView';
 import { NotFoundView } from './components/NotFoundView';
 import { PolicyView, type PolicyPageKey } from './components/PolicyView';
 import { parseTenantDeliveryHostname } from '../shared/tenantHost';
@@ -85,18 +108,45 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
   const policyKey = POLICY_ROUTES[normalizedPath];
   if (policyKey) return { view: 'policy', slug: policyKey };
+  if (pathname.startsWith('/onboard')) return { view: 'onboard', slug: null };
   const storefrontSlug = getStorefrontSlug(pathname);
   if (storefrontSlug) return { view: 'storefront', slug: storefrontSlug };
   if (pathname.startsWith('/site/') || pathname.startsWith('/sites/')) {
     return { view: 'storefront', slug: null };
   }
+  if (pathname === '/templates/cinebharat-premium' || pathname.startsWith('/templates/cinebharat-premium/')) {
+    return { view: 'cinebharat-sales', slug: 'cinebharat-premium' };
+  }
+  if (pathname === '/demo/cinebharat-premium' || pathname.startsWith('/demo/cinebharat-premium/')) {
+    return { view: 'cinebharat-demo', slug: 'cinebharat-premium' };
+  }
   if (pathname.startsWith('/demo-builder')) return { view: 'demo-builder', slug: null };
   if (pathname.startsWith('/demo')) return { view: 'demo', slug: null };
   if (pathname.startsWith('/builder')) return { view: 'builder', slug: null };
   if (pathname.startsWith('/marketplace')) return { view: 'marketplace', slug: null };
+  if (pathname === '/templates') return { view: 'templates', slug: null };
+  if (pathname === '/categories') return { view: 'categories', slug: null };
+  const templateDetailMatch = pathname.match(/^\/template\/([a-z0-9-]+)$/);
+  if (templateDetailMatch) return { view: 'template-detail', slug: templateDetailMatch[1] };
+  if (pathname === '/packages') return { view: 'packages', slug: null };
+  if (pathname === '/offers') return { view: 'offers', slug: null };
+  if (pathname === '/my-account') return { view: 'my-account', slug: null };
+  if (pathname === '/how-it-works') return { view: 'how-it-works', slug: null };
+  if (pathname === '/about') return { view: 'about', slug: null };
+  if (pathname === '/contact') return { view: 'contact', slug: null };
+  if (pathname === '/login') return { view: 'login', slug: null };
+  if (pathname === '/my-orders') return { view: 'my-orders', slug: null };
+  if (pathname === '/owner/banners') return { view: 'owner-banners', slug: null };
+  if (pathname === '/owner/customers') return { view: 'owner-customers', slug: null };
+  if (pathname === '/owner/packages-templates') return { view: 'owner-packages-templates', slug: null };
+  if (pathname === '/packages/compare' || pathname.startsWith('/packages/compare/')) return { view: 'package-compare', slug: null };
+  const packageMatch = pathname.match(/^\/packages\/([a-z0-9-]+)$/);
+  if (packageMatch) return { view: 'package-detail', slug: packageMatch[1] };
   if (pathname.startsWith('/dashboards/platform-owner')) return { view: 'owner-dashboard', slug: null };
+  if (pathname.startsWith('/dashboards/customer') || pathname.startsWith('/customer-dashboard')) return { view: 'customer-dashboard', slug: null };
   if (pathname.startsWith('/dashboards')) return { view: 'dashboards', slug: null };
   if (pathname.startsWith('/ai')) return { view: 'ai', slug: null };
+  if (pathname.startsWith('/access-denied')) return { view: 'access-denied', slug: null };
   return { view: 'not-found', slug: null };
 }
 
@@ -110,7 +160,7 @@ function getEdgeTenantSlug(): string | null {
 }
 
 function PlatformShell() {
-  const { profile, authError, authModalOpen, authModalMode, closeAuthModal, handleSupabaseAuthSuccess } = useAuth();
+  const { profile, authError, authModalOpen, authModalMode, openAuthModal, closeAuthModal, handleSupabaseAuthSuccess } = useAuth();
   const initial = parseRouteFromPath();
   const [activeView, setActiveView] = useState<AppView>(initial.view);
   const [activeSlug, setActiveSlug] = useState<string | null>(initial.slug);
@@ -304,13 +354,39 @@ function PlatformShell() {
       const route =
         view === 'storefront' && slug
           ? `/site/${slug}`
-          : view === 'proposal' && slug
-            ? `/proposal/${slug}`
-            : view === 'studio'
-              ? '/'
-              : view === 'owner-dashboard'
-                ? '/dashboards/platform-owner'
-                : `/${view}`;
+          : view === 'cinebharat-sales'
+            ? '/templates/cinebharat-premium'
+            : view === 'cinebharat-demo'
+              ? '/demo/cinebharat-premium'
+              : view === 'proposal' && slug
+                ? `/proposal/${slug}`
+                : view === 'package-detail' && slug
+                  ? `/packages/${slug}`
+                  : view === 'package-compare'
+                    ? '/packages/compare'
+                    : view === 'studio'
+                      ? '/'
+                      : view === 'owner-dashboard'
+                        ? '/dashboards/platform-owner'
+                        : view === 'template-detail' && slug
+                          ? `/template/${slug}`
+                          : view === 'how-it-works'
+                            ? '/how-it-works'
+                            : view === 'about'
+                              ? '/about'
+                              : view === 'contact'
+                                ? '/contact'
+                                : view === 'login'
+                                  ? '/login'
+                                  : view === 'my-orders'
+                                    ? '/my-orders'
+                                    : view === 'owner-banners'
+                                      ? '/owner/banners'
+                                      : view === 'owner-customers'
+                                        ? '/owner/customers'
+                                        : view === 'owner-packages-templates'
+                                          ? '/owner/packages-templates'
+                                          : `/${view}`;
       window.history.pushState({}, '', appendLangParam(route, lang));
       window.scrollTo({ top: 0, behavior: getScrollBehavior() });
     },
@@ -332,34 +408,12 @@ function PlatformShell() {
     [navigateTo, showToast]
   );
 
-  // Handle Cashfree Hosted Checkout Return & Auto-Verification
-  useEffect(() => {
-    try {
-      const url = new URL(window.location.href);
-      const isReturn = url.pathname.includes('/payments/cashfree/return');
-      const orderId = url.searchParams.get('order_id');
-      if (isReturn && orderId && profile) {
-        apiFetch<{ verified: boolean; status: string; websiteUrl?: string }>(
-          '/api/payments/cashfree/verify',
-          {
-            method: 'POST',
-            body: JSON.stringify({ orderId }),
-          }
-        )
-          .then((res) => {
-            if (res.verified) {
-              showToast('Cashfree payment verified! Your website package is active.');
-              navigateTo('dashboards');
-            } else {
-              showToast(`Cashfree payment status: ${res.status}`);
-            }
-          })
-          .catch((err) => {
-            showToast(err instanceof Error ? err.message : 'Cashfree payment verification failed.');
-          });
-      }
-    } catch {}
-  }, [profile, navigateTo, showToast]);
+  const continueToPackageSelection = useCallback(() => {
+    navigateTo('studio');
+    window.setTimeout(() => {
+      document.getElementById('pricing')?.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
+    }, 80);
+  }, [navigateTo]);
 
   const toggleWishlist = (productId: number) => {
     setWishlistIds((prev) => {
@@ -425,7 +479,7 @@ function PlatformShell() {
         </div>
       )}
 
-      {activeView !== 'proposal' && activeView !== 'storefront' && !isPublicTenantHost && (
+      {activeView !== 'proposal' && activeView !== 'storefront' && activeView !== 'onboard' && !isPublicTenantHost && (
         <>
           <Navbar activeView={activeView} onNavigate={(v) => navigateTo(v)} lang={lang} />
 
@@ -484,18 +538,16 @@ function PlatformShell() {
       <div className="flex-1">
         {activeView === 'studio' && (
           <ErrorBoundary sectionName="Platform Overview">
-            <StudioLanding
+            <PremiumHomepage
               mode={activeView}
               lang={lang}
-              onChangeLang={changeLanguage}
               currency={currency}
               fxRates={fxRates}
               fxSource={fxSource}
-              tenants={tenants}
               plans={plans}
-              onNavigate={(v) => navigateTo(v)}
-              onUseTheme={(themeId) => startTemplateHandoff({ source: 'theme-gallery', themeId })}
-              onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onNavigate={navigateTo}
+              onUseTheme={(themeId: string) => startTemplateHandoff({ source: 'theme-gallery', themeId })}
+              onOpenStorefront={(slug: string) => navigateTo('storefront', slug)}
               onOpenTracker={() => setTrackerOpen(true)}
               onNotify={showToast}
             />
@@ -507,9 +559,143 @@ function PlatformShell() {
             <TemplateMarketplace
               plans={plans}
               lang={lang}
+              currency={currency}
+              fxRates={fxRates}
+              fxSource={fxSource}
               onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
               onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
+              onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
               onNotify={showToast}
+            />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'templates' && (
+          <ErrorBoundary sectionName="All Templates">
+            <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+              <TemplateMarketplace
+                plans={plans}
+                lang={lang}
+                currency={currency}
+                fxRates={fxRates}
+                fxSource={fxSource}
+                onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
+                onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+                onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
+                onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
+                onNotify={showToast}
+              />
+            </div>
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'categories' && (
+          <ErrorBoundary sectionName="Business Categories">
+            <CategoriesPage lang={lang} onNavigate={(v: string) => navigateTo(v as any)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'packages' && (
+          <ErrorBoundary sectionName="All Packages">
+            <PackagesPage lang={lang} onNavigate={(v: string) => navigateTo(v as any)} onNotify={showToast} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'offers' && (
+          <ErrorBoundary sectionName="Offers">
+            <OffersPage lang={lang} onNavigate={(v: string) => navigateTo(v as any)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'template-detail' && (
+          <ErrorBoundary sectionName="Template Detail">
+            <TemplateDetailPage
+              templateId={activeSlug || ''}
+              plans={plans}
+              lang={lang}
+              onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
+              onNotify={showToast}
+            />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'my-account' && (
+          <ErrorBoundary sectionName="My Account">
+            <CustomerDashboard
+              lang={lang}
+              onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onOpenEditor={() => navigateTo('builder')}
+              onOpenBuilder={() => navigateTo('builder')}
+            />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'how-it-works' && (
+          <ErrorBoundary sectionName="How It Works">
+            <HowItWorksPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'about' && (
+          <ErrorBoundary sectionName="About Us">
+            <AboutUsPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'contact' && (
+          <ErrorBoundary sectionName="Contact & Support">
+            <ContactSupportPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'login' && (
+          <ErrorBoundary sectionName="Login / Register">
+            <LoginRegisterPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'my-orders' && (
+          <ErrorBoundary sectionName="Orders & Payments">
+            <CustomerOrdersPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'owner-banners' && (
+          <ErrorBoundary sectionName="Owner Banner Management">
+            <OwnerBannerManagement lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} onNotify={showToast} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'owner-customers' && (
+          <ErrorBoundary sectionName="Owner Customers & Orders">
+            <OwnerCustomersOrders lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} onNotify={showToast} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'owner-packages-templates' && (
+          <ErrorBoundary sectionName="Owner Package & Template Management">
+            <OwnerPackageTemplateManagement lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} onNotify={showToast} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'cinebharat-sales' && (
+          <ErrorBoundary sectionName="CineBharat Template Sales">
+            <CineBharatSalesPage
+              onBack={() => navigateTo('marketplace')}
+              onOpenDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
+              onOpenWorkspace={() => navigateTo('customer-dashboard')}
+              onRequireLogin={() => openAuthModal('signin')}
+            />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'cinebharat-demo' && (
+          <ErrorBoundary sectionName="CineBharat Portal Live Demo">
+            <CineBharatPortalView
+              mode="demo"
+              onExitDemo={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
+              onBuyTemplate={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
             />
           </ErrorBoundary>
         )}
@@ -519,7 +705,7 @@ function PlatformShell() {
             <InteractiveDemoHub
               onNavigatePlan={(planCode) => {
                 navigateTo('studio');
-                showToast(`Selected package: ${planCode}. Opening checkout...`);
+                showToast(`Selected package: ${planCode}. Review it in Studio; checkout stays blocked until Owner approval and Live payment authorization are verified.`);
               }}
               onGoBuilder={(tId?: number) => {
                 setBuilderTenantId(tId ?? null);
@@ -534,6 +720,7 @@ function PlatformShell() {
           <ErrorBoundary sectionName="Demo Business Builder">
             <DemoBusinessBuilder
               onOpenProposal={(token) => navigateTo('proposal', token)}
+              onContinueToPackages={continueToPackageSelection}
               onNotify={showToast}
             />
           </ErrorBoundary>
@@ -550,6 +737,7 @@ function PlatformShell() {
                 loadPublicData();
               }}
               onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onContinueToPackages={continueToPackageSelection}
               onNotify={showToast}
             />
           </ErrorBoundary>
@@ -564,13 +752,14 @@ function PlatformShell() {
               slug={activeSlug}
               lang={lang}
               publicHost={publicStorefront}
+              deliveredHost={isPublicTenantHost}
               wishlistIds={wishlistIds}
               onToggleWishlist={toggleWishlist}
               onBack={() => navigateTo('marketplace')}
               onGoDashboards={() => navigateTo('dashboards')}
               onOpenInvoice={(order, tenantName) => setInvoiceState({ order, tenantName })}
               onUseTemplate={
-                activeSlug
+                !publicStorefront && activeSlug
                   ? () => startTemplateHandoff({ source: 'demo-storefront', slug: activeSlug })
                   : undefined
               }
@@ -607,6 +796,26 @@ function PlatformShell() {
           </ErrorBoundary>
         )}
 
+        {activeView === 'customer-dashboard' && (
+          <ErrorBoundary sectionName="Customer Dashboard">
+            <CustomerDashboard
+              lang={lang}
+              onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onOpenEditor={(tenant) => {
+                setBuilderTenantId(null);
+                navigateTo('builder');
+              }}
+              onOpenBuilder={() => navigateTo('builder')}
+            />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'access-denied' && (
+          <ErrorBoundary sectionName="Access Denied">
+            <AccessDenied lang={lang} onGoHome={() => navigateTo('dashboards')} />
+          </ErrorBoundary>
+        )}
+
         {activeView === 'owner-dashboard' && (
           <ErrorBoundary sectionName="Business Owner Dashboard">
             <BusinessOwnerDashboard
@@ -626,6 +835,27 @@ function PlatformShell() {
           </ErrorBoundary>
         )}
 
+        {activeView === 'package-detail' && (
+          <ErrorBoundary sectionName="Package Detail">
+            <PackageDetailPage
+              lang={lang}
+              packageCode={activeSlug || ''}
+              onBack={() => navigateTo('studio')}
+              onSelectPackage={(code: string) => navigateTo('package-detail', code)}
+            />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'package-compare' && (
+          <ErrorBoundary sectionName="Package Comparison">
+            <PackageComparisonPage
+              lang={lang}
+              onBack={() => navigateTo('studio')}
+              onSelectPackage={(code: string) => navigateTo('package-detail', code)}
+            />
+          </ErrorBoundary>
+        )}
+
         {activeView === 'proposal' && (
           <ErrorBoundary sectionName="Proposal Viewer">
             <CustomerProposalView
@@ -636,9 +866,21 @@ function PlatformShell() {
           </ErrorBoundary>
         )}
 
+        {activeView === 'onboard' && (
+          <ErrorBoundary sectionName="Self-Service Onboarding">
+            <SelfServiceOnboarding
+              onComplete={(website) => {
+                showToast(`Website created: ${website.businessName} (${website.publicSlug})`);
+                navigateTo('studio');
+              }}
+              lang={lang}
+            />
+          </ErrorBoundary>
+        )}
+
         {activeView === 'policy' && activeSlug && (
           <ErrorBoundary sectionName="Policy Page">
-            <PolicyView page={activeSlug as PolicyPageKey} />
+            <PolicyView page={activeSlug as PolicyPageKey} lang={lang} />
           </ErrorBoundary>
         )}
       </div>

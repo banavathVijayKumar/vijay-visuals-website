@@ -47,6 +47,7 @@ import {
   createDefaultDraft,
   createDraftFromTemplate,
   draftFromTenantRecord,
+  filterBuilderTemplates,
   templatesForCategory,
   type DemoBusinessDraft,
   type DemoCategoryId,
@@ -62,12 +63,13 @@ type PreviewDevice = 'desktop' | 'tablet' | 'mobile';
 
 interface DemoBusinessBuilderProps {
   onOpenProposal: (secureToken: string) => void;
+  onContinueToPackages: () => void;
   onNotify?: (message: string) => void;
 }
 
-function readStoredDrafts(): DemoBusinessDraft[] {
+function readStoredDrafts(storageKey: string = DRAFT_STORAGE_KEY): DemoBusinessDraft[] {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(DRAFT_STORAGE_KEY) || '[]');
+    const parsed = JSON.parse(window.localStorage.getItem(storageKey) || '[]');
     return Array.isArray(parsed)
       ? parsed.filter((item) => item && typeof item === 'object' && item.id && item.categoryId)
       : [];
@@ -76,21 +78,21 @@ function readStoredDrafts(): DemoBusinessDraft[] {
   }
 }
 
-function upsertStoredDraft(draft: DemoBusinessDraft): DemoBusinessDraft[] {
-  const current = readStoredDrafts().filter((item) => item.id !== draft.id);
+function upsertStoredDraft(draft: DemoBusinessDraft, storageKey: string = DRAFT_STORAGE_KEY): DemoBusinessDraft[] {
+  const current = readStoredDrafts(storageKey).filter((item) => item.id !== draft.id);
   const next = [draft, ...current].slice(0, 20);
   try {
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
   } catch {
     // Browser storage may be unavailable or full; caller reports persistence state.
   }
   return next;
 }
 
-function removeStoredDraft(id: string): DemoBusinessDraft[] {
-  const next = readStoredDrafts().filter((item) => item.id !== id);
+function removeStoredDraft(id: string, storageKey: string = DRAFT_STORAGE_KEY): DemoBusinessDraft[] {
+  const next = readStoredDrafts(storageKey).filter((item) => item.id !== id);
   try {
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
   } catch {
     // Ignore local storage failures; in-memory list is still updated.
   }
@@ -203,7 +205,9 @@ function DemoWebsitePreview({ draft, device }: { draft: DemoBusinessDraft; devic
                 >
                   {entry.image && <img src={entry.image} alt={entry.name} width={400} height={280} loading="lazy" decoding="async" className="h-28 w-full object-cover" />}
                   <div className="space-y-1.5 p-3">
-                    <p className="text-[9px] uppercase tracking-wider" style={{ color: design.primaryColor }}>{entry.category}</p>
+                    <p className="text-[9px] uppercase tracking-wider" style={{ color: design.primaryColor }}>
+                      {entry.kind === 'service' ? 'Service' : 'Product'} · {entry.category}
+                    </p>
                     <h5 className="text-xs font-bold">{entry.name || 'Sample listing'}</h5>
                     <p className="text-[10px] text-white/60">{entry.description}</p>
                     <p className="text-xs font-black" style={{ color: design.primaryColor }}>{entry.price}</p>
@@ -333,14 +337,20 @@ function DemoWebsitePreview({ draft, device }: { draft: DemoBusinessDraft; devic
   );
 }
 
-export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpenProposal, onNotify }) => {
+export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpenProposal, onContinueToPackages, onNotify }) => {
   const { profile, ownedTenants, openAuthModal, refreshProfile } = useAuth();
+  const draftStorageKey = useMemo(
+    () => `${DRAFT_STORAGE_KEY}_${profile?.id ? String(profile.id) : 'guest'}`,
+    [profile?.id]
+  );
   const [stage, setStage] = useState<Stage>('categories');
   const [editorTab, setEditorTab] = useState<EditorTab>('identity');
   const [device, setDevice] = useState<PreviewDevice>('desktop');
   const [selectedCategoryId, setSelectedCategoryId] = useState<DemoCategoryId>('clothing');
   const [draft, setDraft] = useState<DemoBusinessDraft>(() => createDefaultDraft());
   const [previewOnlyTemplateId, setPreviewOnlyTemplateId] = useState<string | null>(null);
+  const [templateQuery, setTemplateQuery] = useState('');
+  const [templateScope, setTemplateScope] = useState<'all' | 'category'>('all');
   const [savedDrafts, setSavedDrafts] = useState<DemoBusinessDraft[]>([]);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -351,7 +361,10 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
   const notify = useCallback((message: string) => onNotify?.(message), [onNotify]);
 
   useEffect(() => {
-    setSavedDrafts(readStoredDrafts());
+    setSavedDrafts(readStoredDrafts(draftStorageKey));
+  }, [draftStorageKey]);
+
+  useEffect(() => {
     setSelectedCategoryId(draft.categoryId);
     lastSavedRef.current = JSON.stringify(draft);
     // Initial draft is intentionally created once on mount.
@@ -360,7 +373,14 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
 
   const profileConfig = DEMO_CATEGORY_PROFILES[draft.categoryId];
   const currentTemplate = TEMPLATES_DATA.find((entry) => entry.id === draft.templateId);
-  const selectedTemplates = useMemo(() => templatesForCategory(selectedCategoryId), [selectedCategoryId]);
+  const templatePool = useMemo(
+    () => (templateScope === 'all' ? TEMPLATES_DATA : templatesForCategory(selectedCategoryId)),
+    [templateScope, selectedCategoryId]
+  );
+  const filteredTemplates = useMemo(
+    () => filterBuilderTemplates(templateQuery, templatePool),
+    [templateQuery, templatePool]
+  );
 
   const previewDraft = useMemo(() => {
     if (!previewOnlyTemplateId) return draft;
@@ -432,13 +452,13 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
   };
 
   const persistDraftLocally = (next: DemoBusinessDraft) => {
-    setSavedDrafts(upsertStoredDraft(next));
+    setSavedDrafts(upsertStoredDraft(next, draftStorageKey));
   };
 
   const saveLocalDraft = () => {
     const next = { ...draft, updatedAt: new Date().toISOString() };
-    const beforeLength = readStoredDrafts().length;
-    const updated = upsertStoredDraft(next);
+    const beforeLength = readStoredDrafts(draftStorageKey).length;
+    const updated = upsertStoredDraft(next, draftStorageKey);
     setSavedDrafts(updated);
     setDraft(next);
     lastSavedRef.current = JSON.stringify(next);
@@ -500,7 +520,7 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
 
   const deleteDraft = (id: string) => {
     if (!window.confirm('Remove this saved demo draft from this device?')) return;
-    setSavedDrafts(removeStoredDraft(id));
+    setSavedDrafts(removeStoredDraft(id, draftStorageKey));
     notify('Draft removed from this device. Published websites are not affected.');
   };
 
@@ -544,21 +564,22 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
     }));
   };
 
-  const addItem = () => {
+  const addItem = (kind: 'product' | 'service' = 'product') => {
     mutateDraft((current) => ({
       ...current,
       items: [
         ...current.items,
         {
-          id: `${current.categoryId}-${Date.now()}`,
-          name: `New ${profileConfig.itemSingularLabel}`,
+          id: `${current.categoryId}-${kind}-${Date.now()}`,
+          name: kind === 'service' ? 'New service' : 'New product',
           description: 'Sample description. Replace with your own detail.',
           price: '₹0',
-          category: 'General',
+          category: kind === 'service' ? 'Service' : 'Product',
           image: profileConfig.banner,
           sizes: [],
           colors: [],
           options: [],
+          kind,
         },
       ],
     }));
@@ -664,10 +685,24 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={saveLocalDraft} className={`${chipClass(false)}`}>
-              <Save className="h-3.5 w-3.5" /> Save draft on device
+              <Save className="h-3.5 w-3.5" /> Save on this device
             </button>
-            <button type="button" onClick={saveAccountDraft} disabled={saving} className={`${chipClass(true)} disabled:opacity-60`}>
-              <Save className="h-3.5 w-3.5" /> {saving ? 'Saving…' : 'Save to account'}
+            <button
+              type="button"
+              onClick={() => void saveAccountDraft()}
+              disabled={saving}
+              data-testid="builder-save-draft"
+              className={`${chipClass(true)} disabled:opacity-60`}
+            >
+              <Save className="h-3.5 w-3.5" /> {saving ? 'Saving…' : 'Save Draft'}
+            </button>
+            <button
+              type="button"
+              onClick={onContinueToPackages}
+              data-testid="builder-continue-packages-header"
+              className={chipClass(false)}
+            >
+              Package Selection <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
@@ -694,6 +729,14 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
           </button>
         </div>
       </header>
+
+      <div
+        data-testid="builder-payment-unavailable"
+        className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs text-amber-200"
+      >
+        <span className="font-bold">Preview checkout uses Razorpay Test Mode only.</span> Package selection is informational only;
+        checkout, payment webhooks and paid entitlements remain disabled in this Preview build.
+      </div>
 
       <nav className="no-scrollbar flex gap-2 overflow-x-auto rounded-xl border border-[#1E1E28] bg-[#0B0B11] p-2" aria-label="Demo builder steps">
         {([
@@ -773,6 +816,8 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
                 type="button"
                 onClick={() => {
                   setSelectedCategoryId(category.id as DemoCategoryId);
+                  setTemplateScope('category');
+                  setTemplateQuery('');
                   setStage('templates');
                 }}
                 className="group overflow-hidden rounded-xl border border-[#1E1E28] bg-[#0B0B11] text-left transition-colors hover:border-[#D4AF37]/60"
@@ -792,19 +837,44 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#ECC86A]">{categoryLabel(selectedCategoryId)}</p>
-              <h2 className="text-xl font-bold text-white">Choose a professional template</h2>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#ECC86A]">Template catalogue</p>
+              <h2 className="text-xl font-bold text-white">Browse and search all {TEMPLATES_DATA.length} templates</h2>
             </div>
-            <button type="button" onClick={() => setStage('categories')} className={chipClass(false)}>Change category</button>
+            <button type="button" onClick={() => setStage('categories')} className={chipClass(false)}>Browse categories</button>
           </div>
-          {selectedTemplates.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#1E1E28] bg-[#0B0B11] p-3">
+            <label className="sr-only" htmlFor="builder-template-search">Search templates</label>
+            <input
+              id="builder-template-search"
+              data-testid="builder-template-search"
+              className={`${inputClass} min-w-[240px] flex-1`}
+              placeholder="Search by name, industry, category or description"
+              value={templateQuery}
+              onChange={(event) => setTemplateQuery(event.target.value)}
+            />
+            <button type="button" onClick={() => setTemplateScope('all')} className={chipClass(templateScope === 'all')}>
+              All {TEMPLATES_DATA.length}
+            </button>
+            <button type="button" onClick={() => setTemplateScope('category')} className={chipClass(templateScope === 'category')}>
+              {categoryLabel(selectedCategoryId)}
+            </button>
+            <p className="px-2 text-[11px] text-[#8E8EA2]">
+              {filteredTemplates.length} of {TEMPLATES_DATA.length} shown
+            </p>
+          </div>
+          {filteredTemplates.length === 0 ? (
             <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-xs text-amber-200">
-              No templates are mapped to this category yet. Choose another supported category.
+              No templates match this search. Clear the search or choose another category.
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {selectedTemplates.map((template) => (
-                <article key={template.id} className="overflow-hidden rounded-xl border border-[#1E1E28] bg-[#0B0B11]">
+              {filteredTemplates.map((template) => (
+                <article
+                  key={template.id}
+                  data-testid="builder-template-card"
+                  data-template-id={template.id}
+                  className="overflow-hidden rounded-xl border border-[#1E1E28] bg-[#0B0B11]"
+                >
                   <img src={templatePreviewImage(template.id)} alt={`${template.name} preview`} width={480} height={270} loading="lazy" decoding="async" className="h-36 w-full object-cover" />
                   <div className="space-y-2 p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -945,19 +1015,37 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
             )}
 
             {editorTab === 'items' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-[#A7A7BA]">Edit {profileConfig.itemLabel.toLowerCase()} shown in the preview.</p>
-                  <button type="button" onClick={addItem} className={chipClass(false)}><Plus className="h-3.5 w-3.5" /> Add</button>
+              <div className="space-y-3" data-testid="builder-item-editor">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-[#A7A7BA]">Add, edit and remove products or services shown in the preview.</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => addItem('product')} data-testid="builder-add-product" className={chipClass(false)}>
+                      <Plus className="h-3.5 w-3.5" /> Add product
+                    </button>
+                    <button type="button" onClick={() => addItem('service')} data-testid="builder-add-service" className={chipClass(false)}>
+                      <Plus className="h-3.5 w-3.5" /> Add service
+                    </button>
+                  </div>
                 </div>
                 {draft.items.map((entry, idx) => (
-                  <div key={entry.id} className="space-y-2 rounded-lg border border-[#232332] bg-[#0E0E15] p-3">
+                  <div key={entry.id} data-testid="builder-item-card" className="space-y-2 rounded-lg border border-[#232332] bg-[#0E0E15] p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] font-bold text-white">{profileConfig.itemSingularLabel} {idx + 1}</p>
+                      <p className="text-[11px] font-bold text-white">
+                        {entry.kind === 'service' ? 'Service' : 'Product'} {idx + 1}
+                      </p>
                       <button type="button" aria-label={`Remove ${entry.name}`} onClick={() => removeItem(entry.id)} className="text-rose-300"><Trash2 className="h-3.5 w-3.5" /></button>
                     </div>
-                    <input aria-label={`${profileConfig.itemSingularLabel} name`} className={inputClass} value={entry.name} onChange={(e) => updateItem(entry.id, { name: e.target.value })} />
-                    <textarea aria-label={`${profileConfig.itemSingularLabel} description`} rows={2} className={inputClass} value={entry.description} onChange={(e) => updateItem(entry.id, { description: e.target.value })} />
+                    <select
+                      aria-label="Product or service type"
+                      className={inputClass}
+                      value={entry.kind || 'product'}
+                      onChange={(e) => updateItem(entry.id, { kind: e.target.value as 'product' | 'service' })}
+                    >
+                      <option value="product">Product</option>
+                      <option value="service">Service</option>
+                    </select>
+                    <input aria-label="Product or service name" className={inputClass} value={entry.name} onChange={(e) => updateItem(entry.id, { name: e.target.value })} />
+                    <textarea aria-label="Product or service description" rows={2} className={inputClass} value={entry.description} onChange={(e) => updateItem(entry.id, { description: e.target.value })} />
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <input aria-label="Price" className={inputClass} value={entry.price} onChange={(e) => updateItem(entry.id, { price: e.target.value })} />
                       <input aria-label="Category" className={inputClass} value={entry.category} onChange={(e) => updateItem(entry.id, { category: e.target.value })} />
@@ -1064,10 +1152,32 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
               ))}
             </div>
           </div>
-          <DemoWebsitePreview draft={previewDraft} device={device} />
+          <div data-testid="builder-template-preview" data-template-id={previewOnlyTemplateId || draft.templateId}>
+            <DemoWebsitePreview draft={previewDraft} device={device} />
+          </div>
+          <p className="px-1 text-[11px] text-[#A7A7BA]">
+            Step 1: Save Draft. Step 2: Continue to Package Selection. Your draft stays unpublished and no payment is taken.
+          </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setStage('customize')} className={chipClass(true)}><Settings2 className="h-3.5 w-3.5" /> Edit this preview</button>
-            <button type="button" onClick={saveLocalDraft} className={chipClass(false)}><Save className="h-3.5 w-3.5" /> Save draft</button>
+            <button type="button" onClick={saveLocalDraft} className={chipClass(false)}><Save className="h-3.5 w-3.5" /> Save on this device</button>
+            <button
+              type="button"
+              onClick={() => void saveAccountDraft()}
+              disabled={saving}
+              data-testid="builder-save-draft-preview"
+              className={`${chipClass(true)} disabled:opacity-60`}
+            >
+              <Save className="h-3.5 w-3.5" /> {saving ? 'Saving…' : 'Save Draft'}
+            </button>
+            <button
+              type="button"
+              onClick={onContinueToPackages}
+              data-testid="builder-continue-packages"
+              className={chipClass(false)}
+            >
+              Continue to Package Selection <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         </section>
       )}

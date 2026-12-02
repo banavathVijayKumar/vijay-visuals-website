@@ -70,11 +70,10 @@ export interface CloudflareEnv {
   RAZORPAY_WEBHOOK_SECRET?: string;
   RAZORPAY_LIVE_APPROVED?: string;
   RAZORPAY_ROUTE_ENABLED?: string;
-  CASHFREE_ENV?: string;
-  CASHFREE_CLIENT_ID?: string;
-  CASHFREE_CLIENT_SECRET?: string;
-  CASHFREE_API_VERSION?: string;
-  CASHFREE_WEBHOOK_SECRET?: string;
+  /** Default-false authorization facts for production-mode payments. */
+  PAYMENT_REFUND_POLICY_APPROVED?: string;
+  RAZORPAY_MERCHANT_APPROVAL_VERIFIED?: string;
+  RAZORPAY_LIVE_PAYMENT_AUTHORIZED?: string;
   CLOUDFLARE_API_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_PAGES_PROJECT?: string;
@@ -104,7 +103,7 @@ export interface CloudflareEnv {
   WHATSAPP_ENQUIRY_TEMPLATE_LANGUAGE?: string;
   /** Required platform desk publication for anonymous StudioLanding enquiries. */
   PLATFORM_ENQUIRY_TENANT_SLUG?: string;
-  /** Approved Meta template for business-initiated Cashfree payment receipts. */
+  /** Approved Meta template for business-initiated Razorpay payment receipts. */
   WHATSAPP_PAYMENT_TEMPLATE_NAME?: string;
   WHATSAPP_PAYMENT_TEMPLATE_LANGUAGE?: string;
   /** Meta app secret used to verify X-Hub-Signature-256 on WhatsApp webhook POSTs. */
@@ -114,6 +113,12 @@ export interface CloudflareEnv {
   SMS_PROVIDER_API_KEY?: string;
   DOMAIN_REGISTRAR_PROVIDER?: string;
   DOMAIN_REGISTRAR_API_KEY?: string;
+  RESELLERCLUB_AUTH_USER_ID?: string;
+  RESELLERCLUB_API_KEY?: string;
+  RESELLERCLUB_ENV?: 'sandbox' | 'production';
+  RESELLERCLUB_LIVE_AUTHORIZED?: string;
+  RESELLER_WEBHOOK_SECRET?: string;
+  HOSTING_AFFILIATE_WEBHOOK_SECRET?: string;
   GSC_OAUTH_CLIENT_ID?: string;
   GOOGLE_MAPS_API_KEY?: string;
   VITE_GOOGLE_MAPS_API_KEY?: string;
@@ -218,18 +223,19 @@ export function applyCorsHeaders(request: Request, response: Response, env?: Clo
 
 /**
  * Restrictive but application-compatible CSP. Allows only the external origins
- * actually used by the platform (fonts, Cashfree SDK/API, Supabase and Maps)
+ * actually used by the platform (fonts, Preview Razorpay Test,
+ * Supabase and Maps)
  * while keeping tenant-owned images on arbitrary HTTPS hosts.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://sdk.cashfree.com https://maps.googleapis.com https://maps.gstatic.com",
+  "script-src 'self' https://checkout.razorpay.com https://maps.googleapis.com https://maps.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://sdk.cashfree.com https://api.cashfree.com https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
+  "connect-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://sdk.cashfree.com https://maps.google.com",
+  "frame-src 'self' https://checkout.razorpay.com https://maps.google.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -21,7 +21,7 @@ import {
 } from '../../../_shared';
 import { requireTenantOwnerAccess } from '../../../_tenantAccess';
 import { cleanString, mapPublicationToTenant } from '../../../_tenantMapper';
-import { getEdgeCashfreeStatus } from '../../../payments/_cashfree';
+import { getEdgeRazorpayStatus } from '../../../payments/_razorpay';
 
 export interface SellerPayoutAccountRecord {
   id: number;
@@ -177,36 +177,6 @@ export async function onRequestGet(
     // Missing table fallback
   }
 
-  // 2b. Cashfree Seller Settlements ledger
-  try {
-    const cfSettlements = await env.DB.prepare(
-      `SELECT * FROM cashfree_seller_settlements
-       WHERE website_id = ?
-       ORDER BY created_at DESC LIMIT 50`
-    )
-      .bind(websiteId)
-      .all<Record<string, any>>();
-
-    for (const s of cfSettlements.results || []) {
-      transfers.push({
-        id: Number(s.id || 0),
-        tenantId: tenantRowId,
-        orderId: s.store_order_id ? Number(s.store_order_id) : null,
-        razorpayOrderId: cleanString(s.order_number || '', 100),
-        razorpayPaymentId: cleanString(s.cashfree_split_id || '', 100),
-        razorpayTransferId: cleanString(s.idempotency_key || '', 100),
-        grossAmountInr: Number(s.gross_amount_inr || 0),
-        platformCommissionInr: Number(s.platform_fee_inr || 0),
-        sellerNetAmountInr: Number(s.seller_payable_inr || 0),
-        status: cleanString(s.settlement_status || 'pending_activation', 30),
-        reversalId: '',
-        createdAt: cleanString(s.created_at || '', 40),
-      });
-    }
-  } catch {
-    // Missing table fallback
-  }
-
   // 3. COD summary from store_orders
   let codCollectedInr = 0;
   let codPendingInr = 0;
@@ -229,16 +199,14 @@ export async function onRequestGet(
     // Missing table fallback
   }
 
-  // 4. Edge Cashfree status
-  const cashfree = getEdgeCashfreeStatus(env);
+    const rzpStatus = getEdgeRazorpayStatus(env);
 
-  return jsonResponse({
-    account: mappedAccount,
-    transfers,
-    codSummary: { codCollectedInr, codPendingInr },
-    cashfree,
-    razorpay: cashfree,
-  });
+    return jsonResponse({
+      account: mappedAccount,
+      transfers,
+      codSummary: { codCollectedInr, codPendingInr },
+      razorpay: rzpStatus,
+    });
 }
 
 export async function onRequestPut(
@@ -359,7 +327,7 @@ async function handleSavePayoutAccount(
          bank_ifsc, bank_account_last4, upi_id, kyc_status, settlement_mode,
          platform_commission_percent, notes, created_at, updated_at
        ) VALUES (
-         ?, ?, 'cashfree_split', '', ?,
+         ?, ?, 'razorpay_split', '', ?,
          ?, ?, '', 'under_review', 'direct_seller_account',
          0, ?, datetime('now'), datetime('now')
        )`
@@ -393,6 +361,6 @@ async function handleSavePayoutAccount(
   return jsonResponse({
     success: true,
     account: updatedAccount,
-    message: 'Seller KYC submitted for Cashfree Easy Split verification.',
+    message: 'Seller KYC submitted for Razorpay Easy Split verification.',
   });
 }

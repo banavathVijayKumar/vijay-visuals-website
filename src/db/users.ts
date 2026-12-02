@@ -2,18 +2,19 @@ import { eq } from 'drizzle-orm';
 import { db } from './index.ts';
 import { users } from './schema.ts';
 
-const SUPER_ADMIN_EMAILS = new Set(['vk66278@gmail.com']);
-
 export async function getOrCreateUser(uid: string, email: string, name = '') {
   try {
     const normalizedEmail = (email || '').trim().toLowerCase();
-    const isSuperAdmin = SUPER_ADMIN_EMAILS.has(normalizedEmail);
     const displayName = name.trim() || normalizedEmail.split('@')[0] || 'Member';
 
     const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
     if (existing.length > 0) {
       const current = existing[0];
-      const nextRole = isSuperAdmin ? 'super_admin' : current.role;
+      // Never elevate local roles by email. Privileged roles must come from an
+      // authoritative server-side source (Supabase profiles.role / /api/me).
+      // Preserve the existing non-privileged role; repair stale local
+      // super_admin rows to customer so the local adapter fails closed.
+      const nextRole = current.role === 'super_admin' ? 'customer' : current.role;
       const updated = await db
         .update(users)
         .set({
@@ -33,7 +34,7 @@ export async function getOrCreateUser(uid: string, email: string, name = '') {
         uid,
         email: normalizedEmail,
         name: displayName,
-        role: isSuperAdmin ? 'super_admin' : 'customer',
+        role: 'customer',
       })
       .onConflictDoUpdate({
         target: users.uid,

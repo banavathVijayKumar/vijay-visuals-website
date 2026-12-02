@@ -448,7 +448,7 @@ async function run(): Promise<void> {
     );
     assert.equal(response.status, 410);
     const body = await readJson(response);
-    assert.match(String(body.error), /decommissioned/i);
+    assert.match(String(body.error), /deprecated/i);
     const count = db.prepare('SELECT COUNT(*) AS count FROM payment_webhook_events').get() as any;
     assert.equal(count.count, 0);
   });

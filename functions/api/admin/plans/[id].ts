@@ -1,8 +1,8 @@
 // ============================================================================
-// PATCH /api/admin/plans/:id — Super Admin plan update by numeric id
+// PATCH /api/admin/plans/:id — Super Admin plan update by stable plan code
 // Ported from server.ts (Express) to Cloudflare Pages + D1.
-// D1 subscription_plans has a TEXT code primary key and rowid; the numeric id
-// used by the admin UI is resolved through rowid with a list-order fallback.
+// D1 subscription_plans.code is the authoritative stable id; numeric rowid is
+// explicit legacy compatibility only and never a list index.
 // ============================================================================
 
 import { requireAdmin } from '../../_auth';
@@ -14,6 +14,7 @@ import {
   sanitizeText,
   writeAuditLog,
 } from '../../_shared';
+import { isTemplatePlanCode } from '../../_planTiers';
 
 interface PlanRow {
   code: string;
@@ -45,9 +46,9 @@ interface PlanPatchBody {
 const LEGACY_SAAS_PLAN_CODES = new Set(['starter', 'business', 'ecommerce', 'premium', 'enterprise']);
 const BILLING_CYCLES = new Set(['one_time', 'monthly', 'yearly']);
 
-function parseId(raw: string): number | null {
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 ? id : null;
+function parsePlanId(raw: string): string | null {
+  const id = decodeURIComponent(raw).trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{1,79}$/.test(id) ? id : null;
 }
 
 function isFiniteIntInRange(value: unknown, min: number, max: number): boolean {
@@ -56,32 +57,35 @@ function isFiniteIntInRange(value: unknown, min: number, max: number): boolean {
 
 async function resolvePlanById(
   env: PagesContext['env'],
-  id: number
+  id: string
 ): Promise<PlanRow | null> {
-  // D1 exposes SQLite rowid even though subscription_plans.code is the PK.
   try {
-    const byRowId = await env.DB!.prepare('SELECT * FROM subscription_plans WHERE rowid = ? LIMIT 1')
+    const byCode = await env.DB!.prepare('SELECT * FROM subscription_plans WHERE code = ? LIMIT 1')
       .bind(id)
       .first<PlanRow>();
-    if (byRowId) return byRowId;
+    if (byCode) return byCode;
   } catch {
-    // Fall through to the UI-compatible list index below.
+    // Fall through to explicit legacy rowid compatibility.
   }
 
-  // admin/overview.ts exposes plans with id = index + 1 from this exact ordering.
-  const listed = await env.DB!.prepare(
-    'SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY monthly_price_inr ASC LIMIT 200'
-  ).all<PlanRow>();
-  return listed.results?.[id - 1] || null;
+  // Explicit legacy rowid compatibility only. Never resolve by list index.
+  if (/^\d+$/.test(id)) {
+    try {
+      return await env.DB!.prepare('SELECT * FROM subscription_plans WHERE rowid = ? LIMIT 1')
+        .bind(Number(id))
+        .first<PlanRow>();
+    } catch {}
+  }
+  return null;
 }
 
-function mapPlan(row: PlanRow, id: number): Record<string, unknown> {
-  const code = String(row.code || '').toLowerCase();
+function mapPlan(row: PlanRow, id: string): Record<string, unknown> {
+  const code = String(row.code || id).toLowerCase();
   const isSaas = LEGACY_SAAS_PLAN_CODES.has(code);
   const isPwa = code === 'website-plus-pwa' || code.includes('pwa');
 
   return {
-    id,
+    id: code,
     code,
     name: String(row.name || ''),
     category: isSaas ? 'saas' : 'website',
@@ -105,7 +109,7 @@ export async function onRequestPatch(
   if (!auth.ok) return auth.response;
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
-  const id = parseId(params.id || '');
+  const id = parsePlanId(params.id || '');
   const body = await parseJsonBody<PlanPatchBody>(request);
   if (id === null || !body) {
     return errorJson('Invalid plan update payload.', 400);
@@ -150,6 +154,12 @@ export async function onRequestPatch(
   try {
     const existing = await resolvePlanById(env, id);
     if (!existing) return errorJson('Plan not found.', 404);
+    if (isTemplatePlanCode(existing.code)) {
+      return errorJson(
+        'Template prices are Owner-only. Use /api/platform-owner/template-pricing.',
+        403
+      );
+    }
 
     const name =
       body.name !== undefined ? sanitizeText(body.name, 140) : String(existing.name || '');
@@ -199,7 +209,7 @@ export async function onRequestPatch(
       },
     });
 
-    return jsonResponse({ plan: mapPlan(updated, id) });
+    return jsonResponse({ plan: mapPlan(updated, existing.code || id) });
   } catch {
     return errorJson('Failed to update plan.', 500);
   }

@@ -36,7 +36,6 @@ import {
   mapPublicationToTenant,
   sanitizeLogoConfig,
 } from '../_tenantMapper';
-import { getEdgeCashfreeStatus } from '../payments/_cashfree';
 import { sanitizeDemoDraftForStorage } from '../_demoDraft';
 import { sanitizeCustomPages } from '../_customPages';
 
@@ -192,15 +191,10 @@ export async function onRequestGet(
     // Optional table
   }
 
-  const cfStatus = getEdgeCashfreeStatus(env);
-  const cashfreeOnlineReady = Boolean(cfStatus.configured);
-
   const tenant = mapPublicationToTenant(row, parsedWebsite, {
     profile,
     payout,
     globalSettings,
-    cashfreeOnlineReady,
-    razorpayOnlineReady: cashfreeOnlineReady,
   });
 
   // Load real reviews with photos & verified purchase badges
@@ -307,47 +301,7 @@ export async function onRequestGet(
     // Optional table
   }
 
-  // The ₹1 Cashfree test item is for local/preview verification only. It must
-  // never be injected into a customer's public production catalog.
-  const requestHost = String(new URL(request.url).hostname || '').toLowerCase().replace(/\.$/, '');
-  const isPreviewHost =
-    requestHost === 'localhost' ||
-    requestHost === '127.0.0.1' ||
-    (requestHost.endsWith('.vijay-visuals-site.pages.dev') &&
-      requestHost !== 'vijay-visuals-site.pages.dev');
-
-  if (cfStatus.mode === 'sandbox' && isPreviewHost) {
-    products.unshift({
-      id: 999999,
-      tenantId: tenant.id,
-      name: '[SANDBOX TEST] Cashfree Test Item — ₹1',
-      description: 'SAFE SANDBOX PAYMENT TEST ITEM. Non-commercial test order for Cashfree Sandbox Payment Gateway verification. Exactly ₹1.00 authorization in Sandbox mode. Zero real money.',
-      category: 'Sandbox Testing',
-      subcategory: 'Cashfree PG',
-      price: 1,
-      compareAtPrice: 100,
-      wholesalePrice: 1,
-      minWholesaleQty: 1,
-      stock: 9999,
-      stockQty: 9999,
-      lowStockThreshold: 5,
-      sku: 'SANDBOX-TEST-1INR',
-      barcode: 'SANDBOX-TEST-CF',
-      featured: true,
-      bestseller: false,
-      imageUrl: 'https://images.unsplash.com/photo-1556742049-0a67c5574f73?w=500&auto=format&fit=crop&q=80',
-      images: ['https://images.unsplash.com/photo-1556742049-0a67c5574f73?w=500&auto=format&fit=crop&q=80'],
-      variantsJson: JSON.stringify(['Test Standard (₹1)']),
-      variants: ['Test Standard (₹1)'],
-      specs: 'Cashfree Sandbox Test Mode · Safe ₹1 Authorization · RBI Simulator Card/UPI',
-      videoUrl: '',
-      rating: '5.0',
-      reviewCount: 1,
-      reviewsCount: 1,
-      active: true,
-      isActive: true,
-    });
-  }
+  // Sandbox test items are deactivated and never injected into storefronts.
 
   // Load real active coupons
   const coupons: Array<{

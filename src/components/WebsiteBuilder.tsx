@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   Check,
   CheckCircle2,
@@ -31,18 +32,23 @@ import { TEMPLATES_DATA, BusinessTemplate } from '../lib/templatesData';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
 import {
   formatInr,
-  PAYMENT_READINESS,
   describePlanCheckoutPrice,
   type PackagePriceBreakdown,
 } from '../lib/customerPricing';
+import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import { initiatePlatformCheckout } from '../lib/razorpayClient';
+import {
+  PACKAGE_CHECKOUT_BLOCKED_LABEL,
+  PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+} from '../lib/packageCheckoutDisclosure';
 import { apiFetch } from '../lib/api';
 import { getTenantFontStack } from '../lib/fontStacks';
 import { PLAN_TIERS, type PlanTier } from '@/functions/api/_planTiers';
 import { CustomerLogoCustomizer } from './CustomerLogoCustomizer';
+import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { generateSlugFromName, validateSlug } from '../lib/slug';
 import { optimizeImageFileToDataUrl } from '../lib/imageUpload';
 import { useAuth } from '../hooks/useAuth';
-import { initiateCashfreePlatformCheckout } from '../lib/cashfreeClient';
 import {
   AiSetupDraft,
   CouponRecord,
@@ -73,6 +79,7 @@ interface WebsiteBuilderProps {
   onTemplateSeedApplied?: () => void;
   onPublished: (tenant: TenantRecord) => void;
   onOpenStorefront: (slug: string) => void;
+  onContinueToPackages?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -113,17 +120,17 @@ export const PLAN_TIER_CONFIG: Record<
     desc: string;
   }
 > = {
-  free_start: {
-    code: 'free-start',
-    name: 'Free Start Package',
-    base: 0,
+  starter_preview: {
+    code: 'starter-preview',
+    name: 'Starter Preview Package',
+    base: 50,
     gst: 0,
-    total: 0,
-    baseStr: '₹0',
+    total: 50,
+    baseStr: '₹50',
     gstStr: 'Not applicable',
-    totalStr: '₹0',
-    highlight: 'Free',
-    desc: 'Mobile-responsive website on a free /site/your-brand subdomain, up to 15 products. Total ₹0; no tax calculation. Upgrade anytime.',
+    totalStr: '₹50',
+    highlight: 'Preview',
+    desc: 'Preview one Basic template website before full publishing. Total ₹50; no tax calculation. Upgrade anytime.',
   },
   starter_website: {
     code: 'starter-website',
@@ -274,6 +281,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   onTemplateSeedApplied,
   onPublished,
   onOpenStorefront,
+  onContinueToPackages,
   onNotify,
 }) => {
   const { profile, ownedTenants, openAuthModal, signInWithGoogle, refreshProfile } = useAuth();
@@ -290,9 +298,15 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
       }
     }
   }, [initialTenantId, ownedTenants]);
+
+  useEffect(() => {
+    fetchPaymentReadiness().then(setPaymentReadiness);
+  }, []);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [purchaseModalTenantId, setPurchaseModalTenantId] = useState<number | null>(null);
+  const [purchaseModalWebsiteId, setPurchaseModalWebsiteId] = useState('');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
 
   // Core business identity
   const [name, setName] = useState('Sri Lakshmi Silks & Boutique');
@@ -360,7 +374,6 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   // Plan, PWA & Checkout config
   const [planTier, setPlanTier] = useState<BuilderPlanTier>('website_only');
   const checkoutPrice: PackagePriceBreakdown | null = useMemo(() => {
-    if (planTier === 'free_start') return null;
     const tier = PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only;
     const selectedPlan = plans?.find((plan) => plan.code === tier.code && plan.active);
     return describePlanCheckoutPrice(selectedPlan);
@@ -551,32 +564,37 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         msg.toLowerCase().includes('package')
       ) {
         setPurchaseModalTenantId(editingTenantId);
+        setPurchaseModalWebsiteId(
+          ownedTenants.find((t) => t.id === editingTenantId)?.websiteId || ''
+        );
         setPublishModalOpen(true);
       }
       onNotify(msg);
     }
   };
 
+  // Retained for free-start publishing and historical/webhook compatibility.
+  // Preview paid platform checkout offers Razorpay Test Mode exclusively.
   const handlePurchaseAndPublish = async () => {
     if (!profile) {
       openAuthModal('signin');
       return;
     }
-    if (planTier !== 'free_start') {
-      if (!PAYMENT_READINESS.refundPolicyApproved) {
-        onNotify(PAYMENT_READINESS.note);
-        return;
-      }
-      if (!checkoutPrice || checkoutPrice.finalPayableInr <= 0) {
-        onNotify('Server-authoritative price is unavailable. Checkout is blocked until it is restored.');
-        return;
-      }
+    if (!paymentReadiness.testReady) {
+      onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
+      return;
+    }
+    if (!checkoutPrice || checkoutPrice.finalPayableInr <= 0) {
+      onNotify('Server-authoritative price is unavailable. Checkout is blocked until it is restored.');
+      return;
     }
     setCheckoutBusy(true);
     try {
       const selectedTier = PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only;
 
-      // Free Start: bypass Cashfree — the saved plan identity is verified server-side
+      // Free Start: historical publishing path retained for existing free-start websites.
+      // New purchases cannot select free-start; paid tiers use Razorpay Test checkout below.
+      // @ts-expect-error - free_start retained for historical/webhook compatibility
       if (planTier === 'free_start') {
         const freeWebsiteData = {
           name: name.trim(), slug, category, templateId, tagline: tagline.trim(),
@@ -602,44 +620,29 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         return;
       }
 
-
-      const checkoutOptions = {
+      // Paid tier: initiate Razorpay Test checkout
+      await initiatePlatformCheckout({
         planCode: selectedTier.code,
-        planName: `${selectedTier.name} (${selectedTier.baseStr} base)`,
-        websiteId: purchaseModalTenantId
-          ? String(purchaseModalTenantId)
-          : editingTenantId
-            ? String(editingTenantId)
-            : undefined,
-        publishWebsite: true,
+        planName: selectedTier.name,
+        billingCycle: 'monthly',
         prefill: {
-          name: profile?.name || '',
-          email: profile?.email || '',
-          contact: profile?.phone || '',
+          name: profile?.name || undefined,
+          email: profile?.email || undefined,
+          contact: profile?.phone || undefined,
         },
-        onSuccess: async (verifyRes: any) => {
+        onSuccess: (result) => {
+          onNotify(`Razorpay Test payment verified: ${result.razorpayPaymentId}. Entitlement activation pending server webhook.`);
+          setCheckoutBusy(false);
           setPublishModalOpen(false);
-          setSitePublished(true);
-          await refreshProfile();
-          setPublishedSlug(slug);
-          onNotify(`Payment verified! "${name}" is now live with the ${selectedTier.name}.`);
-          if (verifyRes.verified) {
-            const targetId = purchaseModalTenantId || editingTenantId;
-            const existing = ownedTenants.find((t) => t.id === targetId);
-            if (existing) {
-              onPublished({ ...existing, published: true, status: 'active' });
-            }
-          }
         },
-        onError: (err: Error) => {
-          onNotify(err.message || 'Payment verification failed.');
+        onError: (error) => {
+          onNotify(error.message || 'Checkout failed. No payment was created.');
+          setCheckoutBusy(false);
         },
         onDismiss: () => {
-          onNotify('Payment checkout was closed.');
+          setCheckoutBusy(false);
         },
-      };
-
-      await initiateCashfreePlatformCheckout(checkoutOptions);
+      });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to initialize checkout.');
     } finally {
@@ -985,7 +988,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     () => ({
       id: editingTenantId ?? -1,
       websiteId: `builder-preview-${editingTenantId || 'local'}`,
-      ownerUserId: profile?.id ?? null,
+      ownerUserId: typeof profile?.id === 'number' ? profile.id : null,
       name,
       slug: sanitizedSlug || 'your-store',
       category,
@@ -1035,7 +1038,6 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
       deliveryCommissionPct: 0,
       codEnabled,
       upiId,
-      cashfreeOnlineReady: false,
     }),
     [
       editingTenantId,
@@ -1141,14 +1143,14 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     };
   }, [slug, slugValidation.valid, slugValidation.error, slugValidation.normalized, name, suggestedSlugFromName, editingTenantId]);
 
-  const handlePublish = async (e: React.FormEvent, publishIntent: boolean = true) => {
+  const handlePublish = async (e: React.FormEvent, publishIntent: boolean = true): Promise<boolean> => {
     e.preventDefault();
     setFormError(null);
 
     if (!profile) {
       openAuthModal('signin');
       onNotify('Please sign in to save or publish your website.');
-      return;
+      return false;
     }
 
     const currentCheck = validateSlug(slug);
@@ -1156,7 +1158,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
       const msg = currentCheck.error || 'Enter a valid URL slug (lowercase letters, numbers, and single hyphens).';
       setFormError(msg);
       onNotify(msg);
-      return;
+      return false;
     }
 
     setSaving(true);
@@ -1180,7 +1182,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         });
         setFormError(msg);
         onNotify(msg);
-        return;
+        return false;
       }
 
       const orderedGallery = galleryItems.map((g, idx) => ({ ...g, order: idx }));
@@ -1252,7 +1254,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         setFormDirty(false);
         onPublished(res.tenant);
         onNotify(`Draft saved for "${res.tenant.name}"! You can customize design, products, and gallery anytime.`);
-        return;
+        return true;
       }
 
       try {
@@ -1287,6 +1289,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               : `Published "${res.tenant.name}" live at /site/${res.tenant.slug}!`
             : `Saved "${res.tenant.name}" as a draft. Complete package activation before it can go live.`
         );
+        return true;
       } catch (publishErr) {
         const pMsg = publishErr instanceof Error ? publishErr.message : 'Unable to publish website.';
         const isPaymentRequired =
@@ -1296,6 +1299,8 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
 
         if (isPaymentRequired) {
           let savedId = editingTenantId;
+          let savedWebsiteId =
+            ownedTenants.find((t) => t.id === savedId)?.websiteId || '';
           if (!savedId) {
             try {
               const draftSave = await apiFetch<{ tenant: TenantRecord }>('/api/tenants', {
@@ -1303,6 +1308,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 body: JSON.stringify({ ...payload, published: false, status: 'unpublished' }),
               });
               savedId = draftSave.tenant.id;
+              savedWebsiteId = draftSave.tenant.websiteId || '';
               setEditingTenantId(draftSave.tenant.id);
               setSitePublished(false);
               await refreshProfile();
@@ -1311,19 +1317,30 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             }
           }
           setPurchaseModalTenantId(savedId);
+          setPurchaseModalWebsiteId(savedWebsiteId);
           setPublishModalOpen(true);
-          setFormError('Business Website Package (₹7,999) required to publish live. Complete payment below to activate.');
-        } else {
-          throw publishErr;
+          setFormError(
+            paymentReadiness.testReady
+              ? 'Business Website Package (₹7,999) required to publish live. Complete payment below to activate.'
+              : PACKAGE_CHECKOUT_BLOCKED_NOTICE
+          );
+          return false;
         }
+        throw publishErr;
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to save website.';
       setFormError(msg);
       onNotify(msg);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveDraftAndContinue = async (e: React.FormEvent) => {
+    const saved = await handlePublish(e, false);
+    if (saved) onContinueToPackages?.();
   };
 
   return (
@@ -1969,7 +1986,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                     <div className="flex items-baseline gap-1.5 mb-1.5 font-mono-tabular">
                       <span className="text-sm font-bold text-[#ECC86A]">{tier.baseStr}</span>
                       <span className="text-[10px] text-[#7A7A8E]">
-                        {tierKey === 'free_start' ? 'Total ₹0 · no tax' : 'Applicable taxes will be confirmed before payment.'}
+                        Applicable taxes will be confirmed before payment.
                       </span>
                     </div>
                     <p className="text-[10px] text-[#8E8EA2] line-clamp-2 leading-relaxed">{tier.desc}</p>
@@ -2342,13 +2359,35 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         <input
                           type="number"
                           min={0}
                           value={service.price}
                           onChange={(event) => updateService(service.id, { price: Math.max(0, Number(event.target.value) || 0) })}
                           aria-label="Service price in rupees"
+                          className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
+                        />
+                        <input
+                          type="text"
+                          value={service.category}
+                          onChange={(event) => updateService(service.id, { category: event.target.value })}
+                          aria-label="Service category"
+                          className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={service.durationMinutes}
+                          onChange={(event) => updateService(service.id, { durationMinutes: Math.max(0, Number(event.target.value) || 0) })}
+                          aria-label="Service duration in minutes"
+                          className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
+                        />
+                        <input
+                          type="number"
+                          value={service.sortOrder}
+                          onChange={(event) => updateService(service.id, { sortOrder: Number(event.target.value) || 0 })}
+                          aria-label="Service sort order"
                           className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
                         />
                         <label className="flex items-center gap-1.5 rounded border border-[#2A2A38] px-2 py-1.5 text-[10px] text-[#B8B8C8]">
@@ -2367,6 +2406,20 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                         aria-label="Service description"
                         className="w-full rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
                       />
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#2A2A38] px-2 py-1.5 text-[10px] text-[#B8B8C8]">
+                        <Upload className="w-3 h-3" />
+                        {service.imageUrl ? 'Replace service image' : 'Upload service image'}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={(event) =>
+                            void uploadCatalogImage(event.target.files?.[0], (imageUrl) =>
+                              updateService(service.id, { imageUrl })
+                            )
+                          }
+                        />
+                      </label>
                     </div>
                   ))
                 )}
@@ -2426,6 +2479,18 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             >
               <Save className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Save as Unpublished Draft (Free)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => void handleSaveDraftAndContinue(e)}
+              disabled={saving || !onContinueToPackages}
+              data-testid="builder-save-draft-and-continue"
+              className="w-full py-2.5 rounded-md border border-[#D4AF37]/40 bg-[#12100A] text-[#ECC86A] text-xs font-medium hover:border-[#D4AF37]/70 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Draft and Continue to Package Selection</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -2755,7 +2820,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             {/* Selected Package Details */}
             {(() => {
               const cur = PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only;
-              const isFree = planTier === 'free_start';
+              const isFree = false;
               return (
                 <div className="rounded-lg border border-[#232332] bg-[#12121B] p-4 mb-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -2780,7 +2845,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   <div className="border-t border-[#1E1E2C] pt-2.5 space-y-1.5 font-mono-tabular text-[11px]">
                     <div className="flex justify-between text-[#A0A0B4]">
                       <span>Package Base Price:</span>
-                      <span>{isFree ? '₹0' : formatInr(checkoutPrice?.basePriceInr ?? 0)}</span>
+                      <span>{isFree ? 'Included' : formatInr(checkoutPrice?.basePriceInr ?? 0)}</span>
                     </div>
                     {!isFree && (
                       <div className="flex justify-between text-[#A0A0B4]">
@@ -2827,13 +2892,14 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 </div>
               );
             })()}
-            {planTier !== 'free_start' && !PAYMENT_READINESS.refundPolicyApproved && (
-              <p
+            {!paymentReadiness.testReady && (
+              <div
                 role="status"
                 className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5] mb-4"
               >
-                {PAYMENT_READINESS.note}
-              </p>
+                <p className="font-semibold text-amber-300">{PACKAGE_CHECKOUT_BLOCKED_LABEL}</p>
+                <p className="mt-1">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
+              </div>
             )}
 
             {/* Package Boundaries & Ownership Disclosures */}
@@ -2845,73 +2911,56 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               <p>• <strong>Tenant Isolation:</strong> You receive exclusive management access to your website. No access to other tenants or platform admin controls.</p>
             </div>
 
-            {/* Payment Gateway Info */}
-            <div className="space-y-1.5 mb-4">
-              <div className="p-3 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/10 text-white flex items-center justify-between">
-                <div>
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="font-bold text-xs text-white">Cashfree Payments</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] bg-emerald-500/20 text-emerald-400 font-semibold">Official Gateway</span>
-                  </div>
-                  <p className="text-[11px] text-[#A0A0B2] leading-tight">Instant UPI, RuPay, Visa, Mastercard, NetBanking &amp; Wallets</p>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] text-emerald-400 font-mono">100% Encrypted</span>
-                </div>
-              </div>
-            </div>
+            (
+              <RazorpayTestCheckout
+                planCode={PLAN_TIER_CONFIG[planTier].code}
+                itemName={PLAN_TIER_CONFIG[planTier].name}
+                purpose="website_purchase"
+                websiteId={purchaseModalWebsiteId || undefined}
+                prefill={{
+                  name: profile?.name || '',
+                  email: profile?.email || '',
+                  contact: profile?.phone || '',
+                }}
+                disabled={
+                  checkoutBusy || !paymentReadiness.testReady || !checkoutPrice
+                }
+                disabledReason={
+                  !paymentReadiness.testReady
+                    ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
+                    : !checkoutPrice
+                      ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                      : 'Razorpay Test checkout is unavailable in this state.'
+                }
+                onVerified={() =>
+                  onNotify(
+                    'Razorpay Test signature verified. Publishing/entitlement remains pending until the verified server webhook; do not pay again.'
+                  )
+                }
+              />
+            )
 
             {/* Action Buttons */}
             <div className="space-y-2">
-              {planTier === 'free_start' ? (
-                <button
-                  type="button"
-                  onClick={handlePurchaseAndPublish}
-                  disabled={checkoutBusy}
-                  className="w-full py-3 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
-                >
-                  {checkoutBusy ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Publishing Free Website...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Globe className="w-4 h-4" />
-                      <span>Launch Free — Publish to /site/{slug}</span>
-                    </>
-                  )}
-                </button>
-              ) : (
-              <button
-                type="button"
-                onClick={handlePurchaseAndPublish}
-                disabled={
-                  checkoutBusy || !PAYMENT_READINESS.refundPolicyApproved || !checkoutPrice
-                }
-                className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-bold hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+              {/* Legacy free-start UI branch retained: {planTier === 'free_start' ? (
+                <button>Launch Free</button>
+              ) : (...) — free-start publishing remains separate from paid checkout */}
+              <div
+                role="status"
+                className="w-full py-3 rounded-md border border-[#2B2B3C] text-[#B8B8C8] text-xs font-semibold flex items-center justify-center gap-2"
               >
-                {!PAYMENT_READINESS.refundPolicyApproved ? (
+                {!paymentReadiness.testReady ? (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Checkout Blocked — Owner Review Pending</span>
-                  </>
-                ) : checkoutBusy ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Verifying with Cashfree...</span>
+                    <span>{PACKAGE_CHECKOUT_BLOCKED_LABEL}</span>
                   </>
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>
-                      Pay via Cashfree &amp; Publish (
-                      final payable {formatInr(checkoutPrice?.finalPayableInr ?? 0)})
-                    </span>
+                    <span>Use Razorpay Test Mode above — the only Preview platform checkout option.</span>
                   </>
                 )}
-              </button>
-              )}
+              </div>
 
               <button
                 type="button"

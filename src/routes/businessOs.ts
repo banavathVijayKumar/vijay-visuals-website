@@ -223,7 +223,7 @@ export function createBusinessOsRouter(): Router {
           step: 10,
           key: 'payment_delivery',
           title: 'Configure Payment & Delivery',
-          simpleGuide: 'Enable Cash on Delivery, add your UPI ID, set delivery charges, or complete Cashfree seller verification.',
+          simpleGuide: 'Enable Cash on Delivery, add your UPI ID, set delivery charges, or complete Razorpay merchant verification.',
           autoCompleted: Boolean(t.codEnabled || t.upiId || payout),
           targetAction: 'payments',
         },
@@ -509,8 +509,8 @@ export function createBusinessOsRouter(): Router {
       if (!payoutAcc || payoutAcc.kycStatus !== 'verified') {
         alerts.push({
           severity: 'info',
-          title: 'Online Cashfree verification pending',
-          detail: 'Cash on Delivery & Direct UPI work now. Complete Cashfree seller verification for automated collections.',
+          title: 'Online Razorpay verification pending',
+          detail: 'Cash on Delivery & Direct UPI work now. Complete Razorpay merchant verification for automated collections.',
           actionTab: 'payments',
         });
       }
@@ -1424,8 +1424,7 @@ STRICT RULES:
       dbHealthy = false;
     }
     const dbLatencyMs = Date.now() - startedAt;
-    const cashfreeConfigured = Boolean(process.env.CASHFREE_CLIENT_ID && process.env.CASHFREE_CLIENT_SECRET);
-    const cashfreeMode = (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
+    const razorpayActivationConfirmed = false;
 
     res.json({
       serviceStatus: {
@@ -1438,7 +1437,7 @@ STRICT RULES:
           { name: 'Firebase Google Authentication', status: 'configured', requiredFor: 'Owner, Staff, Delivery & Customer sign-in' },
           { name: 'Gemini AI Business Assistant', status: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY') ? 'configured' : 'not_configured', requiredFor: 'AI Business Assistant, AI Website Setup, SEO & Content Studio' },
           { name: 'Google Maps Platform (Maps JS & Geocoding)', status: Boolean(resolveGoogleMapsApiKey()) ? 'configured' : 'not_configured', requiredFor: 'Interactive branch map picker, storefront map preview, geocoding & live delivery map' },
-          { name: `Cashfree Payment Gateway (${cashfreeMode})`, status: cashfreeConfigured ? 'configured' : 'not_configured', requiredFor: 'Online checkout and package payments; seller settlements remain pending activation until separately verified' },
+          { name: 'Razorpay Payment Gateway', status: razorpayActivationConfirmed ? 'configured' : 'not_configured', requiredFor: 'Online checkout disabled until Razorpay Live activation is confirmed and launch is approved' },
           { name: 'Domain Registrar Purchase API', status: Boolean(process.env.DOMAIN_REGISTRAR_API_KEY) ? 'configured' : 'not_configured', requiredFor: 'Direct in-app domain registration (external customer-owned DNS wizard is live)' },
           { name: 'WhatsApp Business Cloud API', status: Boolean(process.env.WHATSAPP_API_TOKEN) ? 'configured' : 'not_configured', requiredFor: 'Automated WhatsApp notifications (manual click-to-chat wa.me is live)' },
           { name: 'Transactional Email (SMTP/Resend)', status: Boolean(process.env.SMTP_HOST || process.env.RESEND_API_KEY) ? 'configured' : 'not_configured', requiredFor: 'Automated email campaigns & order emails' },
@@ -1512,8 +1511,8 @@ STRICT RULES:
           a: 'Because accurate legal accounting profit depends on complete purchase costs, depreciation, tax filings, and bank reconciliation reviewed by a Chartered Accountant. We clearly label operational estimates so you are never misled.',
         },
         {
-          q: 'Can I accept Cash on Delivery and Direct Seller UPI while Cashfree is being configured?',
-          a: 'Yes. Cash on Delivery and Direct Seller UPI Reference work immediately. Cashfree online checkout requires server-side Cashfree credentials; seller settlements remain pending activation until separately verified.',
+          q: 'Can I accept Cash on Delivery and Direct Seller UPI while Razorpay is being configured?',
+          a: 'Yes. Cash on Delivery and Direct Seller UPI Reference work immediately. Razorpay online checkout requires server-side Razorpay credentials; seller settlements remain pending activation until separately verified.',
         },
         {
           q: 'Can I export my data if I want a backup or want to migrate?',

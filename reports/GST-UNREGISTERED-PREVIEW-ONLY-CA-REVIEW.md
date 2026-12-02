@@ -1,0 +1,258 @@
+# GST-Unregistered Configuration — Preview-Only Local Implementation and CA Review
+
+**Status:** LOCAL PREVIEW-ONLY CODE COMPLETE — **NOT DEPLOYED**  
+**Production launch decision:** **NOT READY — DO NOT LAUNCH**  
+**Date:** 2026-11-30  
+**Branch:** `preview/vijay-visuals-p0-safe-2026-11-26`  
+**HEAD at start of pass:** `717f7e93ddee31da9da98f72c4cce5ef6bcaca6c`  
+**Commit / push / merge / master changes:** NONE  
+**Production deploy / Preview deploy:** NONE
+
+This report is an engineering and control review, not legal or tax advice. No GSTIN, legal entity name, registered address, tax policy terms, approvals, or payment/provider authorizations were invented. No secret, credential, token, OTP, customer PII, or production value is reproduced here.
+
+---
+
+## 1. Objective and safety outcome
+
+Implemented explicit, fail-closed GST registration status handling for:
+
+- Vijay Visuals platform packages and template purchases.
+- Tenant/seller storefront orders.
+- Customer-facing invoice/receipt wording.
+- Platform-owned versus tenant-owned GST configuration isolation.
+
+Default status everywhere is `NOT_REGISTERED`. A GSTIN-shaped string, a payment-provider setting, a legacy `gst_percent = 18`, or a Live-mode flag never enables GST collection. `REGISTERED` is an explicit Owner-supplied configuration with a non-empty registration ID and positive configured rate; it does **not** unlock payments, webhooks, entitlements, Live readiness, or settlement payouts.
+
+Checkout remains fail-closed because `PAYMENT_READINESS.refundPolicyApproved = false`; both platform create-order paths continue to return `403 checkout_blocked_refund_policy` until an Owner-approved refund/cancellation policy exists.
+
+---
+
+## 2. Files changed in this GST pass
+
+Other pre-existing uncommitted work in the working tree was preserved. The following files were added or edited for this task only:
+
+### Added
+
+- `src/lib/gstConfig.ts`
+- `functions/api/_gst.ts`
+- `functions/api/platform-owner/gst-settings.ts`
+- `cloudflare/d1/migrations/0031_gst_registration_status.sql`
+- `cloudflare/d1/rollback/0031_gst_registration_status_rollback.sql`
+- `scripts/test-gst-unregistered-config.ts`
+- `reports/GST-UNREGISTERED-PREVIEW-ONLY-CA-REVIEW.md`
+
+### Edited
+
+- `package.json` — registered `test:gst-unregistered`.
+- `src/lib/customerPricing.ts` — status-aware package price breakdown; unregistered resolves to zero GST and neutral tax note.
+- `src/lib/templatePricing.ts` — template disclosure says GST has not been charged and is not an input-tax-credit document.
+- `src/types/platform.ts` — added GST status/rate/amount/snapshot fields to order and plan types.
+- `functions/api/plans.ts` — public catalogue emits platform GST status and effective rate.
+- `functions/api/payments/cashfree/create-order.ts` — authoritative package checkout uses platform status; legacy plan rate cannot add tax when unregistered.
+- `functions/api/platform-owner/template-pricing.ts` — removed hardcoded 18% from template pricing API; status-aware output.
+- `functions/api/platform/global.ts` — tenant global settings accept explicit status; ID shape alone does not enable tax; GET normalizes status/note.
+- `functions/api/orders.ts` — tenant order tax uses only the owning website's status; stores a tax snapshot.
+- `functions/api/_tenantAccess.ts` — order mapper reads the snapshot and fails closed for missing/malformed data.
+- `functions/api/payments/platform/history.ts` — allows only safe GST snapshot keys in customer/admin payment notes.
+- `functions/api/platform/subscriptions.ts` — subscription pricing and displayed totals use platform status.
+- `functions/api/platform/proposals.ts` — proposal quotes and new proposal records use platform status.
+- `functions/api/proposals/calculate.ts` — cart quotation no longer hardcodes 18%.
+- `functions/api/proposals/[id]/checkout.ts` — legacy stored GST is ignored while platform is `NOT_REGISTERED`; base amount is authoritative.
+- `src/routes/growth.ts` — local Express mirror of proposal calculator defaults to unregistered and zero tax.
+- `src/components/InvoiceModal.tsx` — status-aware commercial invoice / tax invoice rendering; no GSTIN placeholder; explicit no-input-tax-credit wording.
+- `src/components/DashboardsHub.tsx` — payment document labels and tax field no longer claim a tax invoice or pending GSTIN for unregistered records.
+- `scripts/test-customer-pricing-experience.ts` — updated fixed-18% expectations to the new fail-closed behavior.
+
+---
+
+## 3. Configuration model
+
+### Platform
+
+- Table: `platform_tax_settings`, singleton `id = 1`.
+- Fields: `registration_status`, `tax_rate_percent`, `gstin`, audit metadata.
+- Default: `NOT_REGISTERED`, `0`, empty `gstin`.
+- Owner-only endpoint: `GET/POST /api/platform-owner/gst-settings`.
+- `POST` accepts only `NOT_REGISTERED` or `REGISTERED`. `REGISTERED` requires an Owner-supplied valid 15-character GSTIN-shaped value and a positive rate in `0..28`. The value is never generated by this code.
+- Audit log records status and rate only; GSTIN is not written into the audit detail.
+
+### Tenant/seller
+
+- Table: `tenant_global_settings`, keyed only by `website_id`.
+- New field: `tax_registration_status`, default `NOT_REGISTERED`.
+- Existing `tax_registration_id`, `tax_rate_percent`, and `tax_provider_verified` remain, but status is explicit and authoritative.
+- A formatted registration ID alone does not set `REGISTERED` and does not set the verified flag.
+- Reads are always `WHERE website_id = ?`; there is no platform fallback into tenant config and no tenant fallback into platform config.
+
+### Orders
+
+- `store_orders.tax_snapshot_json` stores status, registration ID (only when actually charged), rate, amount, document type, tax note, and captured timestamp at purchase time.
+- Later configuration changes cannot rewrite historical documents.
+- Missing or malformed snapshots fail closed to commercial documents with zero GST and no GSTIN.
+
+---
+
+## 4. Flow audit and resulting controls
+
+| Flow | Previous behavior | Current Preview-only behavior |
+|---|---|---|
+| Platform package checkout | Used `subscription_plans.gst_percent`, commonly `18`, directly in Cashfree amount. | Uses `getPlatformGstConfig()`; unregistered resolves to `0`, so base price only. Configured prices remain unchanged. |
+| Template purchase | Template pricing API emitted `gstPercent: 18`. | Emits status-aware effective rate; unregistered is `0` with explicit no-GST/no-ITC note. |
+| Tenant/store orders | Product-level `gst_percent` charged regardless of seller registration status. | Reads tenant status by `website_id`; unregistered product rate resolves to `0`; registered tenant can charge only with explicit configured rate. |
+| Platform vs tenant | No explicit status separation; no registration-status fields. | Platform singleton and tenant-per-website settings are independent and never inferred from each other. |
+| Invoice/receipt | “Tax Invoice” shown; GSTIN placeholder “Pending Registration / Business Settings”. | Unregistered documents are commercial invoices/payment records, state “GST has not been charged.”, and state the document is not for input tax credit. GSTIN appears only for a verified tax invoice. |
+| Commission | Store webhook used `commissionPercent = 0`, `platform_fee_inr = 0`. | Unchanged. No commission logic was activated. |
+| Settlement | Webhook/verify handlers write `settlement_status = 'pending_activation'`, `settlement_mode = 'cashfree_split_pending'`. | Unchanged. No payout or split was executed. |
+| TCS | No TCS field or logic found. | Unchanged. CA review is required before any TCS design is introduced. |
+| Payment readiness | `refundPolicyApproved = false`; checkout blocked. | Unchanged. GST status does not enable checkout, webhook trust, entitlement activation, Live payments, or settlement. |
+
+---
+
+## 5. Safety confirmations
+
+- No Production D1, Supabase, DNS, secrets, environment variables, or provider settings were read with sensitive values or modified.
+- No payment credentials, gateway keys, webhook secrets, bank details, UPI/VPA details, or KYC data were changed or displayed.
+- No real payment, refund, payout, settlement, or provider API call was made.
+- No checkout enablement was performed; `403 checkout_blocked_refund_policy` remains the intended behavior.
+- No Preview deploy, Production deploy, commit, push, merge, stash, or master change was performed.
+- No GSTIN, legal entity, address, policy term, approval, or O/A selection was invented. All such inputs remain **PENDING — Owner selections not available**.
+- Production launch remains **NOT READY — DO NOT LAUNCH**.
+
+---
+
+## 6. Tests and verification results
+
+### GST-specific and pricing/template suites
+
+| Command | Result |
+|---|---|
+| `npm.cmd run lint` (`tsc --noEmit`) | **PASS** |
+| `npm.cmd run build` | **PASS** — existing Vite config/chunk-size/dynamic-import warnings only |
+| `npm.cmd run test:gst-unregistered` | **PASS — 10 PASS / 0 FAIL** |
+| `npm.cmd run test:customer-experience` | **PASS — 28 passed / 0 failed** |
+| `npm.cmd run test:template-pricing` | **PASS — 27 passed / 0 failed** |
+| `npm.cmd run check:template-pricing-schedule` | **PASS — 11 passed / 0 failed** |
+| `npm.cmd exec -- tsx scripts/test-local-d1-migrations.ts` | **PASS** — all 31 migrations applied, including `0031`; fresh schema verified |
+| Rollback check for `0031` on disposable in-memory SQLite | **PASS** — table and both columns removed; no historical data involved |
+| `git diff --check` | **PASS** — no whitespace errors; only pre-existing CRLF-normalization warnings |
+
+The GST suite covers:
+
+1. Only explicit `NOT_REGISTERED` / `REGISTERED` values are accepted.
+2. GST-unregistered package checkout adds no GST to the configured base price.
+3. `REGISTERED` uses the explicit configured rate only.
+4. Template purchase disclosure never assumes automatic 18% GST.
+5. Tenant seller with GST charges only with explicit registered status.
+6. Tenant seller without GST never charges product-level GST.
+7. No platform GST flows into tenant orders.
+8. No false GST tax invoice is shown for unregistered documents.
+9. Migration defaults both scopes to `NOT_REGISTERED` and snapshots orders.
+10. Tenant GST reads are bound by `website_id` and do not leak across tenants.
+
+### All registered local scripts
+
+| Script | Exit | Result summary |
+|---|---:|---|
+| `test` | 0 | 20 passed, 0 failed, 20 total |
+| `test:webhooks` | 0 | 16 passed, 0 failed |
+| `test:website` | 0 | 20 passed, 0 failed, 20 total |
+| `test:whatsapp` | 0 | 22 passed, 0 failed, 22 total |
+| `test:preview` | 0 | 9 passed, 0 failed |
+| `test:preview-auth-config` | 0 | PASS, no summary line |
+| `test:template-pricing` | 0 | 27 passed, 0 failed |
+| `check:template-pricing-schedule` | 0 | 11 passed, 0 failed |
+| `test:customer-experience` | 0 | 28 passed, 0 failed |
+| `test:email-verification` | 0 | 25 passed, 0 failed |
+| `test:gmail-oauth` | 0 | 10 passed, 0 failed |
+| `test:cashfree-safety` | 0 | 22 passed, 0 failed |
+| `test:cashfree-webhook-freshness` | 0 | 11 passed, 0 failed |
+| `test:cashfree-hardening` | 0 | 15 passed, 0 failed |
+| `test:backup-restore` | 0 | 4 passed, 0 failed — no Production or remote D1 access |
+| `test:cashfree-security` | 0 | 36 passed, 0 failed |
+| `test:cashfree-architecture` | 0 | 9 passed, 0 failed |
+| `test:sandbox-payment` | 0 | 34 passed, 0 failed |
+| `test:preview-targeted-fixes` | 0 | PASS, no summary line |
+| `test:razorpay-preview` | 0 | 55 passed, 0 failed |
+| `test:razorpay-checkout` | 0 | 21 PASS / 0 FAIL |
+| `test:admin-domains` | 0 | PASS, no summary line |
+| `test:supabase-role-lockdown` | 0 | 51 passed, 0 failed |
+| `test:delivery-eligibility` | 0 | PASS, no summary line |
+| `test:delivery-automation` | 0 | PASS |
+| `test:delivery-scanner` | 0 | PASS, no summary line |
+| `test:delivery-otp-photo` | 0 | PASS, no summary line |
+| `test:delivery-payouts-design` | 0 | PASS, no summary line |
+| `test:delivery-eta` | 0 | PASS, no summary line |
+| `test:video-showcase` | 0 | PASS, no summary line |
+| `test:our-platform` | 0 | PASS, no summary line |
+| `test:support-policy` | 0 | 7 passed, 0 failed |
+| `test:gst-unregistered` | 0 | 10 PASS / 0 FAIL |
+| `test:custom-pages` | 0 | 7 passed, 0 failed |
+| `test:service-return` | 0 | 8 passed, 0 failed |
+| `test:template-visuals` | 0 | 961 passed, 0 failed |
+| `test:image-provenance` | 0 | 961 passed, 0 failed |
+| `test:template-visual-qa` | **1** | **FAIL — `Marketplace did not render 36 cards at 360px`** |
+
+`test:template-visual-qa` is a browser/CDP-driven visual QA script that requires a locally running rendered app and Chrome target. No app server or browser session was started in this local-only pass, and no deploy was authorized. This failure is environmental and unrelated to the GST change; it is reported explicitly rather than suppressed.
+
+### Launch readiness recheck
+
+`node scripts/check-launch-readiness.mjs --json`:
+
+- `overall`: `PRE-LAUNCH READY (LOCAL PREPARATION)`
+- `localReady`: `true`
+- `productionLaunchReady`: `false`
+- Prep: `12 PASS / 0 FAIL`
+- Launch: `0 PASS / 11 FAIL / 18 BLOCKED`
+- Gated action groups: `9 NOT EXECUTED`
+
+The checker's static RF-04 evidence text still says `0031` is absent from primary protected paths; that text predates this pass. Direct file verification confirms the new `0031` migration and rollback files are present locally. The launch decision remains unchanged because external authorization, migration, provider, tenant-isolation, DNS/TLS, deploy, and post-deploy gates remain unexecuted.
+
+---
+
+## 7. CA review — potential CGST Act issues
+
+The following are questions for the Owner's Chartered Accountant / legal adviser. They are not conclusions.
+
+### A. Registration applicability
+
+1. Does Vijay Visuals require compulsory registration under **CGST Act Section 24** irrespective of the normal turnover threshold because it operates an e-commerce platform/aggregator, makes inter-State taxable supplies, or falls into another compulsory category?
+2. If the answer is yes, from which date did the obligation arise, and what retrospective filings/registration steps are required?
+3. If Vijay Visuals is unregistered, is the current treatment — no GST collection, no GSTIN, commercial invoice/payment receipt, explicit “GST has not been charged.” — legally and contractually sufficient for package/template fees?
+
+### B. Section 52 / TCS on e-commerce supplies
+
+4. For tenant storefront sales, is Vijay Visuals an **e-commerce operator** within the meaning of the Act, given that tenants own products, orders, domains, and gateway accounts, and Vijay Visuals earns only authorized package/template fees?
+5. If Section 52 applies, what is the prescribed TCS rate and correct base (gross consideration, excluding/including GST, and treatment of COD/manual UPI)?
+6. Is TCS required in addition to any seller GST, and which entity files GSTR-8 and deposits TCS?
+7. How should TCS be reconciled with the current settlement ledger, where `commissionPercent = 0`, `platform_fee_inr = 0`, `settlement_status = pending_activation`, `settlement_mode = cashfree_split_pending`, and no TCS field exists?
+8. Does the white-label model — separate tenant gateways, domains, and seller-owned orders — avoid Section 52 for tenant sales? Please review the actual contractual and operational control of price acceptance, payment collection, and order fulfilment.
+
+### C. Taxable supply classification and documents
+
+9. For Vijay Visuals package/template fees, what is the correct SAC/HSN, place of supply, and rate if registration is later activated?
+10. If `REGISTERED` is later configured, what exact invoice wording, invoice series, GSTIN placement, and declaration wording are required?
+11. For historical records where legacy code assumed 18%, are credit notes, corrective disclosures, or ledger reclassification required? This pass deliberately did **not** rewrite historical orders or payments.
+12. Is the current no-input-tax-credit sentence acceptable for unregistered commercial documents?
+
+### D. Tenant/seller status rules
+
+13. What evidence must a tenant seller provide before `REGISTERED` may be set: registration certificate, verified GSTIN, jurisdiction, rate, and entity name?
+14. Should the platform accept a 15-character GSTIN-shaped string on length/format alone, as the current endpoint does, or require a stronger verification step before enabling tax collection?
+15. Which tenant categories require compulsory registration under Section 24 (inter-State supplies, e-commerce, reverse charge, threshold, or other)?
+
+### E. Commercial/payment controls
+
+16. Does charging no commission on store transactions affect the TCS base or the e-commerce-operator analysis?
+17. Are Cashfree settlement records, refund events, and chargebacks sufficient for a future TCS/GST audit trail?
+18. Should the refund/cancellation policy, legal entity, address, and grievance contact be finalized before any tax invoice wording is activated?
+
+---
+
+## 8. Final state
+
+- GST configuration is explicit, tenant-isolated, and defaults to unregistered.
+- Unregistered mode never collects or displays GST, never adds an automatic 18%, never shows a GSTIN, never labels documents as GST tax invoices, and never claims input tax credit.
+- Platform and tenant GST settings remain independent.
+- White-label ownership model is preserved: sellers own products, orders, domains, and gateways; Vijay Visuals earns only authorized package/template fees.
+- No production, provider, payment, settlement, or deployment gate was closed.
+- **Production launch status remains NOT READY — DO NOT LAUNCH.**

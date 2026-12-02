@@ -2,12 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bot,
-  Building2,
   Calendar,
   ChevronLeft,
   ChevronRight,
   Clock,
-  CreditCard,
   ExternalLink,
   FileText,
   Globe,
@@ -22,7 +20,6 @@ import {
   Phone,
   Plus,
   Printer,
-  QrCode,
   Search,
   Send,
   ShieldCheck,
@@ -38,12 +35,13 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { getTenantFontStack } from '../lib/fontStacks';
-import { initiateCashfreeStorefrontCheckout } from '../lib/cashfreeClient';
 import { requestSingleGpsPosition, reverseGeocodeViaProxy } from '../lib/mapsClient';
 import { applyStorefrontMetadata } from '../lib/storefrontMetadata';
 import { useAuth } from '../hooks/useAuth';
 import { Lang } from '../data/content';
 import { OFFICIAL_SITE_URL, resolveTenantCanonicalUrl } from '../../shared/seo';
+import { CINEBHARAT_TEMPLATE_ID } from '../data/cinebharatData';
+import { CineBharatPortalView } from './cinebharat/CineBharatPortalView';
 import { validateIndiaWhatsAppNumber } from '../../shared/indiaWhatsapp';
 import {
   CartItem,
@@ -303,8 +301,10 @@ export interface StorefrontPreviewData {
 interface StorefrontViewProps {
   slug: string;
   lang: Lang;
-  /** True when rendered on a delivered customer domain/subdomain. */
+  /** True when rendered on a delivered customer domain/subdomain or public storefront route. */
   publicHost?: boolean;
+  /** True only when the current browser host is a delivered customer domain/subdomain. */
+  deliveredHost?: boolean;
   /** Local, write-blocked builder preview. No API requests are made in this mode. */
   previewData?: StorefrontPreviewData | null;
   previewOnly?: boolean;
@@ -322,6 +322,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   slug,
   lang,
   publicHost = false,
+  deliveredHost = false,
   previewData = null,
   previewOnly = false,
   useTemplateLabel = 'Use This Template',
@@ -382,7 +383,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
   const [checkoutGpsConsent, setCheckoutGpsConsent] = useState(false);
   const [locatingCheckoutGps, setLocatingCheckoutGps] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi_reference' | 'cashfree_online'>('cod');
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'upi_reference'>('cod');
   const [paymentReference, setPaymentReference] = useState('');
   const [placingOrder, setPlacingOrder] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
@@ -497,7 +498,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       coupons: CouponRecord[];
       reviews: ReviewRecord[];
     }>(`/api/tenants/${encodeURIComponent(slug)}`).catch((err) => {
-      if (sampleStorefront) {
+      // Only platform-host sample routes may fall back to explicit demo data.
+      // Delivered customer domains/subdomains must show neutral unavailable
+      // state instead of demo data when a real tenant record cannot be loaded.
+      if (sampleStorefront && !deliveredHost) {
         usingDemoFallback = true;
         return sampleStorefront;
       }
@@ -537,13 +541,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           setPwaLicenseValid(Boolean(pwaData?.valid));
           setSeoConfig(seoData?.seo || null);
 
-          // Select first genuinely configured payment method
+          // Seller-owned online checkout is disabled. Only seller-controlled
+          // COD and seller-verified UPI reference orders may be selected.
           if (storeData.tenant.codEnabled) {
             setPaymentMethod('cod');
           } else if (storeData.tenant.upiId) {
             setPaymentMethod('upi_reference');
-          } else if (storeData.tenant.cashfreeOnlineReady) {
-            setPaymentMethod('cashfree_online');
           }
         }
 
@@ -606,7 +609,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         link.href = '/manifest.webmanifest';
       }
     };
-  }, [slug, lang, previewData]);
+  }, [slug, lang, previewData, deliveredHost]);
 
   // Stage 3 Module 4: Tenant-owned SEO metadata on every storefront route,
   // including /site/{slug} on the unchanged platform host.
@@ -888,10 +891,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     if (blockDemoWrite()) return;
     if (!tenant || cart.length === 0) return;
 
-    const hasConfiguredMethod =
-      Boolean(tenant.codEnabled) ||
-      Boolean(tenant.upiId) ||
-      Boolean(tenant.cashfreeOnlineReady);
+    const hasConfiguredMethod = Boolean(tenant.codEnabled) || Boolean(tenant.upiId);
     if (!hasConfiguredMethod) {
       onNotify('Online checkout payment methods are not configured for this store yet. Please use WhatsApp Order.');
       return;
@@ -903,12 +903,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }
     setPlacingOrder(true);
     try {
-      const res = await apiFetch<{
-        order: OrderRecord;
-        paymentSessionId?: string | null;
-        cfOrderId?: string | null;
-        cashfreeEnvironment?: 'sandbox' | 'production';
-      }>('/api/orders', {
+      const res = await apiFetch<{ order: OrderRecord }>('/api/orders', {
         method: 'POST',
         body: JSON.stringify({
           tenantId: tenant.id,
@@ -931,75 +926,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           })),
         }),
       });
-
-      if (paymentMethod === 'cashfree_online' && res.paymentSessionId && res.cfOrderId) {
-        setPlacingOrder(false);
-        await initiateCashfreeStorefrontCheckout({
-          paymentSessionId: res.paymentSessionId,
-          orderId: res.cfOrderId,
-          environment: res.cashfreeEnvironment || 'sandbox',
-          onSuccess: async () => {
-            // The popup callback is not payment proof. Only the server-side
-            // verification result may mark a Cashfree order as paid.
-            let verification: {
-              verified?: boolean;
-              status?: string;
-              entityType?: string;
-            } | null = null;
-            try {
-              verification = await apiFetch<{
-                verified?: boolean;
-                status?: string;
-                entityType?: string;
-              }>('/api/payments/cashfree/verify', {
-                method: 'POST',
-                body: JSON.stringify({
-                  orderId: res.cfOrderId,
-                  storefrontOrderId: res.order?.id,
-                }),
-              });
-            } catch {
-              verification = null;
-            }
-
-            const isVerified =
-              verification?.verified === true &&
-              String(verification.status || '').toUpperCase() === 'PAID' &&
-              verification.entityType === 'storefront_order';
-
-            if (!isVerified) {
-              setConfirmedOrder(res.order);
-              onNotify(
-                `Payment could not be verified yet. Order #${res.order?.orderNumber || ''} is saved as pending and will be confirmed automatically after gateway settlement.`
-              );
-              return;
-            }
-
-            setConfirmedOrder(
-              res.order ? { ...res.order, paymentStatus: 'paid', status: 'confirmed' } : null
-            );
-            setCart([]);
-            setAppliedCoupon(null);
-            setPaymentReference('');
-            setDeliveryInstructions('');
-            try {
-              window.localStorage.removeItem(`vv_cart_${slug}`);
-            } catch {}
-            const refreshed = await apiFetch<{ products: ProductRecord[] }>(`/api/tenants/${encodeURIComponent(slug)}`).catch(() => null);
-            if (refreshed?.products) setProducts(refreshed.products);
-            onNotify(`Payment verified! Order #${res.order?.orderNumber || ''} confirmed.`);
-          },
-          onError: (err) => {
-            setConfirmedOrder(res.order);
-            onNotify(`Payment unsuccessful: ${err.message}. Order #${res.order?.orderNumber || ''} is saved as pending.`);
-          },
-          onDismiss: () => {
-            setConfirmedOrder(res.order);
-            onNotify(`Payment popup closed. Order #${res.order?.orderNumber || ''} is recorded as pending payment.`);
-          },
-        });
-        return;
-      }
 
       setConfirmedOrder(res.order);
       setCart([]);
@@ -1167,6 +1093,17 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           )}
         </div>
       </div>
+    );
+  }
+
+  if (tenant.templateId === CINEBHARAT_TEMPLATE_ID) {
+    return (
+      <CineBharatPortalView
+        mode="tenant"
+        websiteId={tenant.websiteId}
+        publicSlug={tenant.slug}
+        businessName={tenant.name}
+      />
     );
   }
 
@@ -2624,33 +2561,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       <span className="font-mono-tabular text-[#ECC86A]">₹{grandTotal.toLocaleString('en-IN')}</span>
                     </div>
                   </div>
-
-                  {/* Sandbox Testing Information Helper */}
-                  {hasSandboxTestItem && (
-                    <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 p-3 space-y-2 text-[11px] text-amber-200">
-                      <div className="flex items-center gap-1.5 font-semibold text-amber-300">
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        <span>Cashfree Sandbox Test Mode (Safe ₹1 Simulation)</span>
-                      </div>
-                      <p className="text-[10px] text-amber-200/80 leading-relaxed">
-                        This is a safe sandbox test checkout. Zero real money will be charged. Use these official Cashfree simulator credentials:
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5 text-[10px] font-mono-tabular">
-                        <div className="rounded bg-black/50 p-2 border border-[#2D2A1C]">
-                          <span className="text-[#8E8EA2] block text-[9px] uppercase font-sans font-semibold">Test Card (Visa/Mastercard)</span>
-                          <span className="text-white font-bold block select-all">4012 0010 3714 1112</span>
-                          <span className="text-[#A5A5B8] block text-[9px]">Exp: 12/28 · CVV: 123 · OTP: 123456</span>
-                        </div>
-                        <div className="rounded bg-black/50 p-2 border border-[#2D2A1C]">
-                          <span className="text-[#8E8EA2] block text-[9px] uppercase font-sans font-semibold">Test UPI / NetBanking</span>
-                          <span className="text-white font-bold block select-all">success@upi</span>
-                          <span className="text-[#A5A5B8] block text-[9px]">Select Test Bank or click Approve</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Checkout Form */}
+{/* Checkout Form */}
                   <form onSubmit={handleCheckout} className="space-y-3">
                     <input
                       type="text"
@@ -2783,7 +2694,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       className="w-full rounded-md border border-[#2A2A38] bg-[#09090D] px-3 py-2 text-xs text-white"
                     />
 
-                    {/* Honest Configured-Only Payment Methods with Complete Cashfree PG Suite */}
+                    {/* Merchant-configured payment methods: COD and Direct UPI */}
                     <div className="space-y-3 pt-1">
                       <div className="flex items-center justify-between">
                         <p className="text-xs font-semibold text-white">Select Payment Method</p>
@@ -2794,18 +2705,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       </div>
                       {(() => {
                         const availableMethods: Array<{
-                          id: 'cod' | 'upi_reference' | 'cashfree_online';
+                          id: 'cod' | 'upi_reference';
                           label: string;
                           badge: string;
                         }> = [];
 
-                        if (tenant.cashfreeOnlineReady || tenant.razorpayOnlineReady) {
-                          availableMethods.push({
-                            id: 'cashfree_online',
-                            label: 'Online Payment (Cashfree PG)',
-                            badge: 'Instant · UPI, QR, Cards, NetBanking',
-                          });
-                        }
                         if (tenant.codEnabled) {
                           availableMethods.push({
                             id: 'cod',
@@ -2824,7 +2728,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         if (availableMethods.length === 0) {
                           return (
                             <div className="rounded-md border border-amber-500/35 bg-amber-950/20 p-3 text-[11px] text-amber-200">
-                              Online payment methods (COD / UPI / Cashfree PG) are not enabled by this business yet. Please place your order via WhatsApp below.
+                              Payment methods (COD / seller-verified UPI) are not enabled by this business yet. Please place your order via WhatsApp below.
                             </div>
                           );
                         }
@@ -2859,48 +2763,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                                     <span className="text-[10px] text-[#ECC86A] font-mono-tabular">{m.badge}</span>
                                   </div>
 
-                                  {/* Cashfree PG Method Badges */}
-                                  {m.id === 'cashfree_online' && paymentMethod === 'cashfree_online' && (
-                                    <div className="mt-3 pt-3 border-t border-[#26241B] space-y-2.5 text-[11px]">
-                                      <p className="text-[#B9B9CC] text-[10px]">
-                                        Choose any payment option inside Cashfree secure checkout:
-                                      </p>
-                                      <div className="grid grid-cols-2 gap-2 text-[10px]">
-                                        <div className="rounded border border-[#2D2A1C] bg-[#0E0D08] p-2 flex items-start gap-2">
-                                          <Smartphone className="w-3.5 h-3.5 text-[#ECC86A] shrink-0 mt-0.5" />
-                                          <div>
-                                            <p className="font-semibold text-white">UPI Apps</p>
-                                            <p className="text-[#8E8EA2] text-[9px] mt-0.5">Google Pay, PhonePe, Paytm, BHIM, Cred</p>
-                                          </div>
-                                        </div>
-                                        <div className="rounded border border-[#2D2A1C] bg-[#0E0D08] p-2 flex items-start gap-2">
-                                          <QrCode className="w-3.5 h-3.5 text-[#ECC86A] shrink-0 mt-0.5" />
-                                          <div>
-                                            <p className="font-semibold text-white">Dynamic UPI QR</p>
-                                            <p className="text-[#8E8EA2] text-[9px] mt-0.5">Scan &amp; Pay with any UPI app</p>
-                                          </div>
-                                        </div>
-                                        <div className="rounded border border-[#2D2A1C] bg-[#0E0D08] p-2 flex items-start gap-2">
-                                          <CreditCard className="w-3.5 h-3.5 text-[#ECC86A] shrink-0 mt-0.5" />
-                                          <div>
-                                            <p className="font-semibold text-white">Cards</p>
-                                            <p className="text-[#8E8EA2] text-[9px] mt-0.5">RuPay, Visa, Mastercard, Maestro</p>
-                                          </div>
-                                        </div>
-                                        <div className="rounded border border-[#2D2A1C] bg-[#0E0D08] p-2 flex items-start gap-2">
-                                          <Building2 className="w-3.5 h-3.5 text-[#ECC86A] shrink-0 mt-0.5" />
-                                          <div>
-                                            <p className="font-semibold text-white">Net Banking</p>
-                                            <p className="text-[#8E8EA2] text-[9px] mt-0.5">50+ Banks (SBI, HDFC, ICICI, Axis)</p>
-                                          </div>
-                                        </div>
-                                      </div>
-                                      <div className="flex items-center gap-1.5 text-[9px] text-emerald-400 pt-0.5">
-                                        <ShieldCheck className="w-3 h-3 shrink-0" />
-                                        <span>RBI Authorized Payment Aggregator · Verified Server-Side by the Payment Gateway</span>
-                                      </div>
-                                    </div>
-                                  )}
                                 </button>
                               ))}
                             </div>
@@ -2929,19 +2791,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       })()}
                     </div>
 
-                    {(tenant.codEnabled || tenant.upiId || tenant.cashfreeOnlineReady || tenant.razorpayOnlineReady) && (
+                    {(tenant.codEnabled || tenant.upiId) && (
                       <button
                         type="submit"
                         disabled={placingOrder}
                         className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold disabled:opacity-60 flex items-center justify-center gap-2 shadow-md hover:opacity-95 transition-opacity"
                       >
                         {placingOrder ? (
-                          'Initiating Secure Payment...'
-                        ) : paymentMethod === 'cashfree_online' ? (
-                          <>
-                            <Lock className="w-3.5 h-3.5" />
-                            <span>Pay ₹{grandTotal.toLocaleString('en-IN')} via Cashfree (UPI / QR / Cards / NetBanking)</span>
-                          </>
+                          'Placing Order...'
                         ) : paymentMethod === 'cod' ? (
                           <>
                             <Truck className="w-3.5 h-3.5" />
@@ -3224,3 +3081,5 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     </div>
   );
 };
+
+

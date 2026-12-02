@@ -21,12 +21,6 @@ function hasGoogleMapsKey(env: CloudflareEnv): boolean {
   return hasConfiguredSecret(env.GOOGLE_MAPS_API_KEY || env.VITE_GOOGLE_MAPS_API_KEY);
 }
 
-function isCashfreeConfigured(env: CloudflareEnv): boolean {
-  const clientId = String(env.CASHFREE_CLIENT_ID || '').trim();
-  const clientSecret = String(env.CASHFREE_CLIENT_SECRET || '').trim();
-  return Boolean(clientId) && Boolean(clientSecret);
-}
-
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { env } = context;
   const startedAt = Date.now();
@@ -72,11 +66,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           name: 'Google Maps Platform (Maps JS & Geocoding)',
           status: hasGoogleMapsKey(env) ? 'configured' : 'not_configured',
           requiredFor: 'Interactive branch map picker, storefront map preview, geocoding & live delivery map',
-        },
-        {
-          name: 'Cashfree Payments',
-          status: isCashfreeConfigured(env) ? 'configured' : 'not_configured',
-          requiredFor: 'Online checkout, package payments & seller store orders',
         },
         {
           name: 'Domain Registrar Purchase API',
@@ -208,7 +197,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       },
       {
         q: 'Can I accept Cash on Delivery and UPI before online payments are configured?',
-        a: 'Yes. Cash on Delivery and Direct Seller UPI Reference work immediately. Cashfree online checkout activates once valid Sandbox or approved Live credentials and the webhook are configured.',
+        a: 'Yes. Cash on Delivery and Direct Seller UPI Reference work immediately. Online payments are currently disabled pending payment gateway reactivation.',
       },
       {
         q: 'Can I export my data if I want a backup or want to migrate?',

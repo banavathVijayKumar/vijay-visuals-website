@@ -1,10 +1,10 @@
 // ============================================================================
 // PATCH /api/admin/seller-accounts/:id — Super Admin seller/route approval
 // Ported from src/routes/ecosystem.ts (Express) to Cloudflare Pages + D1.
-// Cashfree-only: request field names stay Express-compatible, but nothing
+// Razorpay-only: request field names stay Express-compatible, but nothing
 // enables Razorpay Route. Values are stored in seller_payout_accounts columns
 // that exist in migration 0003 (linked_account_id, kyc_status, commission,
-// notes) and the account provider is kept on cashfree_split.
+// notes) and the account provider is kept on razorpay_split.
 // ============================================================================
 
 import { requireAdmin } from '../../_auth';
@@ -116,10 +116,10 @@ export async function onRequestPatch(
     const notes = parseNotes(existing.notes);
     notes.routeEnabled = routeEnabled;
 
-    // Never flip provider to razorpay_route; this is the Cashfree split path.
+    // Never flip provider to razorpay_route; this is the Razorpay split path.
     await env.DB.prepare(
       `UPDATE seller_payout_accounts
-       SET provider = 'cashfree_split',
+       SET provider = 'razorpay_split',
            kyc_status = ?,
            linked_account_id = ?,
            platform_commission_percent = ?,
@@ -172,7 +172,7 @@ export async function onRequestPatch(
         bankAccountHolder: String(updated?.account_holder_name || ''),
         bankAccountLast4: String(updated?.bank_account_last4 || ''),
         ifscCode: String(updated?.bank_ifsc || ''),
-        // Express-compatible key; on Pages it holds the Cashfree split account id.
+        // Express-compatible key holding the Razorpay linked account id.
         razorpayAccountId: String(updated?.linked_account_id || ''),
         kycStatus: toUiKycStatus(String(updated?.kyc_status || kycStatus)),
         platformCommissionPct: Number(updated?.platform_commission_percent || 0),

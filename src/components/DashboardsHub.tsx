@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -40,10 +40,26 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { initiateCashfreePlatformCheckout } from '../lib/cashfreeClient';
 import { readAndOptimizeImageFile } from '../lib/imageUpload';
-import { formatVerifiedPaymentLabel, maskPaymentReference } from '../lib/paymentDisplay';
+import { RazorpayTestCheckout } from './RazorpayTestCheckout';
+import {
+  formatRecordedAmountInr,
+  formatVerifiedPaymentLabel,
+  maskPaymentReference,
+} from '../lib/paymentDisplay';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  parseGstSnapshot,
+} from '../lib/gstConfig';
+import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import { initiatePlatformCheckout } from '../lib/razorpayClient';
+import {
+  PACKAGE_CHECKOUT_BLOCKED_LABEL,
+  PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+} from '../lib/packageCheckoutDisclosure';
 import { canViewDashboardTab, getAllowedDashboardTabs } from '../lib/dashboardAccess';
+import { CineBharatCustomerWorkspace } from './cinebharat/CineBharatCustomerWorkspace';
 import type { DashboardRoleTab } from '../lib/dashboardAccess';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -79,6 +95,7 @@ import { DeliveryGpsSharer } from './DeliveryGpsSharer';
 import { DeliveryPickupScanner } from './DeliveryPickupScanner';
 import { DeliverySecurePod } from './DeliverySecurePod';
 import { DomainManagementCenter } from './DomainManagementCenter';
+import { CustomerServicesCenter } from './CustomerServicesCenter';
 import { AdminDomainManagement } from './AdminDomainManagement';
 import { OwnerReviewsManager } from './OwnerReviewsManager';
 import { AdminReviewsModeration } from './AdminReviewsModeration';
@@ -138,8 +155,7 @@ interface CustomerPackageStatus {
   baseAmountInr?: number | null;
   gstAmountInr?: number | null;
   receiptNumber?: string | null;
-  cashfreeOrderId?: string | null;
-  cashfreePaymentId?: string | null;
+  paymentReference?: string | null;
   purchaseDate?: string | null;
   activationDate?: string | null;
   refundId?: string | null;
@@ -172,6 +188,22 @@ const getPackageStatusClass = (status: string): string => {
 const getReceiptNumber = (p: any): string =>
   p?.receipt || p?.receiptNumber || 'Receipt unavailable';
 
+const getReceiptNotes = (p: any): Record<string, any> => {
+  const raw = p?.notes ?? p?.notes_json;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, any>;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch {
+      return {};
+    }
+  }
+  return {};
+};
+
+const getGstSnapshot = (p: any) => parseGstSnapshot(getReceiptNotes(p));
+
 const isVerifiedPaidRecord = (p: any): boolean => {
   const status = String(p?.status || '').toLowerCase();
   const paid = ['paid', 'settled', 'captured', 'success'].includes(status);
@@ -184,10 +216,36 @@ const isVerifiedPaidRecord = (p: any): boolean => {
 
 const hasStoredReceipt = (p: any): boolean => getReceiptNumber(p) !== 'Receipt unavailable';
 
-const canShowTaxInvoice = (p: any): boolean => isVerifiedPaidRecord(p) && hasStoredReceipt(p);
+const canShowTaxInvoice = (p: any): boolean => {
+  const snapshot = getGstSnapshot(p);
+  return (
+    isVerifiedPaidRecord(p) &&
+    hasStoredReceipt(p) &&
+    snapshot?.documentType === 'tax_invoice' &&
+    Boolean(snapshot?.taxRegistrationId)
+  );
+};
 
 const getPlanName = (p: any): string =>
   p?.plan_name || p?.planName || p?.plan_code || p?.planCode || 'Package details unavailable';
+
+const safeDisplayText = (value: unknown, fallback: string = 'Not available'): string => {
+  const text = String(value ?? '').trim();
+  return text || fallback;
+};
+
+const safeDateLabel = (value: unknown, fallback: string = 'Date unavailable'): string => {
+  const raw = safeDisplayText(value, '');
+  if (!raw) return fallback;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? fallback : date.toLocaleString('en-IN');
+};
+
+const safeTextList = (value: unknown, fallback: string = 'Feature list unavailable'): string => {
+  if (!Array.isArray(value)) return fallback;
+  const list = value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+  return list.length > 0 ? list.slice(0, 3).join(' · ') : fallback;
+};
 
 const getBaseAmount = (p: any): number | null => {
   if (typeof p?.base_amount_inr === 'number' && p.base_amount_inr > 0) return p.base_amount_inr;
@@ -212,16 +270,13 @@ const getGrandTotal = (p: any): number | null => {
 const getPaymentDate = (p: any): string | null =>
   p?.paid_at || p?.paidAt || p?.created_at || p?.createdAt || null;
 
-const getCashfreePaymentId = (p: any): string | null =>
-  p?.cashfreePaymentId ||
-  p?.cf_payment_id ||
-  p?.cfPaymentId ||
+const getPaymentReference = (p: any): string | null =>
+  p?.paymentReference ||
+  p?.receiptNumber ||
+  p?.receipt ||
   p?.razorpay_payment_id ||
   p?.razorpayPaymentId ||
   null;
-
-const getCashfreeOrderId = (p: any): string | null =>
-  p?.cashfreeOrderId || p?.cf_order_id || p?.cfOrderId || null;
 
 export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   allTenants,
@@ -235,13 +290,25 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   onGoAiCenter,
   onNotify,
 }) => {
-  const { profile, ownedTenants, deliveryEligible, openAuthModal, refreshProfile } = useAuth();
+  const {
+    profile,
+    ownedTenants,
+    ownerWorkspaceTenantIds,
+    deliveryEligible,
+    openAuthModal,
+    refreshProfile,
+  } = useAuth();
   const [roleTab, setRoleTab] = useState<RoleTab>('owner');
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
 
   // Tabs are derived from server-verified auth state, not from client state.
+  const ownerWorkspaceTenants = useMemo(
+    () => ownedTenants.filter((t) => ownerWorkspaceTenantIds.includes(String(t.websiteId || ''))),
+    [ownedTenants, ownerWorkspaceTenantIds]
+  );
   const allowedTabs = useMemo(
-    () => getAllowedDashboardTabs(profile?.role, ownedTenants.length, deliveryEligible),
-    [profile?.role, ownedTenants.length, deliveryEligible]
+    () => getAllowedDashboardTabs(profile?.role, ownerWorkspaceTenants.length, deliveryEligible),
+    [profile?.role, ownerWorkspaceTenants.length, deliveryEligible]
   );
   const canViewTab = useCallback(
     (tab: RoleTab) => canViewDashboardTab(allowedTabs, tab),
@@ -270,7 +337,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
     | 'marketing'
     | 'help_center'
     | 'support_center'
-    | 'logo_branding'
+    | 'logo_branding' | 'cinebharat_portal'
     | OperationsTab
     | GrowthTab
   >('command_center');
@@ -304,6 +371,8 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
     deliveryPartners: DeliveryPartnerRecord[];
     staff: StaffMemberRecord[];
   } | null>(null);
+  const [ownerError, setOwnerError] = useState<string | null>(null);
+  const ownerRequestRef = useRef(0);
 
   // Add / Edit Product form
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
@@ -382,6 +451,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
     partners: DeliveryPartnerRecord[];
     assignedOrders: OrderRecord[];
   }>({ partners: [], assignedOrders: [] });
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [joinTenantId, setJoinTenantId] = useState<number>(allTenants[0]?.id || 1);
   const [joinPhone, setJoinPhone] = useState('');
   const [joinVehicle, setJoinVehicle] = useState('Two-Wheeler Express');
@@ -407,6 +477,9 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
 
   // Customer Platform Purchases & Entitlements
   const [platformPayments, setPlatformPayments] = useState<any[]>([]);
+  const [customerError, setCustomerError] = useState<string | null>(null);
+  const [paymentHistoryError, setPaymentHistoryError] = useState<string | null>(null);
+  const [packageStatusError, setPackageStatusError] = useState<string | null>(null);
   const [packageStatus, setPackageStatus] = useState<CustomerPackageStatus | null>(null);
   const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
   const [buyingPackage, setBuyingPackage] = useState(false);
@@ -456,16 +529,21 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
       expiryDate: string;
     }>;
   } | null>(null);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const [adminSubTab, setAdminSubTab] = useState<'tenants' | 'deliveries' | 'domains' | 'ecosystem' | 'proposals' | 'plans' | 'users' | 'tickets' | 'audits' | 'reviews_mod'>('tenants');
   const [retryingCustDeliveryId, setRetryingCustDeliveryId] = useState<number | null>(null);
   const [customerDomainTenantId, setCustomerDomainTenantId] = useState<number | null>(null);
-  const [planPriceDrafts, setPlanPriceDrafts] = useState<Record<number, number>>({});
+  const [planPriceDrafts, setPlanPriceDrafts] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (allTenants.length > 0 && !joinTenantId) {
       setJoinTenantId(allTenants[0].id);
     }
   }, [allTenants, joinTenantId]);
+
+  useEffect(() => {
+    fetchPaymentReadiness().then(setPaymentReadiness);
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -484,15 +562,15 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
       }
       if (deliveryEligible && profile.role !== 'super_admin') {
         setRoleTab((prev) => (prev === 'owner' ? 'delivery' : prev));
-      } else if (profile.role === 'customer' && ownedTenants.length === 0) {
+      } else if (profile.role === 'customer' && ownerWorkspaceTenants.length === 0) {
         setRoleTab((prev) => (prev === 'owner' ? 'customer' : prev));
       } else if (profile.role === 'super_admin' && !selectedTenantId && ownedTenants[0]) {
         setSelectedTenantId(ownedTenants[0].id);
-      } else if (ownedTenants[0] && !selectedTenantId) {
-        setSelectedTenantId(ownedTenants[0].id);
+      } else if (ownerWorkspaceTenants[0] && !selectedTenantId) {
+        setSelectedTenantId(ownerWorkspaceTenants[0].id);
       }
     }
-  }, [profile, ownedTenants, deliveryEligible, selectedTenantId]);
+  }, [profile, ownedTenants, ownerWorkspaceTenants, deliveryEligible, selectedTenantId]);
 
   // Never leave a hidden workspace selected if the session role changes.
   useEffect(() => {
@@ -502,14 +580,22 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   }, [profile, roleTab, canViewTab, allowedTabs]);
 
   const loadOwnerOverview = useCallback(async (tenantId: number) => {
+    const requestId = ++ownerRequestRef.current;
+    setOwnerError(null);
+    setOwnerData(null);
+    setOwnerGalleryDraft([]);
+    setSettingsDraft(null);
     try {
       const data = await apiFetch<typeof ownerData>(`/api/owner/tenants/${tenantId}/overview`);
+      if (requestId !== ownerRequestRef.current) return;
       setOwnerData(data);
       if (data?.tenant) {
+        const galleryItems = Array.isArray(data.tenant.galleryItems) ? data.tenant.galleryItems : null;
+        const galleryImages = Array.isArray(data.tenant.galleryImages) ? data.tenant.galleryImages : [];
         setOwnerGalleryDraft(
-          data.tenant.galleryItems && data.tenant.galleryItems.length > 0
-            ? data.tenant.galleryItems
-            : (data.tenant.galleryImages || []).map((url, idx) => ({
+          galleryItems && galleryItems.length > 0
+            ? galleryItems
+            : galleryImages.map((url, idx) => ({
                 id: `gal_${idx + 1}`,
                 url,
                 title: '',
@@ -518,6 +604,17 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 order: idx,
               }))
         );
+        const defaultModules = {
+          ecommerce: true,
+          cartCheckout: true,
+          gallery: true,
+          bookings: false,
+          whatsappOrder: true,
+          reviews: true,
+          wishlist: true,
+          coupons: true,
+          wholesale: false,
+        };
         setSettingsDraft({
           codEnabled: data.tenant.codEnabled !== false,
           upiId: data.tenant.upiId || '',
@@ -526,21 +623,20 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
           businessHours: data.tenant.businessHours || '',
           deliveryInfo: data.tenant.deliveryInfo || '',
           returnPolicy: data.tenant.returnPolicy || '',
-          enabledModules: data.tenant.enabledModules || {
-            ecommerce: true,
-            cartCheckout: true,
-            gallery: true,
-            bookings: false,
-            whatsappOrder: true,
-            reviews: true,
-            wishlist: true,
-            coupons: true,
-            wholesale: false,
-          },
+          enabledModules:
+            data.tenant.enabledModules && typeof data.tenant.enabledModules === 'object'
+              ? data.tenant.enabledModules
+              : defaultModules,
         });
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to load owner dashboard.');
+      if (requestId !== ownerRequestRef.current) return;
+      const message = err instanceof Error ? err.message : 'Unable to load owner dashboard.';
+      setOwnerError(message);
+      setOwnerData(null);
+      setOwnerGalleryDraft([]);
+      setSettingsDraft(null);
+      onNotify(message);
     }
   }, [onNotify]);
 
@@ -634,40 +730,66 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   }, [ownerCustomers, customerSearchQuery]);
 
   const loadDeliveryPortal = useCallback(async () => {
+    setDeliveryError(null);
     try {
       const data = await apiFetch<{ partners: DeliveryPartnerRecord[]; assignedOrders: OrderRecord[] }>('/api/delivery/portal');
       setDeliveryData(data);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to load delivery portal.');
+      const message = err instanceof Error ? err.message : 'Unable to load delivery portal.';
+      setDeliveryData({ partners: [], assignedOrders: [] });
+      setDeliveryError(message);
+      onNotify(message);
     }
   }, [onNotify]);
 
   const loadCustomerDashboard = useCallback(async () => {
+    setCustomerError(null);
+    setPaymentHistoryError(null);
+    setPackageStatusError(null);
+    setCustomerOrders([]);
+    setCustomerTickets([]);
+    setCustomerAppointments([]);
+    setPlatformPayments([]);
+    setPackageStatus(null);
+    setSelectedReceipt(null);
     try {
       const [ordRes, tktRes, apptRes] = await Promise.all([
-        apiFetch<{ orders: OrderRecord[] }>('/api/customer/orders').catch(() => ({ orders: [] })),
-        apiFetch<{ tickets: SupportTicketRecord[] }>('/api/customer/tickets').catch(() => ({ tickets: [] })),
-        apiFetch<{ appointments: AppointmentRecord[] }>('/api/customer/appointments').catch(() => ({ appointments: [] })),
+        apiFetch<{ orders: OrderRecord[] }>('/api/customer/orders'),
+        apiFetch<{ tickets: SupportTicketRecord[] }>('/api/customer/tickets'),
+        apiFetch<{ appointments: AppointmentRecord[] }>('/api/customer/appointments'),
       ]);
-      setCustomerOrders(ordRes.orders);
-      setCustomerTickets(tktRes.tickets);
+      setCustomerOrders(ordRes.orders || []);
+      setCustomerTickets(tktRes.tickets || []);
       setCustomerAppointments(apptRes.appointments || []);
 
       try {
         const histRes = await apiFetch<{ payments: any[] }>('/api/payments/platform/history');
         setPlatformPayments(histRes.payments || []);
-      } catch {
-        // Platform payments unconfigured or empty
+      } catch (err) {
+        setPlatformPayments([]);
+        setPaymentHistoryError(
+          err instanceof Error ? err.message : 'Payment history could not be verified.'
+        );
       }
 
       try {
         const statusRes = await apiFetch<CustomerPackageStatus>('/api/customer/package-status');
         setPackageStatus(statusRes);
-      } catch {
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Package entitlement could not be verified.';
         setPackageStatus(null);
+        setPackageStatusError(message);
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to load customer data.');
+      const message = err instanceof Error ? err.message : 'Unable to load customer data.';
+      setCustomerError(message);
+      setCustomerOrders([]);
+      setCustomerTickets([]);
+      setCustomerAppointments([]);
+      setPlatformPayments([]);
+      setPackageStatus(null);
+      setPackageStatusError(null);
+      onNotify(message);
     }
   }, [onNotify]);
 
@@ -681,8 +803,9 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
       onNotify(res.message || 'Website delivery completed!');
       await loadCustomerDashboard();
       await refreshProfile();
-      if (res.websiteUrl) {
-        window.open(res.websiteUrl, '_blank');
+      const websiteUrl = String(res.websiteUrl || '');
+      if (/^\/site\/[^/?#\s]+/.test(websiteUrl)) {
+        window.open(websiteUrl, '_blank');
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Delivery retry failed.');
@@ -692,18 +815,22 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   };
 
   const loadSuperAdmin = useCallback(async () => {
+    setAdminError(null);
     try {
       const data = await apiFetch<typeof adminData>('/api/admin/overview');
       setAdminData(data);
       if (data) {
-        const drafts: Record<number, number> = {};
+        const drafts: Record<string, number> = {};
         data.plans.forEach((p) => {
-          drafts[p.id] = p.priceInr;
+          drafts[String(p.id)] = p.priceInr;
         });
         setPlanPriceDrafts(drafts);
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Super Admin access required.');
+      const message = err instanceof Error ? err.message : 'Super Admin access required.';
+      setAdminData(null);
+      setAdminError(message);
+      onNotify(message);
     }
   }, [onNotify]);
 
@@ -1173,8 +1300,15 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   };
 
   // --- PLATFORM PACKAGE RENEWAL & CHECKOUT ---
+  // Retained for historical/webhook compatibility only. Preview renewal and
+  // upgrade checkout offers Razorpay Test Mode exclusively; this handler is not
+  // wired to any new-purchase UI.
   const handleRenewPackage = async (selectedPlanCode?: string, selectedPlanName?: string) => {
     if (!profile) return;
+    if (!paymentReadiness.testReady) {
+      onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
+      return;
+    }
     const option = packageStatus?.upgradeOptions?.find((item) => item.planCode === selectedPlanCode);
     const planCode = selectedPlanCode || option?.planCode || packageStatus?.upgradeOptions?.[0]?.planCode;
     if (!planCode) {
@@ -1183,33 +1317,29 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
     }
     setBuyingPackage(true);
     try {
-      const opts = {
+      await initiatePlatformCheckout({
         planCode,
-        planName: selectedPlanName || option?.planName || packageStatus?.upgradeOptions?.[0]?.planName,
-        websiteId: packageStatus?.websiteId || (ownedTenants[0]?.id ? String(ownedTenants[0].id) : undefined),
-        publishWebsite: true,
+        planName: selectedPlanName || option?.planName || planCode,
+        billingCycle: 'monthly',
         prefill: {
-          name: profile.name || '',
-          email: profile.email || '',
-          contact: profile.phone || '',
+          name: profile?.name || undefined,
+          email: profile?.email || undefined,
+          contact: profile?.phone || undefined,
         },
-        onSuccess: async () => {
-          await loadCustomerDashboard();
-          await refreshProfile();
-          onNotify('Payment verified. Your entitlement will refresh from the server-side ledger.');
+        onSuccess: (result) => {
+          onNotify(`Razorpay Test payment verified: ${result.razorpayPaymentId}. Entitlement activation pending server webhook.`);
+          setBuyingPackage(false);
         },
-        onError: (err: Error) => {
-          onNotify(err.message || 'Payment verification failed.');
+        onError: (error) => {
+          onNotify(error.message || 'Checkout failed. No payment was created.');
+          setBuyingPackage(false);
         },
         onDismiss: () => {
-          onNotify('Payment checkout was closed.');
+          setBuyingPackage(false);
         },
-      };
-
-      await initiateCashfreePlatformCheckout(opts);
+      });
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to initialize payment checkout.');
-    } finally {
+      onNotify(err instanceof Error ? err.message : 'Unable to initialize checkout.');
       setBuyingPackage(false);
     }
   };
@@ -1398,14 +1528,14 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                   <p className="text-xs text-[#D4AF37]">Module 5 · Tenant-Isolated Business Operations</p>
                   <h1 className="font-luxury text-2xl font-bold text-white">Business Owner Dashboard</h1>
                 </div>
-                {ownedTenants.length > 0 && (
+                {ownerWorkspaceTenants.length > 0 && (
                   <div className="flex items-center gap-2">
                     <select
                       value={selectedTenantId ?? ''}
                       onChange={(e) => setSelectedTenantId(Number(e.target.value))}
                       className="rounded-md border border-[#2A2A3A] bg-[#0D0D13] px-3 py-2 text-xs text-white"
                     >
-                      {ownedTenants.map((t) => (
+                      {ownerWorkspaceTenants.map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name} (/site/{t.slug})
                         </option>
@@ -1434,7 +1564,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 )}
               </div>
 
-              {ownedTenants.length === 0 ? (
+              {ownerWorkspaceTenants.length === 0 ? (
                 <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-10 text-center space-y-4">
                   <p className="text-sm text-[#A5A5B8]">
                     You haven’t published a business website yet. Create one in the Website Builder to unlock inventory, orders, staff, delivery fleet, and AI automation.
@@ -1454,10 +1584,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                     <div className="rounded-xl border border-[#20202E] bg-[#0D0D13] p-3.5">
                       <p className="text-[10px] text-[#8E8EA2] uppercase font-semibold">Total Revenue</p>
                       <p className="font-mono-tabular text-lg font-bold text-[#ECC86A] mt-1">
-                        ₹{ownerData.stats.totalRevenue.toLocaleString('en-IN')}
+                        {formatRecordedAmountInr(ownerData.stats.totalRevenue)}
                       </p>
                       <p className="text-[10px] text-[#7E7E92] mt-0.5">
-                        Today: ₹{(ownerData.stats.todayRevenue || 0).toLocaleString('en-IN')}
+                        Today: {formatRecordedAmountInr(ownerData.stats.todayRevenue)}
                       </p>
                     </div>
                     <div className="rounded-xl border border-[#20202E] bg-[#0D0D13] p-3.5">
@@ -1524,14 +1654,14 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       { id: 'team', label: 'Delivery Fleet & Staff' },
                       { id: 'hr_tasks', label: 'Staff Tasks & Backup' },
                       { id: 'marketing', label: 'Coupons & License' },
-                      { id: 'payments', label: 'Cashfree & Settlements' },
+                      { id: 'payments', label: 'Payments & Settlements' },
                       { id: 'crm_bookings', label: 'CRM & Bookings' },
                       { id: 'finance', label: 'Finance & GST' },
                       { id: 'proposals_quotes', label: 'Proposals & Subscribers' },
                       { id: 'supply_hr', label: 'Warehouses & HR' },
                       { id: 'plugins_dns', label: 'Plugins & Webhooks' },
                       { id: 'subscription_policy', label: 'Renewal & Export' },
-                      { id: 'logo_branding', label: 'Logo & Branding' },
+                      { id: 'logo_branding', label: 'Logo & Branding' }, { id: 'cinebharat_portal', label: 'CineBharat Portal CMS' },
                       { id: 'support_center', label: 'Support & Changes' },
                       { id: 'help_center', label: 'Help & Status' },
                     ].map((tab) => (
@@ -1588,6 +1718,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
 
                   {ownerSection === 'help_center' && (
                     <HelpAndSuccessCenter tenantId={ownerData.tenant.id} onNotify={onNotify} />
+                  )}
+
+                  {ownerSection === 'cinebharat_portal' && (
+                    <CineBharatCustomerWorkspace />
                   )}
 
                   {ownerSection === 'logo_branding' && (
@@ -1652,18 +1786,18 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                             </div>
                             <div className="flex items-center gap-3 text-xs">
                               <span className="text-[#A5A5B8]">
-                                Past 7 Days: <strong className="text-[#ECC86A] font-mono-tabular">₹{(ownerData.stats.weeklyRevenue || 0).toLocaleString('en-IN')}</strong>
+                                Past 7 Days: <strong className="text-[#ECC86A] font-mono-tabular">{formatRecordedAmountInr(ownerData.stats.weeklyRevenue)}</strong>
                               </span>
                               <span className="text-[#A5A5B8]">
-                                Past 30 Days: <strong className="text-white font-mono-tabular">₹{(ownerData.stats.monthlyRevenue || 0).toLocaleString('en-IN')}</strong>
+                                Past 30 Days: <strong className="text-white font-mono-tabular">{formatRecordedAmountInr(ownerData.stats.monthlyRevenue)}</strong>
                               </span>
                             </div>
                           </div>
                           <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-4 lg:grid-cols-7">
                             {ownerData.stats.salesTrend.map((t) => (
                               <div key={t.date} className="rounded-lg border border-[#1E1E2B] bg-[#09090E] p-2 text-center">
-                                <p className="text-[11px] text-[#8E8EA2] font-mono-tabular">{t.date.slice(5)}</p>
-                                <p className="font-mono-tabular text-xs font-bold text-white mt-1 break-words">₹{t.revenue.toLocaleString('en-IN')}</p>
+                                <p className="text-[11px] text-[#8E8EA2] font-mono-tabular">{String(t.date || '').slice(5) || 'Date unavailable'}</p>
+                                <p className="font-mono-tabular text-xs font-bold text-white mt-1 break-words">{formatRecordedAmountInr(t.revenue)}</p>
                                 <p className="text-[10px] text-[#D4AF37] mt-0.5">{t.orders} {t.orders === 1 ? 'order' : 'orders'}</p>
                               </div>
                             ))}
@@ -1741,16 +1875,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                       >
                                         {ord.orderNumber}
                                       </div>
-                                      <div className="flex items-center gap-1.5 mt-1">
-                                        <span className="text-[10px] text-[#84849A] uppercase">{ord.paymentMethod}</span>
-                                        {String(ord.paymentMethod || '').toLowerCase().includes('cashfree') ? (
-                                          <span
-                                            className="text-[10px] text-[#D7D7E2]"
-                                            title="Gateway payments are updated automatically after verification."
-                                          >
-                                            {ord.paymentStatus}
-                                          </span>
-                                        ) : (
+                                       <div className="flex items-center gap-1.5 mt-1">
+                                         <span className="text-[10px] text-[#84849A] uppercase">{ord.paymentMethod === 'cod_due' ? 'COD' : ord.paymentMethod === 'razorpay' ? 'Razorpay' : 'Gateway'}</span>
+                                         {ord.paymentStatus === 'paid' ? (
+                                           <span
+                                             className="text-[10px] text-[#D7D7E2]"
+                                             title="Payment verified on the server-side ledger."
+                                           >
+                                             {ord.paymentStatus}
+                                           </span>
+                                         ) : (
                                           <select
                                             value={ord.paymentStatus}
                                             onChange={(e) => handleUpdateOrder(ord.id, { paymentStatus: e.target.value })}
@@ -1772,7 +1906,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                       <div className="text-[11px] text-[#8B8B9E] font-mono-tabular">{ord.customerPhone}</div>
                                     </td>
                                     <td className="py-3 px-4 text-right font-mono-tabular text-white font-medium">
-                                      ₹{ord.total.toLocaleString('en-IN')}
+                                      {formatRecordedAmountInr(ord.total)}
                                     </td>
                                     <td className="py-3 px-4">
                                       <select
@@ -1780,7 +1914,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                         onChange={(e) => handleUpdateOrder(ord.id, { status: e.target.value })}
                                         className="rounded border border-[#2A2A38] bg-[#09090D] px-2 py-1 text-xs text-white"
                                       >
-                                        {['confirmed', 'preparing', 'ready_for_pickup', 'out_for_delivery', 'delivered', 'cancelled', 'return_requested'].map((st) => (
+                                        {Array.from(new Set([
+                                          'placed',
+                                          'confirmed',
+                                          'preparing',
+                                          'ready_for_pickup',
+                                          'out_for_delivery',
+                                          'cancelled',
+                                          'return_requested',
+                                          ord.status,
+                                        ].filter(Boolean))).map((st) => (
                                           <option key={st} value={st}>
                                             {st.replace(/_/g, ' ')}
                                           </option>
@@ -2194,10 +2337,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                     {p.category}{p.subcategory ? ` · ${p.subcategory}` : ''}
                                   </td>
                                   <td className="py-3 px-4 text-right font-mono-tabular">
-                                    <span className="text-white">₹{p.price.toLocaleString('en-IN')}</span>
-                                    {p.compareAtPrice > p.price && (
+                                    <span className="text-white">{formatRecordedAmountInr(p.price)}</span>
+                                    {Number(p.compareAtPrice) > Number(p.price) && (
                                       <span className="ml-1.5 text-[10px] text-[#7E7E92] line-through">
-                                        ₹{p.compareAtPrice.toLocaleString('en-IN')}
+                                        {formatRecordedAmountInr(p.compareAtPrice)}
                                       </span>
                                     )}
                                   </td>
@@ -2208,11 +2351,15 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                         disabled={p.stock <= 0}
                                         onClick={async () => {
                                           if (p.stock <= 0) return;
-                                          await apiFetch(`/api/products/${p.id}`, {
-                                            method: 'PATCH',
-                                            body: JSON.stringify({ stock: Math.max(0, p.stock - 1) }),
-                                          });
-                                          await loadOwnerOverview(selectedTenantId!);
+                                          try {
+                                            await apiFetch(`/api/products/${p.id}`, {
+                                              method: 'PATCH',
+                                              body: JSON.stringify({ stock: Math.max(0, p.stock - 1) }),
+                                            });
+                                            await loadOwnerOverview(selectedTenantId!);
+                                          } catch (err) {
+                                            onNotify(err instanceof Error ? err.message : 'Unable to update stock.');
+                                          }
                                         }}
                                         className="px-1.5 py-0.5 rounded border border-[#2A2A38] text-[#B8B8C8] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
                                         title={p.stock <= 0 ? 'Stock is already 0 or negative; cannot decrease further' : 'Decrease stock by 1'}
@@ -2243,12 +2390,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                       <button
                                         type="button"
                                         onClick={async () => {
-                                          await apiFetch(`/api/products/${p.id}`, {
-                                            method: 'PATCH',
-                                            body: JSON.stringify({ stock: p.stock + 5 }),
-                                          });
-                                          await loadOwnerOverview(selectedTenantId!);
-                                          onNotify(`Restocked +5 units for ${p.name}.`);
+                                          try {
+                                            await apiFetch(`/api/products/${p.id}`, {
+                                              method: 'PATCH',
+                                              body: JSON.stringify({ stock: p.stock + 5 }),
+                                            });
+                                            await loadOwnerOverview(selectedTenantId!);
+                                            onNotify(`Restocked +5 units for ${p.name}.`);
+                                          } catch (err) {
+                                            onNotify(err instanceof Error ? err.message : 'Unable to update stock.');
+                                          }
                                         }}
                                         className="px-1.5 py-0.5 rounded border border-[#2A2A38] text-[#ECC86A] hover:border-[#D4AF37]"
                                         title="Restock +5 units"
@@ -2296,10 +2447,14 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                           <button
                                             type="button"
                                             onClick={async () => {
-                                              await apiFetch(`/api/products/${p.id}`, { method: 'DELETE' });
-                                              setConfirmDeleteProductId(null);
-                                              await loadOwnerOverview(selectedTenantId!);
-                                              onNotify('Product removed. Historical orders remain intact.');
+                                              try {
+                                                await apiFetch(`/api/products/${p.id}`, { method: 'DELETE' });
+                                                setConfirmDeleteProductId(null);
+                                                await loadOwnerOverview(selectedTenantId!);
+                                                onNotify('Product removed. Historical orders remain intact.');
+                                              } catch (err) {
+                                                onNotify(err instanceof Error ? err.message : 'Unable to remove product.');
+                                              }
                                             }}
                                             className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-semibold"
                                             title="Confirm deletion (orders remain intact)"
@@ -2561,16 +2716,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                     <td className="py-3 px-4 text-white font-medium">
                                       <div className="flex items-center gap-2">
                                         <div className="w-6 h-6 rounded-full bg-[#1A1A26] border border-[#2A2A38] flex items-center justify-center text-[10px] text-[#D4AF37] font-bold shrink-0">
-                                          {cust.name.slice(0, 1).toUpperCase()}
+                                          {String(cust.name || '?').slice(0, 1).toUpperCase()}
                                         </div>
-                                        <span>{cust.name}</span>
+                                        <span>{cust.name || 'Name unavailable — data error'}</span>
                                       </div>
                                     </td>
                                     <td className="py-3 px-4 font-mono-tabular text-[#C8C8D8]">{cust.phone}</td>
                                     <td className="py-3 px-4 text-[#9E9EB2]">{cust.email}</td>
                                     <td className="py-3 px-4 text-right font-mono-tabular text-white">{cust.ordersCount}</td>
                                     <td className="py-3 px-4 text-right font-mono-tabular text-[#ECC86A] font-medium">
-                                      ₹{cust.totalSpent.toLocaleString('en-IN')}
+                                      {formatRecordedAmountInr(cust.totalSpent)}
                                     </td>
                                     <td className="py-3 px-4 text-right">
                                       <button
@@ -2851,8 +3006,8 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                           <span>Delivery Fleet ({ownerData.deliveryPartners.length})</span>
                         </h3>
                         <p className="text-[11px] text-[#8E8EA2]">
-                          Delivery expenses ₹{(ownerData.stats.deliveryExpenseInr || 0).toLocaleString('en-IN')} ·
-                          Payouts due ₹{(ownerData.stats.deliveryPayoutDueInr || 0).toLocaleString('en-IN')} ·
+                          Delivery expenses {formatRecordedAmountInr(ownerData.stats.deliveryExpenseInr)} ·
+                          Payouts due {formatRecordedAmountInr(ownerData.stats.deliveryPayoutDueInr)} ·
                           Rate card {(ownerData.stats.deliveryRateCardPct || 0)}% of verified order value
                         </p>
                         <form onSubmit={handleAddOwnerRider} className="space-y-2.5">
@@ -2894,10 +3049,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                   {dp.phone} · {dp.vehicleType}
                                 </p>
                                 <p className="font-mono-tabular text-[#ECC86A]">
-                                  {dp.totalDeliveries} trips · ₹{dp.totalEarnings.toLocaleString('en-IN')} earned
+                                  {dp.totalDeliveries} trips · {formatRecordedAmountInr(dp.totalEarnings)} earned
                                 </p>
                                 <p className="font-mono-tabular text-[#A3A3B5]">
-                                  Pending payout ₹{(dp.pendingPayoutInr || 0).toLocaleString('en-IN')}
+                                  Pending payout {formatRecordedAmountInr(dp.pendingPayoutInr)}
                                 </p>
                               </div>
                               <div className="text-right space-y-1">
@@ -3106,6 +3261,18 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                     />
                   )}
                 </>
+              ) : ownerError ? (
+                <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-8 text-xs text-rose-300 space-y-3">
+                  <p className="font-semibold">Business dashboard data could not be loaded.</p>
+                  <p className="text-[#C8B8B8]">{ownerError}</p>
+                  <button
+                    type="button"
+                    onClick={() => selectedTenantId && loadOwnerOverview(selectedTenantId)}
+                    className="rounded-md border border-rose-400/40 px-3 py-1.5 text-rose-200 hover:bg-rose-950/40"
+                  >
+                    Retry
+                  </button>
+                </div>
               ) : (
                 <div className="rounded-xl border border-[#20202D] bg-[#0D0D13] p-8 text-xs text-[#8E8EA2]">
                   Loading business dashboard metrics...
@@ -3121,6 +3288,20 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 <p className="text-xs text-[#D4AF37]">Module 3 · Delivery Assignment, Pickup & Earnings</p>
                 <h1 className="font-luxury text-2xl font-bold text-white">Delivery Partner Portal</h1>
               </div>
+
+              {deliveryError && (
+                <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 text-xs text-rose-300 space-y-2">
+                  <p className="font-semibold">Delivery portal data could not be loaded.</p>
+                  <p className="text-[#C8B8B8]">{deliveryError}</p>
+                  <button
+                    type="button"
+                    onClick={() => loadDeliveryPortal()}
+                    className="rounded-md border border-rose-400/40 px-3 py-1.5 text-rose-200 hover:bg-rose-950/40"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="rounded-xl border border-[#20202D] bg-[#0D0D13] p-5 space-y-3">
@@ -3151,10 +3332,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                               Status: {p.status === 'active' ? 'Active' : p.status === 'invited' ? 'Invited' : 'Suspended'} · Availability: {online ? 'Online' : 'Offline'}
                             </p>
                             <p className="font-mono-tabular text-[#ECC86A] mt-1">
-                              {p.totalDeliveries} completed · ₹{p.totalEarnings.toLocaleString('en-IN')} earned
+                              {p.totalDeliveries} completed · {formatRecordedAmountInr(p.totalEarnings)} earned
                             </p>
                             <p className="font-mono-tabular text-[#A3A3B5]">
-                              Pending payout ₹{(p.pendingPayoutInr || 0).toLocaleString('en-IN')} · Rate card {(p.commissionPct || 0)}%
+                              Pending payout {formatRecordedAmountInr(p.pendingPayoutInr)} · Rate card {(p.commissionPct || 0)}%
                             </p>
                             {!approved && (
                               <p className="text-[11px] text-amber-400">Awaiting owner approval for automatic assignments</p>
@@ -3164,11 +3345,15 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                             type="button"
                             disabled={!approved || p.status !== 'active'}
                             onClick={async () => {
-                              await apiFetch(`/api/delivery/partners/${p.id}/availability`, {
-                                method: 'PATCH',
-                                body: JSON.stringify({ available: !online }),
-                              });
-                              await loadDeliveryPortal();
+                              try {
+                                await apiFetch(`/api/delivery/partners/${p.id}/availability`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ available: !online }),
+                                });
+                                await loadDeliveryPortal();
+                              } catch (err) {
+                                onNotify(err instanceof Error ? err.message : 'Unable to update availability.');
+                              }
                             }}
                             className={`px-3 py-1.5 rounded-md font-semibold disabled:opacity-40 ${
                               online ? 'bg-emerald-600 text-white' : 'border border-[#2C2C3C] text-[#A3A3B5]'
@@ -3232,12 +3417,12 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       <div key={ord.id} className="p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
                         <div>
                           <p className="font-mono-tabular text-[#ECC86A] font-semibold">
-                            {ord.orderNumber} · {ord.paymentMethod.toUpperCase()} ({ord.paymentStatus.replace(/_/g, ' ')})
+                            {ord.orderNumber} · {safeDisplayText(ord.paymentMethod).toUpperCase()} ({safeDisplayText(ord.paymentStatus).replace(/_/g, ' ')})
                           </p>
-                          <p className="text-white mt-0.5">{ord.customerName} · {ord.customerPhone}</p>
-                          <p className="text-[#8E8EA2]">{ord.shippingAddress}</p>
+                          <p className="text-white mt-0.5">{safeDisplayText(ord.customerName)} · {safeDisplayText(ord.customerPhone)}</p>
+                          <p className="text-[#8E8EA2]">{safeDisplayText(ord.shippingAddress)}</p>
                           <p className="text-emerald-400 font-mono-tabular mt-1">
-                            Commission: ₹{ord.deliveryCommission} · Order Total: ₹{ord.total.toLocaleString('en-IN')}
+                            Commission: {formatRecordedAmountInr(ord.deliveryCommission)} · Order Total: {formatRecordedAmountInr(ord.total)}
                           </p>
                           {ord.notes && (
                             <p className="text-[11px] text-[#A8A8BC] mt-1 whitespace-pre-wrap">{ord.notes}</p>
@@ -3267,12 +3452,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                               key={st}
                               type="button"
                               onClick={async () => {
-                                await apiFetch(`/api/delivery/orders/${ord.id}/status`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ status: st }),
-                                });
-                                await loadDeliveryPortal();
-                                onNotify(`Delivery marked ${st.replace(/_/g, ' ')}.`);
+                                try {
+                                  await apiFetch(`/api/delivery/orders/${ord.id}/status`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ status: st }),
+                                  });
+                                  await loadDeliveryPortal();
+                                  onNotify(`Delivery marked ${st.replace(/_/g, ' ')}.`);
+                                } catch (err) {
+                                  onNotify(err instanceof Error ? err.message : 'Unable to update delivery status.');
+                                }
                               }}
                               className={`px-3 py-1.5 rounded text-xs font-medium capitalize ${
                                 ord.status === st
@@ -3308,6 +3497,20 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 <h1 className="font-luxury text-2xl font-bold text-white">Customer Dashboard</h1>
               </div>
 
+              {customerError && (
+                <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 text-xs text-rose-300 space-y-2">
+                  <p className="font-semibold">Some customer data could not be loaded.</p>
+                  <p className="text-[#C8B8B8]">{customerError}</p>
+                  <button
+                    type="button"
+                    onClick={() => loadCustomerDashboard()}
+                    className="rounded-md border border-rose-400/40 px-3 py-1.5 text-rose-200 hover:bg-rose-950/40"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
               {/* 1. My Websites & Management Access */}
               <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3333,7 +3536,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 {ownedTenants.length === 0 ? (
                   <div className="rounded-lg border border-[#1E1E2C] bg-[#08080C] p-6 text-center space-y-3">
                     <p className="text-xs text-[#9E9EB2]">
-                      You have not created a business website yet. Purchase an eligible Business Website Package to get full management access to your custom website.
+                      You have not created a business website yet.{' '}
+                      {paymentReadiness.testReady
+                        ? 'Purchase an eligible Business Website Package to get full management access to your custom website.'
+                        : PACKAGE_CHECKOUT_BLOCKED_NOTICE}
                     </p>
                     <button
                       type="button"
@@ -3407,6 +3613,19 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
               </div>
 
               {/* 2. My Package & Active Subscriptions */}
+              {packageStatusError && (
+                <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-xs text-amber-300 space-y-2">
+                  <p className="font-semibold">Package entitlement could not be verified.</p>
+                  <p className="text-[#C8B8B8]">{packageStatusError}</p>
+                  <button
+                    type="button"
+                    onClick={() => loadCustomerDashboard()}
+                    className="rounded-md border border-amber-400/40 px-3 py-1.5 text-amber-200 hover:bg-amber-950/40"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -3418,15 +3637,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       Platform package status for your independent website operations.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRenewPackage()}
-                    disabled={buyingPackage}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D4AF37]/60 text-[#ECC86A] text-xs font-semibold hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors disabled:opacity-50"
-                  >
-                    <CreditCard className="w-3.5 h-3.5" />
-                    <span>{buyingPackage ? 'Opening Cashfree...' : 'Renew / Upgrade Package'}</span>
-                  </button>
+                  <div role="status" className="max-w-xl rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-1.5 text-[10px] leading-relaxed text-[#D8C7A5]">
+                    {!paymentReadiness.testReady ? (
+                      <>
+                        <p className="font-semibold text-amber-300">{PACKAGE_CHECKOUT_BLOCKED_LABEL}</p>
+                        <p className="mt-0.5">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
+                      </>
+                    ) : (
+                      <p>Platform online payments use Razorpay Test Mode only. Live payments require provider approval.</p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -3471,16 +3691,6 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       {formatDateValue(packageStatus?.activationDate)} · Expires:{' '}
                       {formatDateValue(packageStatus?.currentPeriodEnd)}
                     </p>
-                    {packageStatus?.cashfreeOrderId && (
-                      <p className="font-mono-tabular text-[10px] text-[#7E7E92]">
-                        Cashfree order: {maskPaymentReference(packageStatus.cashfreeOrderId)}
-                      </p>
-                    )}
-                    {packageStatus?.cashfreePaymentId && (
-                      <p className="font-mono-tabular text-[10px] text-[#7E7E92]">
-                        Cashfree payment: {maskPaymentReference(packageStatus.cashfreePaymentId)}
-                      </p>
-                    )}
                     {packageStatus?.lockedReason && (
                       <p className="text-[10px] text-rose-300">{packageStatus.lockedReason}</p>
                     )}
@@ -3534,18 +3744,33 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                           className="rounded border border-[#2B2B3C] bg-[#08080C] p-2 space-y-1"
                         >
                           <p className="text-white font-semibold">
-                            {option.planName} · ₹{option.priceInr.toLocaleString('en-IN')} ·{' '}
-                            {option.billingCycle.replace(/_/g, ' ')}
+                            {safeDisplayText(option.planName)} · {formatRecordedAmountInr(option.priceInr)} ·{' '}
+                            {safeDisplayText(option.billingCycle).replace(/_/g, ' ')}
                           </p>
-                          <p>{option.features.slice(0, 3).join(' · ') || 'Feature list unavailable'}</p>
-                          <button
-                            type="button"
-                            disabled={buyingPackage}
-                            onClick={() => handleRenewPackage(option.planCode, option.planName)}
-                            className="text-[#ECC86A] border border-[#D4AF37]/50 rounded px-2 py-1 disabled:opacity-50"
-                          >
-                            Purchase via Cashfree
-                          </button>
+                          <p>{safeTextList(option.features)}</p>
+                          <RazorpayTestCheckout
+                            planCode={option.planCode}
+                            itemName={option.planName || 'Platform Package'}
+                            purpose="platform_subscription"
+                            websiteId={packageStatus?.websiteId || undefined}
+                            disabled={
+                              buyingPackage ||
+                              !paymentReadiness.testReady ||
+                              !option.priceInr
+                            }
+                            disabledReason={
+                              !paymentReadiness.testReady
+                                ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
+                                : !option.priceInr
+                                  ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                                  : 'Razorpay Test checkout is unavailable in this state.'
+                            }
+                            onVerified={() =>
+                              onNotify(
+                                'Razorpay Test signature verified. Entitlement remains pending until the verified server webhook; do not pay again.'
+                              )
+                            }
+                          />
                         </div>
                       ))
                     )}
@@ -3593,7 +3818,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         : 'No verified purchase recorded yet.'}
                     </p>
                     <p className="text-[10px] text-[#7E7E92]">
-                      Receipt: {packageStatus?.cashfreeOrderId ? maskPaymentReference(packageStatus.cashfreeOrderId) : 'Not available'}
+                      Receipt: {packageStatus?.receiptNumber ? maskPaymentReference(packageStatus.receiptNumber) : 'Not available'}
                     </p>
                   </div>
 
@@ -3623,7 +3848,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 </div>
 
                 <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
-                  Support contact: {CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}. Payment success is never inferred from a browser return; it requires genuine server-side Cashfree verification.
+                  Support contact: {CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}. Payment success is never inferred from a browser return; it requires server-side payment verification.
                 </p>
               </div>
 
@@ -3637,9 +3862,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                   <span className="text-[10px] text-[#7E7E92]">Verified payment records</span>
                 </div>
 
+                {paymentHistoryError && (
+                  <p role="status" className="border-b border-amber-500/20 bg-amber-950/20 px-5 py-3 text-[11px] text-amber-300">
+                    Payment history could not be verified: {paymentHistoryError}
+                  </p>
+                )}
                 {platformPayments.length === 0 ? (
                   <p className="p-6 text-center text-xs text-[#8E8EA2]">
-                    No platform payments recorded yet under {profile.email}. Verified payments with a stored receipt number can be viewed as tax invoices; other records remain payment records.
+                    {paymentHistoryError
+                      ? 'Payment records are unavailable because the history request failed. No total is shown.'
+                      : `No platform payments recorded yet under ${profile.email}. Verified payments with a stored receipt number can be viewed as tax invoices; other records remain payment records.`}
                   </p>
                 ) : (
                   <div className="divide-y divide-[#1D1D28]">
@@ -3648,8 +3880,8 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       const planName = getPlanName(pay);
                       const grandTotal = getGrandTotal(pay);
                       const payDate = getPaymentDate(pay);
-                      const paymentId = getCashfreePaymentId(pay);
-                      const orderId = getCashfreeOrderId(pay);
+                      const paymentId = getPaymentReference(pay);
+                      const orderId = getPaymentReference(pay);
                       const dateFormatted = payDate && !isNaN(new Date(payDate).getTime())
                         ? new Date(payDate).toLocaleDateString('en-IN')
                         : 'Date Unavailable';
@@ -3685,7 +3917,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         <div key={pay.id} className="p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
                           <div>
                             <p className="font-mono-tabular text-[#ECC86A] font-semibold">
-                              {receiptNo} · {planName} {grandTotal !== null ? `· ₹${grandTotal.toLocaleString('en-IN')}` : ''}
+                              {receiptNo} · {planName} {grandTotal !== null ? `· ${formatRecordedAmountInr(grandTotal)}` : ''}
                             </p>
                             <div className="flex flex-wrap items-center gap-2 text-[#9E9EB2] mt-0.5">
                               <span>
@@ -3721,12 +3953,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                               )}
                               {orderId && (
                                 <span className="font-mono-tabular text-[10px] text-[#7E7E92]">
-                                  Cashfree order: {maskPaymentReference(orderId)}
-                                </span>
-                              )}
-                              {paymentId && (
-                                <span className="font-mono-tabular text-[10px] text-[#7E7E92]">
-                                  Cashfree payment: {maskPaymentReference(paymentId)}
+                                  Payment reference: {maskPaymentReference(orderId)}
                                 </span>
                               )}
                             </div>
@@ -3928,10 +4155,10 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       <div key={ord.id} className="p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
                         <div>
                           <p className="font-mono-tabular text-[#ECC86A] font-semibold">
-                            {ord.orderNumber} · {storeName} · ₹{ord.total.toLocaleString('en-IN')}
+                            {ord.orderNumber} · {storeName} · {formatRecordedAmountInr(ord.total)}
                           </p>
                           <p className="text-[#9E9EB2] mt-0.5 capitalize">
-                            Status: <strong className="text-white">{ord.status.replace(/_/g, ' ')}</strong> · Payment: {ord.paymentMethod} ({ord.paymentStatus})
+                            Status: <strong className="text-white">{safeDisplayText(ord.status).replace(/_/g, ' ')}</strong> · Payment: {safeDisplayText(ord.paymentMethod)} ({safeDisplayText(ord.paymentStatus)})
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -3964,16 +4191,21 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                               {deliveryOtps[ord.id] ? `Code: ${deliveryOtps[ord.id]}` : 'Get Delivery Code'}
                             </button>
                           )}
-                          {['confirmed', 'preparing'].includes(ord.status) && (
+                          {['placed', 'confirmed'].includes(ord.status) &&
+                            !['paid', 'refunded'].includes(String(ord.paymentStatus || '').toLowerCase()) && (
                             <button
                               type="button"
                               onClick={async () => {
-                                await apiFetch(`/api/customer/orders/${ord.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ action: 'cancel' }),
-                                });
-                                await loadCustomerDashboard();
-                                onNotify('Order cancelled.');
+                                try {
+                                  await apiFetch(`/api/customer/orders/${ord.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ action: 'cancel' }),
+                                  });
+                                  await loadCustomerDashboard();
+                                  onNotify('Order cancelled.');
+                                } catch (err) {
+                                  onNotify(err instanceof Error ? err.message : 'Unable to cancel this order.');
+                                }
                               }}
                               className="px-3 py-1.5 rounded border border-rose-500/40 text-rose-300"
                             >
@@ -4093,8 +4325,21 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                 </div>
               </div>
 
+              {/* Customer "My Services" — Domains, Hosting, Launch Wizard & Renewals */}
+              <div className="pt-2 border-t border-[#1E1E2B]">
+                <CustomerServicesCenter
+                  ownedTenants={ownedTenants}
+                  onOpenBuilder={() => onGoBuilder()}
+                  onOpenDomainCenter={() => {
+                    const el = document.getElementById('customer-domain-management-anchor');
+                    el?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  onNotify={onNotify}
+                />
+              </div>
+
               {/* Customer Domain Management Section (Integrated directly into Customer Dashboard) */}
-              <div className="space-y-3 pt-2 border-t border-[#1E1E2B]">
+              <div id="customer-domain-management-anchor" className="space-y-3 pt-2 border-t border-[#1E1E2B]">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs text-[#D4AF37]">Customer Website Domain Management · 100% Customer Owned</p>
@@ -4146,7 +4391,20 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
           )}
 
           {/* ================= SUPER ADMIN CONSOLE (MODULE 6 & 11) ================= */}
-          {roleTab === 'super_admin' && canViewTab('super_admin') && !adminData && (
+          {roleTab === 'super_admin' && canViewTab('super_admin') && adminError && (
+            <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-4 text-xs text-rose-300 space-y-2">
+              <p className="font-semibold">Super Admin metrics could not be loaded.</p>
+              <p className="text-[#C8B8B8]">{adminError}</p>
+              <button
+                type="button"
+                onClick={() => loadSuperAdmin()}
+                className="rounded-md border border-rose-400/40 px-3 py-1.5 text-rose-200 hover:bg-rose-950/40"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {roleTab === 'super_admin' && canViewTab('super_admin') && !adminData && !adminError && (
             <div className="rounded-xl border border-[#20202D] bg-[#0D0D13] p-8 text-xs text-[#8E8EA2]">
               Loading Super Admin metrics...
             </div>
@@ -4163,7 +4421,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                   { label: 'Published Sites', val: `${adminData.stats.publishedTenantsCount ?? adminData.stats.tenantCount}/${adminData.stats.tenantCount}` },
                   { label: 'Users', val: adminData.stats.userCount },
                   { label: 'Orders', val: adminData.stats.orderCount },
-                  { label: 'Platform GMV', val: `₹${adminData.stats.gmv.toLocaleString('en-IN')}` },
+                  { label: 'Platform GMV', val: formatRecordedAmountInr(adminData.stats.gmv) },
                   { label: 'Domains', val: `${adminData.stats.verifiedDomainsCount ?? 0}/${adminData.stats.domainsCount ?? 0}` },
                   { label: 'Proposals', val: adminData.stats.proposalsCount ?? 0 },
                   { label: 'Licensed PWAs', val: adminData.stats.pwaEnabledCount },
@@ -4182,7 +4440,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                   { id: 'deliveries', label: 'Website Deliveries & Provisioning' },
                   { id: 'domains', label: `Domain Management (${adminData.stats.domainsCount ?? 0})` },
                   { id: 'proposals', label: `Proposals & Quotations (${adminData.proposals?.length ?? 0})` },
-                  { id: 'ecosystem', label: 'Cashfree, Settlements & Announcements' },
+                  { id: 'ecosystem', label: 'Razorpay, Settlements & Announcements' },
                   { id: 'plans', label: 'Pricing & Packages' },
                   { id: 'users', label: 'Users & Roles' },
                   { id: 'tickets', label: 'Support Desk' },
@@ -4225,18 +4483,26 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                                 {p.proposalNumber} · {p.businessName}
                               </p>
                               <p className="text-[11px] text-[#9A9AAE]">
-                                {p.customerName} ({p.customerEmail}) · Quoted amount ₹{p.grandTotalInr.toLocaleString('en-IN')} · Applicable taxes will be confirmed before payment.
+                                {p.customerName || (p as any).customer_name} ({p.customerEmail || (p as any).customer_email}) · Quoted amount{' '}
+                                {formatRecordedAmountInr(
+                                  p.grandTotalInr ?? (p as any).grand_total_inr ?? (p as any).development_fee_inr
+                                )} · {GST_NOT_CHARGED_NOTE}
                               </p>
                             </div>
                             <select
                               value={p.status}
                               onChange={async (e) => {
-                                await apiFetch(`/api/proposals/${p.id}/status`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ status: e.target.value }),
-                                });
-                                await loadSuperAdmin();
-                                onNotify(`Updated proposal ${p.proposalNumber} to ${e.target.value}.`);
+                                const nextStatus = e.target.value;
+                                try {
+                                  await apiFetch(`/api/proposals/${p.id}/status`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ status: nextStatus }),
+                                  });
+                                  await loadSuperAdmin();
+                                  onNotify(`Updated proposal ${p.proposalNumber} to ${nextStatus}.`);
+                                } catch (err) {
+                                  onNotify(err instanceof Error ? err.message : 'Unable to update proposal status.');
+                                }
                               }}
                               className="rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-xs text-white"
                             >
@@ -4298,16 +4564,20 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                             <button
                               type="button"
                               onClick={async () => {
-                                await apiFetch(`/api/tenants/${t.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({
-                                    pwaEnabled: !t.pwaEnabled,
-                                    planTier: !t.pwaEnabled ? 'website_pwa' : 'website_only',
-                                  }),
-                                });
-                                await loadSuperAdmin();
-                                onRefreshTenants();
-                                onNotify(`Updated PWA license for ${t.name}.`);
+                                try {
+                                  await apiFetch(`/api/tenants/${t.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({
+                                      pwaEnabled: !t.pwaEnabled,
+                                      planTier: !t.pwaEnabled ? 'website_pwa' : 'website_only',
+                                    }),
+                                  });
+                                  await loadSuperAdmin();
+                                  onRefreshTenants();
+                                  onNotify(`Updated PWA license for ${t.name}.`);
+                                } catch (err) {
+                                  onNotify(err instanceof Error ? err.message : 'Unable to update PWA license.');
+                                }
                               }}
                               className={`px-2.5 py-1 rounded text-[11px] font-medium ${
                                 t.pwaEnabled ? 'bg-emerald-900/50 text-emerald-300 border border-emerald-500/30' : 'border border-[#2A2A38] text-[#9A9AAE]'
@@ -4323,12 +4593,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                             <button
                               type="button"
                               onClick={async () => {
-                                await apiFetch(`/api/tenants/${t.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({ aiCreditsLimit: t.aiCreditsLimit + 500 }),
-                                });
-                                await loadSuperAdmin();
-                                onNotify(`Added +500 AI credits to ${t.name}.`);
+                                try {
+                                  await apiFetch(`/api/tenants/${t.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({ aiCreditsLimit: t.aiCreditsLimit + 500 }),
+                                  });
+                                  await loadSuperAdmin();
+                                  onNotify(`Added +500 AI credits to ${t.name}.`);
+                                } catch (err) {
+                                  onNotify(err instanceof Error ? err.message : 'Unable to update AI credits.');
+                                }
                               }}
                               className="text-[#ECC86A] hover:underline"
                             >
@@ -4363,22 +4637,26 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         <span className="text-[#8E8EA2]">₹</span>
                         <input
                           type="number"
-                          value={planPriceDrafts[plan.id] ?? plan.priceInr}
+                          value={planPriceDrafts[String(plan.id)] ?? plan.priceInr}
                           onChange={(e) =>
-                            setPlanPriceDrafts((prev) => ({ ...prev, [plan.id]: Number(e.target.value) }))
+                            setPlanPriceDrafts((prev) => ({ ...prev, [String(plan.id)]: Number(e.target.value) }))
                           }
                           className="w-28 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 font-mono-tabular text-white"
                         />
                         <button
                           type="button"
                           onClick={async () => {
-                            await apiFetch(`/api/admin/plans/${plan.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ priceInr: planPriceDrafts[plan.id] ?? plan.priceInr }),
-                            });
-                            await loadSuperAdmin();
-                            onRefreshTenants();
-                            onNotify(`Updated pricing for ${plan.name}.`);
+                            try {
+                              await apiFetch(`/api/admin/plans/${encodeURIComponent(String(plan.id))}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ priceInr: planPriceDrafts[String(plan.id)] ?? plan.priceInr }),
+                              });
+                              await loadSuperAdmin();
+                              onRefreshTenants();
+                              onNotify(`Updated pricing for ${plan.name}.`);
+                            } catch (err) {
+                              onNotify(err instanceof Error ? err.message : 'Unable to update plan pricing.');
+                            }
                           }}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-gold-gradient text-[#08080A] font-semibold"
                         >
@@ -4412,7 +4690,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                               onChange={async (e) => {
                                 const nextRole = e.target.value;
                                 try {
-                                  await apiFetch(`/api/admin/users/${u.id}/role`, {
+                                  await apiFetch(`/api/admin/users/${encodeURIComponent(String(u.id))}/role`, {
                                     method: 'PATCH',
                                     body: JSON.stringify({ role: nextRole }),
                                   });
@@ -4457,12 +4735,16 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       <select
                         value={t.status}
                         onChange={async (e) => {
-                          await apiFetch(`/api/admin/tickets/${t.id}`, {
-                            method: 'PATCH',
-                            body: JSON.stringify({ status: e.target.value }),
-                          });
-                          await loadSuperAdmin();
-                          onNotify('Support ticket status updated.');
+                          try {
+                            await apiFetch(`/api/admin/tickets/${t.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ status: e.target.value }),
+                            });
+                            await loadSuperAdmin();
+                            onNotify('Support ticket status updated.');
+                          } catch (err) {
+                            onNotify(err instanceof Error ? err.message : 'Unable to update ticket status.');
+                          }
                         }}
                         className="h-9 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 text-xs text-white"
                       >
@@ -4485,7 +4767,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         <span className="text-white">{a.details}</span>
                       </div>
                       <span className="text-[#8E8EA2]">
-                        {a.actorEmail} · {new Date(a.createdAt).toLocaleString('en-IN')}
+                        {safeDisplayText(a.actorEmail)} · {safeDateLabel(a.createdAt)}
                       </span>
                     </div>
                   ))}
@@ -4523,8 +4805,8 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                     <p className="text-[10px] text-[#A0A0B4] mt-0.5">Platform Web Engineering &amp; Multi-Tenant Cloud Services</p>
                     <p className="text-[10px] text-[#7E7E92]">
                       {canShowTaxInvoice(selectedReceipt)
-                        ? 'Tax Invoice Draft · SAC Code: 998314 (GSTIN: Pending Registration / Business Settings)'
-                        : 'Payment Record · Not a verified tax invoice'}
+                        ? `Tax Invoice · SAC Code: 998314 · GSTIN: ${getGstSnapshot(selectedReceipt)?.taxRegistrationId || ''}`
+                        : `Payment Record · ${GST_NOT_CHARGED_NOTE}`}
                     </p>
                   </div>
                 </div>
@@ -4554,7 +4836,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
               {(() => {
                 let notes: Record<string, any> = {};
                 try {
-                  notes = JSON.parse(selectedReceipt.notes_json || '{}');
+                  notes = JSON.parse(selectedReceipt.notes || selectedReceipt.notes_json || '{}');
                 } catch {}
                 const name = notes.buyerName || selectedReceipt.buyer_name || 'Not recorded';
                 const email = notes.buyerEmail || selectedReceipt.buyer_email || 'Not recorded';
@@ -4578,14 +4860,25 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
               <div className="p-3 space-y-2 text-[11px]">
                 {(() => {
                   const base = getBaseAmount(selectedReceipt);
-                  const gst = getGstAmount(selectedReceipt);
+                  const snapshot = getGstSnapshot(selectedReceipt);
+                  const gst = snapshot ? snapshot.gstAmountInr : getGstAmount(selectedReceipt);
                   const total = getGrandTotal(selectedReceipt);
+                  const gstLabel = snapshot
+                    ? snapshot.gstCharged
+                      ? 'GST'
+                      : 'GST (not charged)'
+                    : 'Tax field (stored, unverified)';
+                  const receiptTaxNote = snapshot
+                    ? snapshot.gstCharged
+                      ? snapshot.taxNote
+                      : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`
+                    : 'Applicable taxes will be confirmed before payment.';
 
                   if (base === null || gst === null || total === null) {
                     return (
                       <div className="p-4 text-center text-amber-400 text-xs border border-amber-500/20 rounded bg-amber-950/20">
                         Stored tax breakdown is unavailable for this receipt. Only the recorded payment total is shown.
-                        {total !== null ? ` Recorded total: ₹${total.toLocaleString('en-IN')}.` : ''}
+                        {total !== null ? ` Recorded total: ${formatRecordedAmountInr(total)}.` : ''}
                       </div>
                     );
                   }
@@ -4598,24 +4891,24 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                           <p className="text-[10px] text-[#7E7E92]">Website Management &amp; Storefront Access (SAC: 998314)</p>
                         </div>
                         <span className="col-span-4 text-right font-mono-tabular text-white">
-                          ₹{base.toLocaleString('en-IN')}
+                          {formatRecordedAmountInr(base)}
                         </span>
                       </div>
 
                       <div className="border-t border-[#1C1C28] pt-2 space-y-1 text-[10px] text-[#9A9AB0] font-mono-tabular">
                         <div className="flex justify-between">
                           <span>Taxable Base (stored):</span>
-                          <span>₹{base.toLocaleString('en-IN')}</span>
+                          <span>{formatRecordedAmountInr(base)}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span>Tax field (stored, unverified):</span>
-                          <span>₹{gst.toLocaleString('en-IN')}</span>
+                          <span>{gstLabel}:</span>
+                          <span>{formatRecordedAmountInr(gst)}</span>
                         </div>
                         <div className="flex justify-between text-xs font-bold text-white pt-1.5 border-t border-[#1C1C28]">
                           <span>Stored amount:</span>
-                          <span className="text-[#ECC86A]">₹{total.toLocaleString('en-IN')}</span>
+                          <span className="text-[#ECC86A]">{formatRecordedAmountInr(total)}</span>
                         </div>
-                        <p className="text-[9px] text-[#D8C99A]">Applicable taxes will be confirmed before payment.</p>
+                        <p className="text-[9px] text-[#D8C99A]">{receiptTaxNote}</p>
                       </div>
                     </>
                   );
@@ -4625,12 +4918,9 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
 
             {/* Verification Metadata */}
             <div className="rounded-lg border border-[#1C1C28] bg-[#09090E] p-2.5 mb-4 text-[10px] text-[#7E7E92] font-mono-tabular space-y-0.5">
-              <p>Payment Gateway: Cashfree Payments (Server-Side Verified HMAC-SHA256)</p>
-              {getCashfreeOrderId(selectedReceipt) && (
-                <p>Cashfree order: {maskPaymentReference(getCashfreeOrderId(selectedReceipt))}</p>
-              )}
-              {getCashfreePaymentId(selectedReceipt) && (
-                <p>Cashfree payment: {maskPaymentReference(getCashfreePaymentId(selectedReceipt))}</p>
+              <p>Payment Gateway: Razorpay (Server-Side Verification)</p>
+              {getPaymentReference(selectedReceipt) && (
+                <p>Payment reference: {maskPaymentReference(getPaymentReference(selectedReceipt))}</p>
               )}
               <p>
                 Status:{' '}

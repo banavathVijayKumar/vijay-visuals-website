@@ -54,6 +54,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (!auth.ok) return auth.response;
 
   const ownedTenants: Array<Record<string, unknown>> = [];
+  // Server-derived ownership only. Assigned staff/delivery memberships appear in
+  // ownedTenants for storefront management, but must never promote the profile
+  // role or unlock the Owner workspace.
+  const ownerWorkspaceTenantIds: string[] = [];
   const deliveryProfiles: Array<Record<string, unknown>> = [];
   // Server-computed delivery portal eligibility. Never inferred from the
   // client-visible profile role: only an active delivery-partner membership
@@ -138,6 +142,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             parsed = raw;
           }
         } catch {}
+        const ownerId = String(row.owner_id || '').trim().toLowerCase();
+        const isDirectOwner =
+          ownerId === String(auth.user.id || '').trim().toLowerCase() ||
+          (Boolean(auth.user.authSubject) &&
+            ownerId === String(auth.user.authSubject || '').trim().toLowerCase()) ||
+          ownerId === String(auth.user.email || '').trim().toLowerCase();
+        if (auth.user.isSuperAdmin || isDirectOwner) {
+          ownerWorkspaceTenantIds.push(row.website_id);
+        }
         ownedTenants.push(
           mapPublicationToTenant(row, parsed) as unknown as Record<string, unknown>
         );
@@ -217,13 +230,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       email: auth.user.email,
       name: auth.user.fullName || auth.user.email.split('@')[0],
       phone: savedPhone,
-      role: mapRoleToUi(auth.user.supabaseRole, ownedTenants.length > 0, auth.user.isOwner),
+      role: mapRoleToUi(auth.user.supabaseRole, ownerWorkspaceTenantIds.length > 0, auth.user.isOwner),
       supabaseRole: auth.user.supabaseRole,
       isPlatformOwner: auth.user.isOwner,
       preferredLang: 'en',
       savedAddressesJson: JSON.stringify(savedAddresses),
     },
     ownedTenants,
+    ownerWorkspaceTenantIds,
     deliveryProfiles,
     deliveryEligible,
     // Top-level server-derived flag consumed by useAuth() to hydrate the

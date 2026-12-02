@@ -389,11 +389,12 @@ async function runTests() {
     assert(data.codSummary.codCollectedInr === 800, 'codCollectedInr is ₹800');
     assert(data.codSummary.codPendingInr === 450, 'codPendingInr is ₹450');
 
-    // Cashfree status (legacy "razorpay" key is only a compatibility alias)
-    assert(data.razorpay !== undefined, 'Legacy status alias is present');
-    assert(data.cashfree.configured === false, 'Cashfree is unconfigured in mock env');
-    assert(data.cashfree.mode === 'unconfigured', 'Cashfree mode is unconfigured');
-    assert(data.cashfree.webhookConfigured === false, 'Cashfree webhook is not configured');
+    // Razorpay-only gateway status (Cashfree key removed)
+    assert(data.cashfree === undefined, 'Cashfree status key is removed');
+    assert(data.razorpay !== undefined, 'Razorpay status is present');
+    assert(data.razorpay.configured === true, 'Razorpay is configured in mock env');
+    assert(data.razorpay.mode === 'test', 'Razorpay mode is test');
+    assert(data.razorpay.webhookConfigured === true, 'Razorpay webhook is configured');
   }
 
   console.log('\n--- TEST 3: Unauthenticated Request Returns HTTP 401 JSON ---');

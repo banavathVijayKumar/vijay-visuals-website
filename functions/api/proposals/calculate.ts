@@ -1,6 +1,7 @@
 // ============================================================================
 // POST /api/proposals/calculate — Server-Validated Package Cart & Quotation
-// Calculates line items, 18% GST, and transparent totals.
+// Calculates line items and transparent totals. GST is zero unless the platform
+// is explicitly REGISTERED with a configured rate.
 // ZERO hidden charges.
 // ============================================================================
 
@@ -12,6 +13,12 @@ import {
   parseJsonBody,
 } from '../_shared';
 import { isTemplatePlanCode } from '../_planTiers';
+import { getPlatformGstConfig } from '../_gst';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  resolveEffectiveGstPercent,
+} from '../../../src/lib/gstConfig';
 
 export interface PlanPricingItem {
   code: string;
@@ -102,6 +109,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (uniqueCodes.length === 0) {
     return errorJson('Please select at least one valid package code.', 400);
   }
+  const platformGst = await getPlatformGstConfig(env);
+  const effectiveGstPercent = resolveEffectiveGstPercent(
+    platformGst.registrationStatus,
+    platformGst.taxRatePercent
+  );
   // One-time template SKUs are a separate purchase option. They must never be
   // added to the package quotation alongside a complete website package.
   if (uniqueCodes.some(isTemplatePlanCode)) {
@@ -203,7 +215,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const taxableSubtotalInr = oneTimeSubtotalInr + recurringSubtotalInr;
-  const gstInr = Math.round(taxableSubtotalInr * 0.18);
+  const gstInr = Math.round((taxableSubtotalInr * effectiveGstPercent) / 100);
   const grandTotalInr = taxableSubtotalInr + gstInr;
 
   return json({
@@ -212,10 +224,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     oneTimeSubtotalInr,
     recurringSubtotalInr,
     discountInr: 0,
-    gstRatePct: 18,
+    gstRegistrationStatus: platformGst.registrationStatus,
+    gstRatePct: effectiveGstPercent,
     gstInr,
+    gstCharged: effectiveGstPercent > 0 && gstInr > 0,
+    taxDocumentType: effectiveGstPercent > 0 ? 'tax_invoice' : 'commercial_invoice',
+    taxNote:
+      effectiveGstPercent > 0
+        ? `GST ${effectiveGstPercent}% charged at the configured rate.`
+        : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
     grandTotalInr,
     thirdPartyNote:
-      'Excludes third-party pass-through charges: custom domain registration/renewal, Cashfree transaction MDR, Meta WhatsApp Business API conversation fees, external SMS/SMTP, and cloud hosting/storage overages.',
+      'Excludes third-party pass-through charges: custom domain registration/renewal, Razorpay transaction MDR, Meta WhatsApp Business API conversation fees, external SMS/SMTP, and cloud hosting/storage overages.',
   });
 }

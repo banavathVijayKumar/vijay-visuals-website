@@ -235,5 +235,44 @@ check(
   !/(?:SUPABASE_SERVICE_ROLE_KEY|CASHFREE_CLIENT_SECRET|RESEND_API_KEY)\s*=\s*\S+/i.test(sql)
 );
 
+// 0003 is a PREVIEW-ONLY privilege fix. These are static text checks only: no
+// SQL is executed and no Supabase project is contacted.
+const truncateTables = [
+  'public.profiles',
+  'public.customer_websites',
+  'public.orders',
+  'public.shop_orders',
+] as const;
+const truncateForward = readSource('supabase/migrations/0003_revoke_truncate_preview.sql');
+const truncateRollback = readSource('supabase/rollback/0003_revoke_truncate_preview_rollback.sql');
+
+check(
+  'TRUNCATE hardening forward and rollback files are Preview-only',
+  [truncateForward, truncateRollback].every(
+    (source) =>
+      /PREVIEW ONLY/i.test(source) &&
+      /DO NOT APPLY TO PRODUCTION/i.test(source) &&
+      source.includes('glfeuwzaaazeqcbcsckm')
+  )
+);
+check(
+  'TRUNCATE hardening revokes exactly the four evidenced tables from anon/authenticated',
+  /REVOKE TRUNCATE ON TABLE[\s\S]*FROM anon, authenticated;/i.test(truncateForward) &&
+    truncateTables.every((table) => truncateForward.includes(table)) &&
+    !/ON ALL TABLES/i.test(truncateForward)
+);
+check(
+  'TRUNCATE hardening rollback restores exactly the same four grants',
+  /GRANT TRUNCATE ON TABLE[\s\S]*TO anon, authenticated;/i.test(truncateRollback) &&
+    truncateTables.every((table) => truncateRollback.includes(table)) &&
+    !/ON ALL TABLES/i.test(truncateRollback)
+);
+check(
+  'TRUNCATE hardening files contain no data mutation',
+  [truncateForward, truncateRollback].every(
+    (source) => !/(?:DELETE FROM|INSERT INTO|UPDATE\s+public\.)/i.test(source)
+  )
+);
+
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

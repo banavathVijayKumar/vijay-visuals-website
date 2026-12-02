@@ -46,6 +46,7 @@ export async function checkAssignedDeliveryAccess(
   try {
     assignment = await env.DB.prepare(
       `SELECT id, website_id, order_id, delivery_partner_user_id, status,
+              proof_of_delivery_note, proof_of_delivery_url, cod_collected,
               last_lat, last_lng, updated_at
        FROM delivery_assignments
        WHERE order_id = ? AND website_id = ?

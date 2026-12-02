@@ -51,10 +51,10 @@ export const DEFAULT_STARTER_FEATURES: ProposalFeatureItem[] = [
   },
   {
     id: 'feat-5',
-    name: 'Cashfree Payment Integration',
+    name: 'Razorpay Payment Integration',
     individualValueInr: 1000,
-    whatItDoes: 'Full payment processing with UPI (Google Pay, PhonePe, Paytm), Dynamic QR, Cards, and Net Banking.',
-    customerBenefit: 'Direct, reliable payments with instant server verification and zero payment drop-offs.',
+    whatItDoes: 'Online payment processing (Test Mode Preview only until Live approval), UPI/Cards/Net Banking.',
+    customerBenefit: 'Server-verified online payment handling when merchant approval is enabled.',
     packageStatus: 'included',
   },
   {

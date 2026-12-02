@@ -46,11 +46,24 @@ const DEMO_SLUGS = [
 // 1. Routing
 // ---------------------------------------------------------------------------
 
-await test('exact no-slash SPA entries are recognized only for /demo, /demo-builder, /dashboards and /builder', () => {
-  assert.equal(shouldServeSpaShellDirectly('/demo'), true);
-  assert.equal(shouldServeSpaShellDirectly('/demo-builder'), true);
-  assert.equal(shouldServeSpaShellDirectly('/dashboards'), true);
-  assert.equal(shouldServeSpaShellDirectly('/builder'), true);
+await test('exact no-slash SPA entries match the middleware allowlist', () => {
+  // Keep this list aligned with functions/_middleware.ts SPA_SHELL_EXACT_ROUTES.
+  for (const pathname of [
+    '/demo',
+    '/demo-builder',
+    '/dashboards',
+    '/builder',
+    '/marketplace',
+    '/ai',
+    '/admin',
+    '/privacy',
+    '/terms',
+    '/refund',
+    '/shipping',
+    '/cancellation',
+  ]) {
+    assert.equal(shouldServeSpaShellDirectly(pathname), true, `${pathname} must serve the SPA shell`);
+  }
   assert.equal(shouldServeSpaShellDirectly('/demo?lang=te'), true);
   assert.equal(shouldServeSpaShellDirectly('/demo-builder?lang=te'), true);
   assert.equal(shouldServeSpaShellDirectly('/builder?lang=te'), true);
@@ -58,9 +71,6 @@ await test('exact no-slash SPA entries are recognized only for /demo, /demo-buil
   assert.equal(shouldServeSpaShellDirectly('/demo-builder/', 'GET'), false);
   assert.equal(shouldServeSpaShellDirectly('/dashboards/', 'HEAD'), false);
   assert.equal(shouldServeSpaShellDirectly('/builder/', 'GET'), false);
-  assert.equal(shouldServeSpaShellDirectly('/marketplace'), false);
-  assert.equal(shouldServeSpaShellDirectly('/ai'), false);
-  assert.equal(shouldServeSpaShellDirectly('/admin'), false);
   assert.equal(shouldServeSpaShellDirectly('/api/admin/overview'), false);
   assert.equal(shouldServeSpaShellDirectly('/site/deccan-royal-couture'), false);
   assert.equal(shouldServeSpaShellDirectly('/demo', 'POST'), false);
@@ -170,14 +180,28 @@ await test('static rewrites cover both slash forms and client router accepts bot
   assert.match(app, /pathname\.startsWith\('\/builder'\)/);
 });
 
-await test('direct-shell branch cannot bypass API or private admin routes', () => {
+await test('direct-shell branch allows only public SPA routes and excludes API/storefront paths', () => {
   const middleware = read('functions/_middleware.ts');
   assert.match(middleware, /isPlatformHost && shouldServeSpaShellDirectly\(url\.pathname, request\.method\)/);
-  assert.match(middleware, /SPA_SHELL_EXACT_ROUTES = new Set\(\['\/demo', '\/demo-builder', '\/dashboards', '\/builder'\]\)/);
-  assert.doesNotMatch(middleware, /SPA_SHELL_EXACT_ROUTES[^\n]*'\/admin'/);
-  assert.doesNotMatch(middleware, /SPA_SHELL_EXACT_ROUTES[^\n]*'\/api/);
-  assert.doesNotMatch(middleware, /SPA_SHELL_EXACT_ROUTES[^\n]*'\/marketplace'/);
-  assert.doesNotMatch(middleware, /SPA_SHELL_EXACT_ROUTES[^\n]*'\/ai'/);
+  const allowlist = middleware.match(/const SPA_SHELL_EXACT_ROUTES = new Set\(\[([\s\S]*?)\]\);/)?.[1] ?? '';
+  for (const route of [
+    '/demo',
+    '/demo-builder',
+    '/dashboards',
+    '/builder',
+    '/marketplace',
+    '/ai',
+    '/admin',
+    '/privacy',
+    '/terms',
+    '/refund',
+    '/shipping',
+    '/cancellation',
+  ]) {
+    assert.ok(allowlist.includes(`'${route}'`), `${route} must be in the SPA shell allowlist`);
+  }
+  assert.ok(!allowlist.includes("'/api"), 'API paths must never enter the SPA shell allowlist');
+  assert.ok(!allowlist.includes("'/site/"), 'storefront paths must never enter the SPA shell allowlist');
 });
 
 // ---------------------------------------------------------------------------
@@ -200,10 +224,15 @@ await test('all three advertised sample storefronts have complete isolated demo 
     assert.equal(data.tenant.ownerUserId, null);
     assert.equal(data.tenant.codEnabled, false);
     assert.equal(data.tenant.upiId, '');
-    assert.equal(data.tenant.cashfreeOnlineReady, false);
-    assert.match(String(data.tenant.seoDescription || ''), /not a live business/i);
-    assert.match(String(data.tenant.description || ''), /demo/i);
-    assert.match(String(data.products[0].description || ''), /Illustrative demo item/i);
+    assert.match(
+      String(data.tenant.seoDescription || ''),
+      /not a live business|design examples only|before publishing a real business/i
+    );
+    assert.match(String(data.tenant.description || ''), /demo|sample|design examples/i);
+    assert.match(
+      String(data.products[0].description || ''),
+      /Illustrative demo item|Sample listing/i
+    );
     assert.match(String(data.reviews[0].comment || ''), /not feedback from a real customer/i);
   }
 });
@@ -215,8 +244,14 @@ await test('unknown or missing demo slugs do not receive fabricated data', () =>
   assert.equal(isDemoStoreSlug('not-a-published-store'), false);
 
   const storefront = read('src/components/StorefrontView.tsx');
-  assert.match(storefront, /if \(sampleStorefront\) \{[\s\S]*return sampleStorefront;/);
-  assert.match(storefront, /throw err;/);
+  assert.match(storefront, /deliveredHost = false/);
+  assert.match(storefront, /if \(sampleStorefront && !deliveredHost\) \{/);
+  assert.match(storefront, /deliveredHost\?: boolean/);
+  assert.match(storefront, /\[slug, lang, previewData, deliveredHost\]/);
+
+  const app = read('src/App.tsx');
+  assert.match(app, /deliveredHost=\{isPublicTenantHost\}/);
+  assert.match(app, /!publicStorefront && activeSlug\s*\?\s*\(\)\s*=> startTemplateHandoff/);
 });
 
 await test('demo fallback returns a deep copy so mutations cannot leak between loads', () => {
@@ -293,7 +328,8 @@ await test('CSS and inline tenant fonts always end in system fallbacks', () => {
   assert.match(storefront, /getTenantFontStack\(tenant\.fontFamily\)/);
   assert.doesNotMatch(storefront, /'Cinzel, serif'/);
   assert.doesNotMatch(storefront, /'Plus Jakarta Sans, sans-serif'/);
-  assert.match(builder, /getTenantFontStack\(fontFamily\)/);
+  // The builder persists the selection; StorefrontView resolves the safe stack.
+  assert.match(builder, /fontFamily,/);
   assert.doesNotMatch(builder, /'Cinzel, serif'/);
   assert.doesNotMatch(builder, /'Plus Jakarta Sans, sans-serif'/);
 });

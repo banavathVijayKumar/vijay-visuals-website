@@ -7,7 +7,7 @@
 // 4. Atomic conditional SQL updates to prevent concurrent race condition bypasses
 // ============================================================================
 
-import { PagesContext, errorJson, handleOptions, json, parseJsonBody, sanitizeText } from '../../_shared';
+import { PagesContext, errorJson, handleOptions, json, parseJsonBody, sanitizeText, randomHex } from '../../_shared';
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -27,6 +27,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     token?: string;
     selectedTier?: 'STARTER' | 'GOLD' | 'PREMIUM';
     reason?: string;
+    pricingSnapshot?: Record<string, unknown>;
   }>(request);
 
   if (!body || !body.action) {
@@ -157,12 +158,94 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
 
   const updated = await env.DB.prepare('SELECT * FROM platform_proposals WHERE id = ?').bind(id).first();
 
+  // Create proposal version (v1) and price snapshot on acceptance
+  if (body.action === 'approve') {
+    try {
+      const versionSnapshot: Record<string, unknown> = {
+        packageCode: proposal.package_code,
+        packageName: proposal.package_name,
+        developmentFeeInr: proposal.development_fee_inr,
+        maintenanceMonthlyInr: proposal.maintenance_monthly_inr,
+        domainHostingYearlyInr: proposal.domain_hosting_yearly_inr,
+        subtotalInr: proposal.subtotal_inr,
+        gstPercent: proposal.gst_percent,
+        gstInr: proposal.gst_inr,
+        grandTotalInr: proposal.grand_total_inr,
+        features: proposal.feature_breakdown_json,
+        selectedTier,
+        customerEmail: proposal.customer_email,
+        businessName: proposal.business_name,
+      };
+
+      // Insert proposal version v1
+      await env.DB.prepare(
+        `INSERT INTO proposal_versions
+          (proposal_id, version_number, snapshot_json, base_package_inr, template_add_on_inr,
+           domain_registration_inr, hosting_inr, add_ons_inr, discount_inr,
+           taxable_subtotal_inr, gst_percent, gst_amount_inr, final_payable_inr,
+           currency, status, accepted_at, accepted_by_customer_email, expires_at,
+           created_at, updated_at)
+        VALUES (?, 1, ?, ?, 0, 0, 0, 0, 0,
+                ?, ?, ?, ?, 'INR', 'accepted', datetime('now'), ?, ?,
+                datetime('now'), datetime('now'))`
+      )
+        .bind(
+          id,
+          JSON.stringify(versionSnapshot),
+          Number(proposal.development_fee_inr || 0),
+          Number(proposal.subtotal_inr || 0),
+          Number(proposal.gst_percent || 0),
+          Number(proposal.gst_inr || 0),
+          Number(proposal.grand_total_inr || 0),
+          proposal.customer_email,
+          proposal.expires_at || null
+        )
+        .run();
+
+      // Create price snapshot
+      const snapshotKey = `vvsnap_${randomHex(12)}`;
+      const pricingSnap = body.pricingSnapshot || {};
+      await env.DB.prepare(
+        `INSERT INTO price_snapshots
+          (snapshot_key, proposal_id, owner_id, customer_email, package_code, package_name,
+           template_id, domain_extension, domain_owned, hosting_plan_code, add_on_codes_json,
+           coupon_code, discount_inr, base_package_inr, template_add_on_inr,
+           domain_registration_inr, hosting_inr, add_ons_inr, taxable_subtotal_inr,
+           gst_percent, gst_amount_inr, final_payable_inr, currency, breakdown_json,
+           verified_at, is_verified, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, '[]', ?, 0, ?, 0, 0, 0, 0, 0, ?, ?, ?, 'INR', ?,
+                datetime('now'), 1, datetime('now'), datetime('now'))`
+      )
+        .bind(
+          snapshotKey,
+          id,
+          proposal.owner_id || '',
+          proposal.customer_email,
+          proposal.package_code || '',
+          proposal.package_name || '',
+          pricingSnap.templateId || '',
+          pricingSnap.domainExtension || '',
+          pricingSnap.hostingPlanCode || '',
+          pricingSnap.couponCode || '',
+          Number(proposal.development_fee_inr || 0),
+          Number(proposal.subtotal_inr || 0),
+          Number(proposal.gst_percent || 0),
+          Number(proposal.gst_inr || 0),
+          Number(proposal.grand_total_inr || 0),
+          JSON.stringify(pricingSnap)
+        )
+        .run();
+    } catch {
+      // Version/snapshot creation is non-fatal; approval already committed
+    }
+  }
+
   return json({
     success: true,
     action: 'approved',
     selectedTier,
     payableAmountInr,
     proposal: updated,
-    message: `Proposal approved for the ${selectedTier} package! You may now proceed to secure payment via Cashfree.`,
+    message: `Proposal approved for the ${selectedTier} package! Complete payment only through an approved Razorpay checkout once enabled.`,
   });
 }

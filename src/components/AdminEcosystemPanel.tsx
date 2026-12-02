@@ -14,12 +14,6 @@ interface AdminEcosystemPanelProps {
 
 export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNotify }) => {
   const [loading, setLoading] = useState(true);
-  const [cashfree, setCashfree] = useState<{
-    configured: boolean;
-    mode: string;
-    message: string;
-    webhookConfigured: boolean;
-  } | null>(null);
   const [payments, setPayments] = useState<PlatformPaymentRecord[]>([]);
   const [sellers, setSellers] = useState<SellerPayoutAccountRecord[]>([]);
   const [transfers, setTransfers] = useState<SellerTransferRecord[]>([]);
@@ -55,9 +49,20 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setPayments([]);
+    setSellers([]);
+    setTransfers([]);
+    setAnnouncements([]);
+    setWebhookCount(0);
+    setNotificationLogs([]);
+    setRefundHistory([]);
+    setDeliveryHistory([]);
+    setEmailConfigured(false);
+    setWhatsappConfigured(false);
+    setRouteIdDrafts({});
+    setCommissionDrafts({});
     try {
       const res = await apiFetch<{
-        cashfree?: { configured: boolean; mode: string; message: string; webhookConfigured: boolean };
         platformPayments: PlatformPaymentRecord[];
         sellerAccounts: SellerPayoutAccountRecord[];
         sellerTransfers: SellerTransferRecord[];
@@ -69,7 +74,6 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
         emailConfigured?: boolean;
         whatsappConfigured?: boolean;
       }>('/api/admin/ecosystem');
-      setCashfree(res.cashfree || null);
       setPayments(res.platformPayments);
       setSellers(res.sellerAccounts);
       setTransfers(res.sellerTransfers);
@@ -102,25 +106,25 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
   if (loading) {
     return (
       <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-8 text-center text-xs text-[#9E9EB2]">
-        Loading Cashfree payments, Seller Settlement queue & platform announcements...
+        Loading platform payment history, seller settlements & announcements...
       </div>
     );
   }
 
   return (
     <div className="space-y-6 text-xs">
-      {/* Cashfree & Webhook Health */}
+      {/* Platform Payment Availability & Webhook Health */}
       <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="font-semibold text-[#ECC86A] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4" />
-            <span>Cashfree Payments &amp; Webhook Security Status</span>
+            <span>Online Payment &amp; Webhook Status</span>
           </p>
-          <p className="text-[#A3A3B5] mt-1">{cashfree?.message}</p>
+          <p className="text-[#A3A3B5] mt-1">Online payments are disabled pending provider approval.</p>
         </div>
         <div className="flex flex-wrap gap-2 font-mono-tabular">
           <span className="px-2.5 py-1 rounded border border-[#2A2A38] text-[#ECC86A]">
-            Mode: {(cashfree?.mode || 'unconfigured').toUpperCase()}
+            Online Checkout: Disabled
           </span>
           <span className="px-2.5 py-1 rounded border border-[#2A2A38] text-[#B8B8C8]">
             Verified Webhooks: {webhookCount}
@@ -219,7 +223,7 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
           </h3>
           {payments.length === 0 ? (
             <p className="text-[#8E8EA2]">
-              No Cashfree platform payments recorded yet. Configure Cashfree Sandbox credentials in Secrets to accept verified platform purchases.
+              No historical platform payment records are available yet. Online checkout is disabled pending provider approval.
             </p>
           ) : (
             <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -242,8 +246,6 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
                       {' · '}Account: {p.accountStatus || 'active'}
                     </p>
                     <p className="text-[10px] text-[#7E7E92] font-mono-tabular">
-                      Cashfree order: {p.cashfreeOrderId || 'unavailable'}
-                      {p.cashfreePaymentId ? ` · payment: ${p.cashfreePaymentId}` : ''}
                       {p.accessStartDate ? ` · from ${new Date(p.accessStartDate).toLocaleDateString('en-IN')}` : ''}
                       {p.accessEndDate ? ` · until ${new Date(p.accessEndDate).toLocaleDateString('en-IN')}` : ''}
                     </p>
@@ -281,7 +283,6 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
                 {refundHistory.map((r) => (
                   <p key={r.id} className="font-mono-tabular">
                     #{r.id} · {r.flowType} · ₹{Number(r.amountInr || 0).toLocaleString('en-IN')} · {r.status}
-                    {r.cashfreeRefundId ? ` · ${r.cashfreeRefundId}` : ''}
                   </p>
                 ))}
               </div>
@@ -304,7 +305,7 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
         </div>
       </div>
 
-      {/* Seller Cashfree Easy Split & Platform Commission Control */}
+      {/* Seller Payout Routing & Platform Commission Control */}
       <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-5 space-y-4">
         <h3 className="text-sm font-semibold text-white flex items-center gap-2">
           <Wallet className="w-4 h-4 text-[#D4AF37]" />
@@ -358,7 +359,7 @@ export const AdminEcosystemPanel: React.FC<AdminEcosystemPanelProps> = ({ onNoti
                           routeEnabled: Boolean(routeIdDrafts[s.id]),
                         }),
                       });
-                      onNotify(`Updated Cashfree Easy Split verification for ${s.legalBusinessName}.`);
+                      onNotify(`Updated seller payout routing settings for ${s.legalBusinessName}.`);
                       loadData();
                     }}
                     className="px-3 py-1.5 rounded bg-emerald-600 text-white font-semibold"

@@ -242,7 +242,6 @@ function seedFromDraft(
     deliveryCommissionPct: 0,
     codEnabled: false,
     upiId: '',
-    cashfreeOnlineReady: false,
     demoBuilderDraft: payload.demoBuilderDraft as DemoBusinessDraft,
   };
 
@@ -368,7 +367,6 @@ function createDemoSeed(slug: string): TemplateResolution {
     pwaLicenseKey: '',
     codEnabled: false,
     upiId: '',
-    cashfreeOnlineReady: false,
     demoBuilderDraft: payload.demoBuilderDraft as DemoBusinessDraft,
   };
 

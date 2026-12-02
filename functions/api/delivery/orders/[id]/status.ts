@@ -104,7 +104,7 @@ export async function onRequestPatch(
 
     // UNPAID ORDER FULFILLMENT PROTECTION
     if (
-      String(existingOrder.payment_method) === 'cashfree_online' &&
+      String(existingOrder.payment_method) === 'razorpay_online' &&
       String(existingOrder.payment_status) !== 'paid' &&
       ['accepted', 'ready_for_pickup', 'out_for_delivery'].includes(nextStatus)
     ) {

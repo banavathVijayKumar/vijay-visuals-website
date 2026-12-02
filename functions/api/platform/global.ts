@@ -10,6 +10,10 @@
 
 import { requireUser, requireWebsiteAccess } from '../_auth';
 import { PagesContext, errorJson, json, parseJsonBody, sanitizeText } from '../_shared';
+import {
+  GST_NOT_CHARGED_NOTE,
+  parseGstRegistrationStatus,
+} from '../../../src/lib/gstConfig';
 
 export const SUPPORTED_COUNTRIES = [
   {
@@ -23,7 +27,7 @@ export const SUPPORTED_COUNTRIES = [
     postalRegex: '^[1-9][0-9]{5}$',
     taxLabel: 'GST',
     defaultTaxPercent: 18,
-    supportedPaymentProviders: ['Cashfree (UPI, Cards, NetBanking)', 'Cash on Delivery (COD)'],
+    supportedPaymentProviders: ['Razorpay (UPI, Cards, NetBanking — Test Mode Preview)', 'Cash on Delivery (COD)'],
     taxDisclosure: 'Operational GST calculation helper; statutory GSTR filing remains with your CA.',
   },
   {
@@ -37,7 +41,7 @@ export const SUPPORTED_COUNTRIES = [
     postalRegex: '^[0-9]{5}(-[0-9]{4})?$',
     taxLabel: 'Sales Tax',
     defaultTaxPercent: 0,
-    supportedPaymentProviders: ['International Cards via Cashfree (subject to approval)', 'Manual Invoice'],
+    supportedPaymentProviders: ['International Cards via Razorpay (subject to approval)', 'Manual Invoice'],
     taxDisclosure: 'US state/county sales tax requires configuring an external tax provider before automated charging.',
   },
   {
@@ -271,11 +275,23 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const settings = await env.DB.prepare('SELECT * FROM tenant_global_settings WHERE website_id = ? LIMIT 1')
     .bind(websiteId)
-    .first();
+    .first() as Record<string, any> | null;
+
+  const normalizedSettings = settings
+    ? {
+        ...settings,
+        tax_registration_status:
+          parseGstRegistrationStatus(settings.tax_registration_status) || 'NOT_REGISTERED',
+        tax_note:
+          parseGstRegistrationStatus(settings.tax_registration_status) === 'REGISTERED'
+            ? 'GST is charged only at the explicit configured rate.'
+            : GST_NOT_CHARGED_NOTE,
+      }
+    : null;
 
   return json({
     websiteId,
-    settings: settings || {
+    settings: normalizedSettings || {
       website_id: websiteId,
       country_code: 'IN',
       primary_currency: 'INR',
@@ -284,8 +300,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       timezone: 'Asia/Kolkata',
       address_format: 'IN_PINCODE',
       tax_label: 'GST',
+      tax_registration_status: 'NOT_REGISTERED',
       tax_rate_percent: 18,
       tax_provider_verified: 0,
+      tax_note: GST_NOT_CHARGED_NOTE,
     },
     countries: SUPPORTED_COUNTRIES,
   });
@@ -330,24 +348,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const timezone = sanitizeText(body.timezone || countryMeta.timezone, 64);
   const taxLabel = sanitizeText(body.taxLabel || countryMeta.taxLabel, 24);
+  const taxRegistrationStatus =
+    parseGstRegistrationStatus(body.taxRegistrationStatus) || 'NOT_REGISTERED';
   const taxRatePercent = Math.max(0, Math.min(50, Number(body.taxRatePercent ?? countryMeta.defaultTaxPercent)));
   const taxRegistrationId = sanitizeText(body.taxRegistrationId || '', 40).toUpperCase();
 
-  // SECURITY / HONESTY: Non-India automated tax calculation requires verified tax registration / provider confirmation
+  if (taxRegistrationStatus === 'REGISTERED' && taxRegistrationId.length < 15) {
+    return errorJson(
+      'A valid tax registration ID is required when taxRegistrationStatus is REGISTERED.',
+      400
+    );
+  }
+
+  // Registration status is explicit. An ID-shaped string alone never enables
+  // GST collection, and an unregistered seller never receives a verified flag.
   const taxProviderVerified =
-    countryCode === 'IN' && taxRegistrationId.length >= 15
-      ? 1
-      : body.taxProviderVerified === true && taxRegistrationId.length >= 6
-        ? 1
-        : 0;
+    taxRegistrationStatus === 'REGISTERED' && taxRegistrationId.length >= 15 ? 1 : 0;
 
   await env.DB.prepare(
     `INSERT INTO tenant_global_settings
       (website_id, owner_id, country_code, primary_currency, default_language, enabled_languages_json,
-       timezone, address_format, tax_label, tax_rate_percent, tax_registration_id, tax_provider_verified,
+       timezone, address_format, tax_label, tax_registration_status, tax_rate_percent,
+        tax_registration_id, tax_provider_verified,
        regional_shipping_json, gsc_site_url, gsc_verification_token, gbp_place_id, gbp_profile_url,
        business_hours_json, seo_meta_by_lang_json, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(website_id) DO UPDATE SET
        country_code = excluded.country_code,
        primary_currency = excluded.primary_currency,
@@ -356,6 +381,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
        timezone = excluded.timezone,
        address_format = excluded.address_format,
        tax_label = excluded.tax_label,
+       tax_registration_status = excluded.tax_registration_status,
        tax_rate_percent = excluded.tax_rate_percent,
        tax_registration_id = excluded.tax_registration_id,
        tax_provider_verified = excluded.tax_provider_verified,
@@ -378,6 +404,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       timezone,
       countryMeta.addressFormat,
       taxLabel,
+      taxRegistrationStatus,
       taxRatePercent,
       taxRegistrationId,
       taxProviderVerified,
@@ -399,5 +426,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     saved: true,
     settings: saved,
     taxDisclosure: countryMeta.taxDisclosure,
+    taxNote:
+      taxRegistrationStatus === 'REGISTERED'
+        ? 'GST is charged only at the explicit configured rate.'
+        : GST_NOT_CHARGED_NOTE,
   });
 }

@@ -71,6 +71,9 @@ export const BusinessLocationsManager: React.FC<BusinessLocationsManagerProps> =
 
   const loadLocations = useCallback(async () => {
     setLoading(true);
+    setLocations([]);
+    setMapCenter(DEFAULT_CENTER);
+    setActiveInfoId(null);
     try {
       const [cfg, data] = await Promise.all([
         fetchMapsConfig(),

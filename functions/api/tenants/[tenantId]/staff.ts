@@ -38,10 +38,11 @@ export async function onRequestPost(
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
 
+  // Team management is an owner/manager action. business_staff must never be
+  // able to add or elevate other staff unless an explicit policy change grants it.
   const access = await requireTenantOwnerAccess(env, auth.user, params.tenantId, [
     'business_owner',
     'business_manager',
-    'business_staff',
   ]);
   if (!access.ok) return access.response;
   if (!env.DB) return errorJson('Database binding is not configured.', 503);

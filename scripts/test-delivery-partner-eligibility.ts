@@ -566,7 +566,11 @@ await test('source guards keep the server authoritative and mutations assignment
   assert.match(hook, /setDeliveryEligible\(data\.deliveryEligible === true\)/);
 
   const hub = read('src/components/DashboardsHub.tsx');
-  assert.match(hub, /getAllowedDashboardTabs\(profile\?\.role, ownedTenants\.length, deliveryEligible\)/);
+  assert.match(
+    hub,
+    /getAllowedDashboardTabs\(profile\?\.role, ownerWorkspaceTenants\.length, deliveryEligible\)/
+  );
+  assert.match(hub, /ownerWorkspaceTenantIds\.includes\(String\(t\.websiteId \|\| ''\)\)/);
   assert.match(hub, /handleUpdateOwnerRiderApproval/);
 
   const access = read('src/lib/dashboardAccess.ts');

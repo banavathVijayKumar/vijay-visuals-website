@@ -13,7 +13,16 @@ import {
   Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { initiateCashfreePlatformCheckout } from '../lib/cashfreeClient';
+import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  PACKAGE_CHECKOUT_BLOCKED_LABEL,
+  PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+} from '../lib/packageCheckoutDisclosure';
+import {
+  formatRecordedAmountInr,
+  maskPaymentReference,
+} from '../lib/paymentDisplay';
+import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { PLUGIN_CATALOG } from '../data/content';
 import {
   AppointmentRecord,
@@ -51,9 +60,11 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
   onNotify,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [sectionError, setSectionError] = useState<string | null>(null);
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
 
   // Payments & Settlements State
-  const [cfStatus, setCfStatus] = useState<{
+  const [gatewayStatus, setGatewayStatus] = useState<{
     configured: boolean;
     mode: string;
     message: string;
@@ -120,8 +131,13 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
     if (staff[0] && !attStaffId) setAttStaffId(staff[0].id);
   }, [staff, attStaffId]);
 
+  useEffect(() => {
+    fetchPaymentReadiness().then(setPaymentReadiness);
+  }, []);
+
   const loadSectionData = useCallback(async () => {
     setLoading(true);
+    setSectionError(null);
     try {
       if (activeSection === 'payments') {
         const [payoutRes, histRes, plansRes] = await Promise.all([
@@ -129,7 +145,6 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
             account: SellerPayoutAccountRecord | null;
             transfers: SellerTransferRecord[];
             codSummary: { codCollectedInr: number; codPendingInr: number };
-            cashfree?: { configured: boolean; mode: string; message: string; webhookConfigured: boolean };
             razorpay?: { configured: boolean; mode: string; message: string; webhookConfigured: boolean };
           }>(`/api/owner/tenants/${tenant.id}/payout-account`),
           apiFetch<{ payments: PlatformPaymentRecord[] }>('/api/payments/platform/history'),
@@ -138,7 +153,7 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
         setSellerAccount(payoutRes.account);
         setTransfers(payoutRes.transfers);
         setCodSummary(payoutRes.codSummary);
-        setCfStatus(payoutRes.cashfree || payoutRes.razorpay || null);
+        setGatewayStatus(payoutRes.razorpay || null);
         setPlatformPayments(histRes.payments);
         setPlans(plansRes.plans);
         if (payoutRes.account) {
@@ -159,10 +174,33 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
       } else if (activeSection === 'finance') {
         const finRes = await apiFetch<{
           records: FinanceRecordItem[];
-          summary: typeof financeSummary;
+          summary: {
+            totalSales?: number;
+            totalExpenses?: number;
+            netProfit?: number;
+            gstPayable?: number;
+            grossSalesInr?: number;
+            totalExpensesInr?: number;
+            totalCreditNotesInr?: number;
+            netProfitEstimateInr?: number;
+            inputGstInr?: number;
+            estimatedOutputGstInr?: number;
+          };
         }>(`/api/owner/tenants/${tenant.id}/finance`);
+        const finSummary = finRes.summary || {};
+        const finiteAmount = (value: unknown): number => {
+          const amount = Number(value);
+          return Number.isFinite(amount) ? amount : 0;
+        };
         setFinanceRecords(finRes.records);
-        setFinanceSummary(finRes.summary);
+        setFinanceSummary({
+          grossSalesInr: finiteAmount(finSummary.totalSales ?? finSummary.grossSalesInr),
+          totalExpensesInr: finiteAmount(finSummary.totalExpenses ?? finSummary.totalExpensesInr),
+          totalCreditNotesInr: finiteAmount(finSummary.totalCreditNotesInr),
+          netProfitEstimateInr: finiteAmount(finSummary.netProfit ?? finSummary.netProfitEstimateInr),
+          inputGstInr: finiteAmount(finSummary.inputGstInr),
+          estimatedOutputGstInr: finiteAmount(finSummary.gstPayable ?? finSummary.estimatedOutputGstInr),
+        });
       } else if (activeSection === 'supply_hr') {
         const supRes = await apiFetch<{
           warehouses: WarehouseRecord[];
@@ -179,7 +217,9 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
         setInstalledPlugins(plugRes.installed);
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to load operations module.');
+      const message = err instanceof Error ? err.message : 'Unable to load operations module.';
+      setSectionError(message);
+      onNotify(message);
     } finally {
       setLoading(false);
     }
@@ -189,29 +229,10 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
     loadSectionData();
   }, [loadSectionData]);
 
-  // Cashfree Checkout for Vijay Visuals Platform Packages
-  const handleBuyPlatformPlan = async (plan: PlatformPlanRecord) => {
-    try {
-      await initiateCashfreePlatformCheckout({
-        planCode: plan.code,
-        planName: `${plan.name} (₹${plan.priceInr.toLocaleString('en-IN')})`,
-        websiteId: String(tenant.id),
-        publishWebsite: true,
-        onSuccess: async () => {
-          onNotify(`Payment verified! ${plan.name} license activated.`);
-          onRefreshTenant();
-          loadSectionData();
-        },
-        onError: (err) => {
-          onNotify(err.message || 'Payment verification failed.');
-        },
-        onDismiss: () => {
-          onNotify('Payment checkout was closed.');
-        },
-      });
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to initialize Cashfree checkout.');
-    }
+  // Platform online checkout stays disabled until Razorpay Live activation
+  // is confirmed and launch is explicitly approved.
+  const handleBuyPlatformPlan = async (_plan: PlatformPlanRecord) => {
+    onNotify('Razorpay online checkout is disabled until Live activation is confirmed and launch is approved.');
   };
 
   const handleSaveSellerKyc = async (e: React.FormEvent) => {
@@ -228,7 +249,7 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
           ifscCode: kycIfsc,
         }),
       });
-      onNotify('Seller bank details submitted for Cashfree Easy Split verification.');
+      onNotify('Seller bank details saved successfully.');
       loadSectionData();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to save KYC details.');
@@ -240,7 +261,7 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
     const rows = financeRecords.map((r) => [
       r.referenceNo,
       r.recordType,
-      `"${r.partyName.replace(/"/g, '""')}"`,
+      `"${String(r.partyName ?? '').replace(/"/g, '""')}"`,
       r.category,
       r.amountInr,
       r.gstRatePct,
@@ -267,7 +288,23 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
     );
   }
 
-  // ==================== 1. PAYMENTS & CASHFREE SETTLEMENTS ====================
+  if (sectionError) {
+    return (
+      <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/20 p-6 text-xs text-rose-300 space-y-3">
+        <p className="font-semibold">{activeSection.replace('_', ' & ')} data could not be loaded.</p>
+        <p className="text-[#C8B8B8]">{sectionError}</p>
+        <button
+          type="button"
+          onClick={() => loadSectionData()}
+          className="rounded-md border border-rose-400/40 px-3 py-1.5 text-rose-200 hover:bg-rose-950/40"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  // ==================== 1. PAYMENTS & SETTLEMENTS ====================
   if (activeSection === 'payments') {
     return (
       <div className="space-y-6">
@@ -276,24 +313,24 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
           <div>
             <p className="text-xs font-semibold text-[#ECC86A] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4" />
-              <span>Cashfree Payment Architecture &amp; Settlement Management</span>
+              <span>Payment & Settlement Management</span>
             </p>
             <p className="text-xs text-[#A3A3B5] mt-1">
-              {cfStatus?.message || 'Checking server-side Cashfree configuration...'}
+              {gatewayStatus?.message || 'Payment processing is currently disabled.'}
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span
               className={`px-3 py-1 rounded border font-mono-tabular ${
-                cfStatus?.configured
+                gatewayStatus?.configured
                   ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-300'
                   : 'border-amber-500/40 bg-amber-950/20 text-amber-300'
               }`}
             >
-              Mode: {(cfStatus?.mode || 'sandbox').toUpperCase()}
+              Mode: {(gatewayStatus?.mode || 'razorpay').toUpperCase()}
             </span>
             <span className="px-3 py-1 rounded border border-[#2A2A38] text-[#B8B8C8]">
-              Webhook: {cfStatus?.webhookConfigured ? 'Verified Secret Set' : 'Secret Pending'}
+              Webhook: {gatewayStatus?.webhookConfigured ? 'Verified Secret Set' : 'Secret Pending'}
             </span>
           </div>
         </div>
@@ -307,7 +344,14 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                 <span>System A · Vijay Visuals Platform Upgrades</span>
               </h3>
               <p className="text-[11px] text-[#8E8EA2] mt-1">
-                Settled to Vijay Visuals merchant account via Cashfree PG. Licenses, PWA add-ons &amp; AI credits activate strictly after server-side HMAC signature verification.
+                {!paymentReadiness.testReady ? (
+                  <>
+                    <span className="font-semibold text-amber-300">{PACKAGE_CHECKOUT_BLOCKED_LABEL}. </span>
+                    {PACKAGE_CHECKOUT_BLOCKED_NOTICE}
+                  </>
+                ) : (
+                  'Preview platform checkout uses Razorpay Test Mode only. Licenses, PWA add-ons & AI credits remain pending until the verified server webhook.'
+                )}
               </p>
             </div>
             <div className="space-y-2.5">
@@ -319,17 +363,31 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                   <div>
                     <p className="font-semibold text-white">{p.name}</p>
                     <p className="text-[11px] text-[#8E8EA2]">
-                      ₹{p.priceInr.toLocaleString('en-IN')} · {p.billingCycle.replace('_', ' ')}
+                      {formatRecordedAmountInr(p.priceInr)} · {p.billingCycle.replace('_', ' ')}
                       {p.includesPwa ? ' · Includes PWA' : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleBuyPlatformPlan(p)}
-                    className="px-3 py-1.5 rounded bg-gold-gradient text-[#08080A] font-semibold shrink-0"
-                  >
-                    Pay via Cashfree
-                  </button>
+                  <div className="w-full max-w-sm shrink-0">
+                    <RazorpayTestCheckout
+                      planCode={p.code}
+                      itemName={p.name}
+                      billingCycle={p.billingCycle === 'yearly' ? 'yearly' : 'monthly'}
+                      purpose="platform_subscription"
+                      disabled={!paymentReadiness.testReady || !p.priceInr}
+                      disabledReason={
+                        !paymentReadiness.testReady
+                          ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
+                          : !p.priceInr
+                            ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                            : 'Razorpay Test checkout is unavailable in this state.'
+                      }
+                      onVerified={() =>
+                        onNotify(
+                          'Razorpay Test signature verified. Platform license activation remains pending until the verified server webhook; do not pay again.'
+                        )
+                      }
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -337,29 +395,41 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
             {platformPayments.length > 0 && (
               <div className="pt-3 border-t border-[#1E1E2B] space-y-2">
                 <p className="text-xs font-semibold text-white">Verified Platform Receipts</p>
-                {platformPayments.slice(0, 5).map((pp) => (
-                  <div key={pp.id} className="flex justify-between text-[11px] text-[#B8B8C8]">
-                    <span>
-                      {pp.receiptNumber} · {pp.planName}
-                    </span>
-                    <span className="font-mono-tabular text-[#ECC86A]">
-                      ₹{pp.amountInr.toLocaleString('en-IN')} ({pp.status})
-                    </span>
-                  </div>
-                ))}
+                {platformPayments.slice(0, 5).map((pp) => {
+                  const rawPayment = pp as unknown as Record<string, unknown>;
+                  const receiptLabel =
+                    pp.receiptNumber ||
+                    String(rawPayment.receipt || '') ||
+                    'Receipt unavailable — data error';
+                  const planLabel =
+                    pp.planName || String(rawPayment.plan_name || '') || 'Plan unavailable — data error';
+                  const amountLabel = formatRecordedAmountInr(
+                    pp.amountInr ?? rawPayment.amount_inr
+                  );
+                  return (
+                    <div key={pp.id} className="flex justify-between text-[11px] text-[#B8B8C8]">
+                      <span>
+                        {receiptLabel} · {planLabel}
+                      </span>
+                      <span className="font-mono-tabular text-[#ECC86A]">
+                        {amountLabel} ({pp.status || 'status unavailable'})
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {/* System B: Seller Payouts & Cashfree Easy Split */}
+          {/* System B: Seller Payouts & Razorpay Easy Split */}
           <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-6 space-y-5">
             <div>
               <h3 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Wallet className="w-4 h-4 text-[#D4AF37]" />
-                <span>System B · Seller Payouts &amp; Cashfree Easy Split</span>
+                <span>System B · Seller Payouts</span>
               </h3>
               <p className="text-[11px] text-[#8E8EA2] mt-1">
-                Storefront customer payments are processed via Cashfree PG. Automated vendor payouts are tracked in the database ledger. Live splits activate upon Cashfree Easy Split addendum execution.
+                Seller payouts are tracked in the database ledger. Automated payouts are currently disabled.
               </p>
             </div>
 
@@ -373,13 +443,13 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
               <div className="rounded-lg border border-[#1F1F2D] bg-[#09090D] p-3">
                 <p className="text-[11px] text-[#8E8EA2]">COD Collected</p>
                 <p className="font-semibold text-emerald-400 font-mono-tabular mt-0.5">
-                  ₹{codSummary.codCollectedInr.toLocaleString('en-IN')}
+                  {formatRecordedAmountInr(codSummary.codCollectedInr)}
                 </p>
               </div>
               <div className="rounded-lg border border-[#1F1F2D] bg-[#09090D] p-3">
                 <p className="text-[11px] text-[#8E8EA2]">COD Pending</p>
                 <p className="font-semibold text-amber-300 font-mono-tabular mt-0.5">
-                  ₹{codSummary.codPendingInr.toLocaleString('en-IN')}
+                  {formatRecordedAmountInr(codSummary.codPendingInr)}
                 </p>
               </div>
             </div>
@@ -438,13 +508,13 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                 type="submit"
                 className="w-full py-2.5 rounded-md bg-gold-gradient text-[#08080A] font-semibold"
               >
-                Submit Bank Details for Cashfree Easy Split Settlement
+                Submit Seller Bank Details
               </button>
             </form>
 
             {transfers.length > 0 && (
               <div className="pt-3 border-t border-[#1E1E2B] space-y-1.5 text-[11px]">
-                <p className="font-semibold text-white">Cashfree Settlement Ledger</p>
+                <p className="font-semibold text-white">Seller Settlement Ledger</p>
                 {transfers.slice(0, 5).map((tr) => (
                   <div key={tr.id} className="flex justify-between text-[#B8B8C8]">
                     <span>
@@ -572,11 +642,15 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                     <select
                       value={lead.stage}
                       onChange={async (e) => {
-                        await apiFetch(`/api/owner/crm/${lead.id}`, {
-                          method: 'PATCH',
-                          body: JSON.stringify({ stage: e.target.value }),
-                        });
-                        loadSectionData();
+                        try {
+                          await apiFetch(`/api/owner/crm/${lead.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ stage: e.target.value }),
+                          });
+                          loadSectionData();
+                        } catch (err) {
+                          onNotify(err instanceof Error ? err.message : 'Unable to update lead stage.');
+                        }
                       }}
                       className="rounded border border-[#2A2A38] bg-[#101018] px-2 py-1 text-[11px] text-[#ECC86A]"
                     >
@@ -595,11 +669,15 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                       <button
                         type="button"
                         onClick={async () => {
-                          await apiFetch(`/api/owner/crm/${lead.id}`, {
-                            method: 'PATCH',
-                            body: JSON.stringify({ loyaltyPoints: lead.loyaltyPoints + 50 }),
-                          });
-                          loadSectionData();
+                          try {
+                            await apiFetch(`/api/owner/crm/${lead.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ loyaltyPoints: lead.loyaltyPoints + 50 }),
+                            });
+                            loadSectionData();
+                          } catch (err) {
+                            onNotify(err instanceof Error ? err.message : 'Unable to update loyalty points.');
+                          }
                         }}
                         className="text-[#ECC86A] hover:underline"
                       >
@@ -608,11 +686,15 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                       <button
                         type="button"
                         onClick={async () => {
-                          await apiFetch(`/api/owner/crm/${lead.id}`, {
-                            method: 'PATCH',
-                            body: JSON.stringify({ unsubscribed: !lead.unsubscribed }),
-                          });
-                          loadSectionData();
+                          try {
+                            await apiFetch(`/api/owner/crm/${lead.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ unsubscribed: !lead.unsubscribed }),
+                            });
+                            loadSectionData();
+                          } catch (err) {
+                            onNotify(err instanceof Error ? err.message : 'Unable to update marketing consent.');
+                          }
                         }}
                         className="text-[#A3A3B5] hover:text-white"
                       >
@@ -651,19 +733,24 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                     <select
                       value={ap.status}
                       onChange={async (e) => {
-                        await apiFetch(`/api/owner/appointments/${ap.id}`, {
-                          method: 'PATCH',
-                          body: JSON.stringify({ status: e.target.value }),
-                        });
-                        onNotify('Booking status updated.');
-                        loadSectionData();
+                        try {
+                          await apiFetch(`/api/owner/appointments/${ap.id}`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ status: e.target.value }),
+                          });
+                          onNotify('Booking status updated.');
+                          loadSectionData();
+                        } catch (err) {
+                          onNotify(err instanceof Error ? err.message : 'Unable to update booking status.');
+                        }
                       }}
                       className="rounded border border-[#2A2A38] bg-[#101018] px-2 py-1 text-[11px] text-[#ECC86A]"
                     >
+                      <option value="pending">Pending</option>
                       <option value="confirmed">Confirmed</option>
-                      <option value="rescheduled">Rescheduled</option>
                       <option value="completed">Completed</option>
                       <option value="cancelled">Cancelled</option>
+                      <option value="no_show">No Show</option>
                     </select>
                   </div>
                   {ap.notes && <p className="text-[11px] text-[#8E8EA2]">{ap.notes}</p>}
@@ -684,25 +771,25 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
           <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-4">
             <p className="text-[#8E8EA2]">Gross Store Sales</p>
             <p className="text-lg font-bold text-white font-mono-tabular mt-1">
-              ₹{financeSummary.grossSalesInr.toLocaleString('en-IN')}
+              {formatRecordedAmountInr(financeSummary.grossSalesInr)}
             </p>
           </div>
           <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-4">
             <p className="text-[#8E8EA2]">Recorded Expenses</p>
             <p className="text-lg font-bold text-amber-300 font-mono-tabular mt-1">
-              ₹{financeSummary.totalExpensesInr.toLocaleString('en-IN')}
+              {formatRecordedAmountInr(financeSummary.totalExpensesInr)}
             </p>
           </div>
           <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-4">
             <p className="text-[#8E8EA2]">Estimated Net Profit</p>
             <p className="text-lg font-bold text-emerald-400 font-mono-tabular mt-1">
-              ₹{financeSummary.netProfitEstimateInr.toLocaleString('en-IN')}
+              {formatRecordedAmountInr(financeSummary.netProfitEstimateInr)}
             </p>
           </div>
           <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-4">
             <p className="text-[#8E8EA2]">GST Output / Input</p>
             <p className="text-sm font-bold text-[#ECC86A] font-mono-tabular mt-1">
-              ₹{financeSummary.estimatedOutputGstInr.toLocaleString('en-IN')} / ₹{financeSummary.inputGstInr.toLocaleString('en-IN')}
+              {formatRecordedAmountInr(financeSummary.estimatedOutputGstInr)} / {formatRecordedAmountInr(financeSummary.inputGstInr)}
             </p>
           </div>
         </div>
@@ -825,7 +912,7 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                       </p>
                     </div>
                     <p className="font-mono-tabular font-semibold text-[#ECC86A]">
-                      ₹{r.amountInr.toLocaleString('en-IN')}
+                      {formatRecordedAmountInr(r.amountInr)}
                     </p>
                   </div>
                 ))
@@ -850,13 +937,17 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiFetch(`/api/owner/tenants/${tenant.id}/warehouses`, {
-                method: 'POST',
-                body: JSON.stringify({ name: whName, city: whCity, capacityUnits: whCap }),
-              });
-              setWhName('');
-              onNotify('Warehouse added.');
-              loadSectionData();
+              try {
+                await apiFetch(`/api/owner/tenants/${tenant.id}/warehouses`, {
+                  method: 'POST',
+                  body: JSON.stringify({ name: whName, city: whCity, capacityUnits: whCap }),
+                });
+                setWhName('');
+                onNotify('Warehouse added.');
+                loadSectionData();
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : 'Unable to add warehouse.');
+              }
             }}
             className="space-y-2"
           >
@@ -907,15 +998,19 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiFetch(`/api/owner/tenants/${tenant.id}/suppliers`, {
-                method: 'POST',
-                body: JSON.stringify({ name: supName, contactPhone: supPhone, gstin: supGstin }),
-              });
-              setSupName('');
-              setSupPhone('');
-              setSupGstin('');
-              onNotify('Supplier added.');
-              loadSectionData();
+              try {
+                await apiFetch(`/api/owner/tenants/${tenant.id}/suppliers`, {
+                  method: 'POST',
+                  body: JSON.stringify({ name: supName, contactPhone: supPhone, gstin: supGstin }),
+                });
+                setSupName('');
+                setSupPhone('');
+                setSupGstin('');
+                onNotify('Supplier added.');
+                loadSectionData();
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : 'Unable to add supplier.');
+              }
             }}
             className="space-y-2"
           >
@@ -967,17 +1062,21 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await apiFetch(`/api/owner/tenants/${tenant.id}/attendance`, {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    staffId: attStaffId,
-                    status: attStatus,
-                    salaryPaidInr: Number(attSalary) || 0,
-                  }),
-                });
-                setAttSalary(0);
-                onNotify('Staff attendance/salary recorded.');
-                loadSectionData();
+                try {
+                  await apiFetch(`/api/owner/tenants/${tenant.id}/attendance`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      staffId: attStaffId,
+                      status: attStatus,
+                      salaryPaidInr: Number(attSalary) || 0,
+                    }),
+                  });
+                  setAttSalary(0);
+                  onNotify('Staff attendance/salary recorded.');
+                  loadSectionData();
+                } catch (err) {
+                  onNotify(err instanceof Error ? err.message : 'Unable to record attendance.');
+                }
               }}
               className="space-y-2"
             >
@@ -1053,7 +1152,9 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
 
         <div className="space-y-3">
           {PLUGIN_CATALOG.map((plug) => {
-            const installed = installedPlugins.find((p) => p.pluginCode === plug.code);
+            const installed = installedPlugins.find(
+              (p) => String(p.pluginCode || (p as any).code || '') === plug.code
+            );
             return (
               <div key={plug.code} className="rounded-lg border border-[#1F1F2D] bg-[#09090D] p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
@@ -1087,17 +1188,23 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                   <button
                     type="button"
                     onClick={async () => {
-                      await apiFetch(`/api/owner/tenants/${tenant.id}/plugins`, {
-                        method: 'POST',
-                        body: JSON.stringify({
-                          pluginCode: plug.code,
-                          trackingId: pluginDraftConfig[plug.code] || '',
-                          endpointUrl: pluginDraftConfig[plug.code] || '',
-                          enabled: true,
-                        }),
-                      });
-                      onNotify(`${plug.name} saved.`);
-                      loadSectionData();
+                      try {
+                        const configValue = pluginDraftConfig[plug.code] || '';
+                        await apiFetch(`/api/owner/tenants/${tenant.id}/plugins`, {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            pluginCode: plug.code,
+                            pluginName: plug.name,
+                            permissionScope: plug.permissionScope,
+                            configJson: JSON.stringify({ value: configValue }),
+                            enabled: true,
+                          }),
+                        });
+                        onNotify(`${plug.name} saved.`);
+                        loadSectionData();
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : 'Unable to save plugin configuration.');
+                      }
                     }}
                     className="px-3 py-1.5 rounded bg-gold-gradient text-[#08080A] font-semibold"
                   >

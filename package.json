@@ -21,14 +21,11 @@
     "test:customer-experience": "tsx scripts/test-customer-pricing-experience.ts",
     "test:email-verification": "tsx scripts/test-email-verification-reliability.ts",
     "test:gmail-oauth": "tsx scripts/test-gmail-oauth-provider.ts",
-    "test:cashfree-safety": "tsx scripts/test-cashfree-safety-fixes.ts",
-    "test:cashfree-webhook-freshness": "tsx scripts/test-cashfree-webhook-freshness.ts",
-    "test:cashfree-hardening": "tsx scripts/test-cashfree-payment-hardening.ts",
     "test:backup-restore": "tsx scripts/test-preview-backup-restore.ts",
-    "test:cashfree-security": "node scripts/test-cashfree-security.cjs",
-    "test:cashfree-architecture": "tsx scripts/test-cashfree-only-architecture.ts",
     "test:sandbox-payment": "tsx scripts/test-sandbox-payment-flow.ts",
     "test:preview-targeted-fixes": "tsx scripts/test-preview-targeted-fixes.ts",
+    "test:razorpay-preview": "tsx scripts/test-razorpay-preview-integration.ts",
+    "test:razorpay-checkout": "tsx scripts/test-razorpay-checkout-ui.ts",
     "test:admin-domains": "tsx scripts/test-admin-domain-management-contract.ts",
     "test:supabase-role-lockdown": "tsx scripts/test-supabase-role-lockdown.ts",
     "test:delivery-eligibility": "tsx scripts/test-delivery-partner-eligibility.ts",
@@ -40,6 +37,9 @@
     "test:video-showcase": "tsx scripts/test-video-showcase.ts",
     "test:our-platform": "tsx scripts/test-our-platform-section.ts",
     "test:support-policy": "tsx scripts/test-support-policy-completion.ts",
+    "test:gst-unregistered": "tsx scripts/test-gst-unregistered-config.ts",
+    "test:direct-seller-architecture": "tsx scripts/test-direct-seller-payment-architecture.ts",
+    "test:seller-owned-payment": "tsx scripts/test-seller-owned-payment-remediation.ts",
     "test:custom-pages": "tsx scripts/test-custom-pages.ts",
     "test:service-return": "tsx scripts/test-service-return-completion.ts",
     "test:template-visuals": "tsx scripts/test-template-visual-completion.ts",
@@ -72,6 +72,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -80,6 +81,6 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "wrangler": "^4.169.1"
   }
 }

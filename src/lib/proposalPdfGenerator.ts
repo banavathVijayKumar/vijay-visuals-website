@@ -471,7 +471,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
           { name: '2. Mobile Responsive Architecture', whatItDoes: 'Fluid adaptation across smartphones, tablets, and desktops.', customerBenefit: 'Fluid, accessible browsing experience tailored for all modern mobile and desktop screens.', individualValueInr: 800 },
           { name: '3. Product Catalog & Categories', whatItDoes: 'Organized product and menu showcase with prices, variants, photos, and descriptions.', customerBenefit: 'Customers can quickly browse items and understand offerings and pricing with zero confusion.', individualValueInr: 1000 },
           { name: '4. Shopping Cart & Frictionless Checkout', whatItDoes: 'Real-time item additions, instant quantity updates, promo coupons, and address capture.', customerBenefit: 'Frictionless purchasing process minimizing abandoned carts and maximizing order completions.', individualValueInr: 1000 },
-          { name: '5. Cashfree Payment Gateway Integration', whatItDoes: 'Full payment processing with UPI (Google Pay, PhonePe, Paytm), Dynamic QR, Cards, and Net Banking.', customerBenefit: 'Secure, reliable payments with direct bank settlements and real-time server-side verification.', individualValueInr: 1000 },
+          { name: '5. Razorpay Payment Gateway Integration', whatItDoes: 'Full payment processing with UPI (Google Pay, PhonePe, Paytm), Dynamic QR, Cards, and Net Banking.', customerBenefit: 'Secure, reliable payments with direct bank settlements and real-time server-side verification.', individualValueInr: 1000 },
           { name: '6. Business Owner Dashboard (Self-Editing Portal)', whatItDoes: 'Dedicated private management portal to update menu/products, edit prices, upload photos, and view orders.', customerBenefit: 'Complete operational independence — update your business anytime with zero ongoing developer costs.', individualValueInr: 1000 },
           { name: '7. WhatsApp Business Integration', whatItDoes: 'Direct click-to-chat WhatsApp inquiry buttons and instant order alerts.', customerBenefit: 'Direct personal interaction with customers on India’s #1 messaging platform.', individualValueInr: 400 },
           { name: '8. Ethical Local SEO & Search Readiness', whatItDoes: 'Search-friendly meta tags, sitemap.xml, robots.txt, and local area/city targeting.', customerBenefit: 'Helps local customers discover the business on Google searches with ethical technical hygiene.', individualValueInr: 500 },
@@ -569,7 +569,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
             <td style="text-align: center;"><span class="badge badge-included">Included</span></td>
           </tr>
           <tr>
-            <td><strong>5. Cashfree Payment Gateway</strong></td>
+            <td><strong>5. Razorpay Payment Gateway</strong></td>
             <td style="text-align: right; color: #ECC86A; font-weight: 600;">₹1,000</td>
             <td style="font-size: 8.5px; color: #B0B0C4;">UPI, Dynamic QR, Visa/Mastercard/RuPay & Banks</td>
             <td style="font-size: 8.5px; color: #10B981;">Direct, secure bank settlements with server-side verification</td>
@@ -640,14 +640,14 @@ export function generateProposalHtml(p: ProposalRecord): string {
           <img src="${OFFICIAL_VV_LOGO_BASE64}" alt="VIJAY VISUALS" class="header-logo-img" />
           <div class="header-logo-text">VIJAY VISUALS</div>
           <div style="color: #4A4A60;">·</div>
-          <div class="header-meta">Section 04 · Storefront & Cashfree Payment Architecture</div>
+          <div class="header-meta">Section 04 · Storefront & Razorpay Payment Architecture</div>
         </div>
         <div class="header-meta">Proposal #${proposalNumber}</div>
       </div>
 
       <div style="margin-bottom: 12px;">
         <div style="font-size: 9px; text-transform: uppercase; color: #D4AF37; font-weight: 600; letter-spacing: 1.5px;">Checkout & Conversion</div>
-        <h2 style="font-size: 19px; font-weight: 700; color: #FFFFFF; margin: 2px 0 4px 0;">Seamless Cashfree Payments for ${businessName}</h2>
+        <h2 style="font-size: 19px; font-weight: 700; color: #FFFFFF; margin: 2px 0 4px 0;">Seamless Razorpay Payments for ${businessName}</h2>
         <p style="font-size: 9.5px; color: #A0A0B8; margin: 0;">
           Give your customers the most trusted and convenient payment methods in India. All transactions settle directly into your merchant bank account with real-time server-side verification:
         </p>
@@ -698,7 +698,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
       </div>
 
       <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 6px; padding: 10px; font-size: 9px; color: #B0E4D2;">
-        <strong>Merchant Account Ownership:</strong> Payments are processed via your own registered Cashfree merchant account. Vijay Visuals never holds your customer funds or intercepts settlements.
+        <strong>Merchant Account Ownership:</strong> Payments are processed via your own registered Razorpay merchant account. Vijay Visuals never holds your customer funds or intercepts settlements.
       </div>
     </div>
 
@@ -806,7 +806,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
               ✓ Responsive design where supported<br>
               ✓ Core website sections<br>
               ✓ Product catalogue and cart where configured<br>
-              ✓ Cashfree checkout where configured<br>
+              ✓ Razorpay checkout where configured<br>
               ✓ Business Owner Dashboard<br>
               ✓ WhatsApp enquiry with business number<br>
               ✓ Contact map and basic SEO fields where configured<br>
@@ -886,7 +886,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
           </div>
           <div style="background: #161622; padding: 10px; border-radius: 6px; border: 1px solid #252538;">
             <div style="color: #D4AF37; font-weight: 700; font-size: 10px; margin-bottom: 4px;">✓ Payments, Control & Infrastructure</div>
-            • Cashfree Payment Gateway (UPI, Dynamic QR, Cards, NetBanking)<br>
+            • Razorpay Payment Gateway (UPI, Dynamic QR, Cards, NetBanking)<br>
             • Dedicated Business Owner Dashboard for self-editing & pricing<br>
             • Static hosting on Cloudflare Pages where configured<br>
             • Basic SEO fields, structured metadata and XML sitemap where configured<br>
@@ -966,8 +966,8 @@ export function generateProposalHtml(p: ProposalRecord): string {
         </div>
         <div style="background: #12121C; border: 1px solid #222232; border-radius: 6px; padding: 8px 12px; display: flex; justify-content: space-between;">
           <div>
-            <strong style="color: #FFFFFF;">4. Cashfree Payment Gateway Charges</strong>
-            <div style="color: #8E8EA2;">Zero platform commission. Standard payment gateway processing charges apply as per your merchant agreement directly with Cashfree.</div>
+            <strong style="color: #FFFFFF;">4. Razorpay Payment Gateway Charges</strong>
+            <div style="color: #8E8EA2;">Zero platform commission. Standard payment gateway processing charges apply as per your merchant agreement directly with Razorpay.</div>
           </div>
           <div style="color: #B0B0C4;">As Per Merchant Terms</div>
         </div>
@@ -1010,7 +1010,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
         <div style="font-size: 10px; text-transform: uppercase; color: #D4AF37; font-weight: 600; letter-spacing: 2px;">Ready to Launch</div>
         <h2 style="font-size: 26px; font-weight: 800; color: #FFFFFF; margin: 4px 0 8px 0;">Authorize & Begin Development</h2>
         <p style="font-size: 11px; color: #A0A0B8; max-width: 480px; margin: 0 auto; line-height: 1.5;">
-          Review the proposal terms, approve online using your secure link, and proceed with verified Cashfree payment. Work starts after written scope confirmation and payment verification.
+          Review the proposal terms, approve online using your secure link, and proceed with verified Razorpay payment. Work starts after written scope confirmation and payment verification.
         </p>
       </div>
 
@@ -1034,7 +1034,7 @@ export function generateProposalHtml(p: ProposalRecord): string {
           </div>
           <div style="display: flex; gap: 8px; margin-bottom: 6px;">
             <span style="color: #D4AF37; font-weight: 700;">Step 2:</span>
-            <span>Authorize secure payment via Cashfree Payments (UPI / QR / Cards / NetBanking).</span>
+            <span>Authorize secure payment via Razorpay Payments (UPI / QR / Cards / NetBanking).</span>
           </div>
           <div style="display: flex; gap: 8px;">
             <span style="color: #D4AF37; font-weight: 700;">Step 3:</span>

@@ -47,7 +47,8 @@ export const OwnerOrderDetailModal: React.FC<OwnerOrderDetailModalProps> = ({
 
   let items: any[] = [];
   try {
-    items = JSON.parse(order.itemsJson || '[]');
+    const parsed = JSON.parse(order.itemsJson || '[]');
+    items = Array.isArray(parsed) ? parsed.filter(Boolean) : [];
   } catch {
     items = [];
   }
@@ -259,7 +260,7 @@ export const OwnerOrderDetailModal: React.FC<OwnerOrderDetailModalProps> = ({
               )}
               {order.paymentStatus === 'paid' && (
                 <span className="text-[10px] text-[#8E8EA2]">
-                  Refunds require a verified Cashfree refund flow.
+                  Refunds require a verified original payment-provider refund flow.
                 </span>
               )}
             </div>
@@ -335,7 +336,7 @@ export const OwnerOrderDetailModal: React.FC<OwnerOrderDetailModalProps> = ({
           <div className="rounded-xl border border-amber-500/40 bg-amber-950/15 p-4 space-y-2.5">
             <p className="font-semibold text-amber-200">Pending Return Request</p>
             <p className="text-[11px] text-[#C8C8D8]">
-              Approving restores stock and closes the order. It does not move money; any refund must be completed through a verified Cashfree refund flow.
+              Approving restores stock and closes the order. It does not move money; any refund must be completed through a verified original payment-provider refund flow.
             </p>
             <input
               type="text"

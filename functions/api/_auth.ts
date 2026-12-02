@@ -83,7 +83,7 @@ export function getSupabaseConfig(env: CloudflareEnv): { url: string; anonKey: s
   return { url, anonKey };
 }
 
-function mapSupabaseRoleToPlatformRole(rawRole: string): PlatformRole {
+export function mapSupabaseRoleToPlatformRole(rawRole: string): PlatformRole {
   const role = (rawRole || 'customer').trim().toLowerCase();
   // A raw Supabase profile string can never grant platform Owner. The only
   // authoritative grant is the singleton D1 row checked in requireUser().
@@ -382,7 +382,31 @@ export async function requireOwner(request: Request, env: CloudflareEnv): Promis
   if (!auth.user.isOwner) {
     return {
       ok: false,
-      response: errorJson('Business Owner privileges are required for this action.', 403),
+      response: errorJson('Platform Owner privileges are required for this action.', 403),
+    };
+  }
+  return auth;
+}
+
+/**
+ * Verified-email enforcement. Money-movement and entitlement-changing routes
+ * must opt in explicitly. A verified Supabase session is required before any
+ * payment or activation state can be created.
+ */
+export function verifiedEmailGuard(user: AuthenticatedUser): boolean {
+  return user.emailVerified === true;
+}
+
+export async function requireVerifiedEmail(
+  request: Request,
+  env: CloudflareEnv
+): Promise<AuthResult> {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth;
+  if (!verifiedEmailGuard(auth.user)) {
+    return {
+      ok: false,
+      response: errorJson('A verified email address is required for this action.', 403),
     };
   }
   return auth;

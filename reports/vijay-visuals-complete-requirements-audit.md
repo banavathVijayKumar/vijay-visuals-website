@@ -450,7 +450,7 @@ No implementation, commit, push, merge or deployment should begin until Vijay an
 
 Sections 1–9 remain the point-in-time **read-only audit record**. Vijay subsequently gave one consolidated implementation authorization, so the Telugu questionnaire in Section 7 is **resolved and must not be asked again**. This section supersedes the earlier checklist rows listed below. It uses only the final classifications: **VERIFIED COMPLETE**, **COMPLETED LOCALLY**, **PREVIEW VERIFIED**, **PARTIALLY COMPLETE**, **EXTERNAL BLOCKED**, **OWNER INPUT REQUIRED**, **NOT TESTED**, and **FUTURE ROADMAP**.
 
-No Production, Cashfree Live, DNS/SSL, migration application, commit, push, merge or deployment occurred. The audited Preview deployment `6b5d3e96-0acd-45b1-83d2-5de3194d5157` is unchanged; all new work is local and uncommitted.
+At the time of this audit section, no Production, Cashfree Live, DNS/SSL, migration application, commit, push, merge or deployment had occurred. Vijay later gave explicit Preview-only authorization; the work was committed (`6164024`), pushed to the approved Preview branch and deployed as Preview deployment `f883961f-0934-446d-972c-17853dc0a39d`, and Preview D1 migrations `0027`/`0028` were applied. Production remains untouched. See `reports/final-vijay-visuals-implementation-completion.md` section 8.
 
 | Earlier audit gap | Superseding classification | Resolution / remaining boundary |
 |---|---|---|

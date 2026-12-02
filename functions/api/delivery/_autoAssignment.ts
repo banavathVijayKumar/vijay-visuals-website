@@ -113,7 +113,7 @@ async function notifyNoEligibleRider(
 
 /**
  * Assigns one paid order to the best currently eligible rider. Safe to call
- * from both Cashfree verification and the webhook: order_id is UNIQUE and the
+ * from both payment verification and the webhook: order_id is UNIQUE and the
  * insert is OR IGNORE, so only the first caller can create the assignment.
  */
 export async function autoAssignPaidOrder(

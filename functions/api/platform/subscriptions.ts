@@ -5,6 +5,13 @@
 
 import { requireAdmin, requireUser, requireWebsiteAccess } from '../_auth';
 import { PagesContext, errorJson, json, parseJsonBody, sanitizeText, writeAuditLog } from '../_shared';
+import { isTemplatePlanCode } from '../_planTiers';
+import { getPlatformGstConfig } from '../_gst';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  resolveEffectiveGstPercent,
+} from '../../../src/lib/gstConfig';
 
 interface PlanRow {
   code: string;
@@ -27,6 +34,11 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
+  const platformGst = await getPlatformGstConfig(env);
+  const effectiveGstPercent = resolveEffectiveGstPercent(
+    platformGst.registrationStatus,
+    platformGst.taxRatePercent
+  );
   const plansRes = await env.DB.prepare(
     'SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY monthly_price_inr ASC'
   ).all<PlanRow>();
@@ -40,10 +52,12 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         return [];
       }
     })(),
-    monthlyGstInr: Math.round((p.monthly_price_inr * p.gst_percent) / 100),
-    monthlyTotalInr: p.monthly_price_inr + Math.round((p.monthly_price_inr * p.gst_percent) / 100),
-    yearlyGstInr: Math.round((p.yearly_price_inr * p.gst_percent) / 100),
-    yearlyTotalInr: p.yearly_price_inr + Math.round((p.yearly_price_inr * p.gst_percent) / 100),
+    gstRegistrationStatus: platformGst.registrationStatus,
+    effectiveGstPercent,
+    monthlyGstInr: Math.round((p.monthly_price_inr * effectiveGstPercent) / 100),
+    monthlyTotalInr: p.monthly_price_inr + Math.round((p.monthly_price_inr * effectiveGstPercent) / 100),
+    yearlyGstInr: Math.round((p.yearly_price_inr * effectiveGstPercent) / 100),
+    yearlyTotalInr: p.yearly_price_inr + Math.round((p.yearly_price_inr * effectiveGstPercent) / 100),
   }));
 
   const url = new URL(request.url);
@@ -73,6 +87,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   return json({
     billingSeparationNotice:
       'Vijay Visuals subscription fees (one-time setup + recurring SaaS plan) are billed separately from your customer store sales, which settle to your business account. Applicable taxes will be confirmed before payment.',
+    gst: {
+      registrationStatus: platformGst.registrationStatus,
+      taxRatePercent: effectiveGstPercent,
+      taxNote:
+        effectiveGstPercent > 0
+          ? 'GST is charged only at the explicit configured rate.'
+          : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
+    },
     plans,
     activeSubscription,
   });
@@ -118,10 +140,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     .first<PlanRow>();
   if (!plan) return errorJson('Selected subscription plan does not exist.', 404);
 
+  const platformGst = await getPlatformGstConfig(env);
+  const effectiveGstPercent = resolveEffectiveGstPercent(
+    platformGst.registrationStatus,
+    platformGst.taxRatePercent
+  );
   const recurringBase = billingCycle === 'yearly' ? plan.yearly_price_inr : plan.monthly_price_inr;
   const setupFee = plan.setup_fee_inr;
   const taxableSubtotal = recurringBase + setupFee;
-  const gstAmount = Math.round((taxableSubtotal * plan.gst_percent) / 100);
+  const gstAmount = Math.round((taxableSubtotal * effectiveGstPercent) / 100);
   const totalAmount = taxableSubtotal + gstAmount;
 
   // Honest status: never activate paid subscription without verified payment; allow trial or Super Admin override
@@ -132,7 +159,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     `INSERT INTO tenant_subscriptions
       (website_id, owner_id, plan_code, billing_cycle, status, base_amount_inr, gst_amount_inr,
        total_amount_inr, setup_fee_inr, payment_gateway, current_period_start, current_period_end, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'cashfree', datetime('now'), datetime('now', ?), datetime('now'), datetime('now'))`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'razorpay', datetime('now'), datetime('now', ?), datetime('now'), datetime('now'))`
   )
     .bind(
       websiteId,
@@ -157,8 +184,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         billingCycle,
         oneTimeSetupFeeInr: setupFee,
         recurringPlanFeeInr: recurringBase,
-        gstPercent: plan.gst_percent,
+        gstRegistrationStatus: platformGst.registrationStatus,
+        gstPercent: effectiveGstPercent,
         gstAmountInr: gstAmount,
+        gstCharged: effectiveGstPercent > 0 && gstAmount > 0,
+        taxDocumentType: effectiveGstPercent > 0 ? 'tax_invoice' : 'commercial_invoice',
+        taxNote:
+          effectiveGstPercent > 0
+            ? `GST ${effectiveGstPercent}% charged at the configured rate.`
+            : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
         grandTotalInr: totalAmount,
       },
       canPublish: auth.user.isSuperAdmin,
@@ -166,7 +200,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       paymentRequiredForLiveRenewal: !auth.user.isSuperAdmin,
       message: auth.user.isSuperAdmin
         ? `Super Admin activated ${plan.name} (${billingCycle}) plan.`
-        : `Started ${plan.name} (${billingCycle}) in trial mode. You can save and privately preview your website. Complete verified Cashfree checkout before publishing it live.`,
+        : `Started ${plan.name} (${billingCycle}) in trial mode. You can save and privately preview your website. Complete verified Razorpay checkout before publishing it live.`,
     },
     201
   );
@@ -197,6 +231,12 @@ export async function onRequestPut(context: PagesContext): Promise<Response> {
     .bind(code)
     .first<PlanRow>();
   if (!existing) return errorJson('Plan code not found.', 404);
+  if (isTemplatePlanCode(code)) {
+    return errorJson(
+      'Template prices are Owner-only. Use /api/platform-owner/template-pricing.',
+      403
+    );
+  }
 
   await env.DB.prepare(
     `UPDATE subscription_plans

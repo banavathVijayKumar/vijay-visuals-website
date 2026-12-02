@@ -1,6 +1,11 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
 import { maskPaymentReference } from '../lib/paymentDisplay';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  parseGstSnapshot,
+} from '../lib/gstConfig';
 import { OrderItemLine, OrderRecord } from '../types/platform';
 
 interface InvoiceModalProps {
@@ -14,17 +19,46 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
 
   let items: OrderItemLine[] = [];
   try {
-    items = JSON.parse(order.itemsJson || '[]');
+    const parsed = JSON.parse(order.itemsJson || '[]');
+    items = Array.isArray(parsed)
+      ? parsed.filter(Boolean).map((line: any) => {
+          const unitPrice = Number(line?.unitPrice);
+          const lineTotal = Number(line?.lineTotal);
+          return {
+            ...line,
+            name: String(line?.name ?? 'Item'),
+            variant: String(line?.variant ?? ''),
+            quantity: Number.isFinite(Number(line?.quantity)) ? Number(line.quantity) : 0,
+            unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
+            lineTotal: Number.isFinite(lineTotal) ? lineTotal : 0,
+          } as OrderItemLine;
+        })
+      : [];
   } catch {
     items = [];
   }
+
+  const snapshot = parseGstSnapshot(order.taxSnapshotJson);
+  const registrationStatus = snapshot?.registrationStatus || 'NOT_REGISTERED';
+  const paymentStatus = String(order.paymentStatus || '').toLowerCase();
+  const verifiedPaid = ['paid', 'settled', 'captured', 'success'].includes(paymentStatus);
+  const gstCharged = Boolean(snapshot?.gstCharged);
+  const isTaxInvoice =
+    snapshot?.documentType === 'tax_invoice' &&
+    Boolean(snapshot?.taxRegistrationId) &&
+    verifiedPaid;
+  const documentTitle = isTaxInvoice ? 'Tax Invoice' : 'Commercial Invoice';
+  const legacyStoredTax = !snapshot && Number(order.gstAmount) > 0 ? Number(order.gstAmount) : 0;
+  const taxNote = gstCharged
+    ? 'GST charged at the seller-configured rate.'
+    : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
       <div className="w-full max-w-2xl rounded-xl border border-[#2A2A38] bg-[#101016] text-[#E8E8ED] overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#222230]">
           <h3 className="font-luxury text-base font-semibold text-white">
-            Tax Invoice · {order.invoiceNumber}
+            {documentTitle} · {order.invoiceNumber}
           </h3>
           <div className="flex items-center gap-2">
             <button
@@ -39,7 +73,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
               type="button"
               onClick={onClose}
               className="p-1.5 text-[#8B8B9C] hover:text-white"
-              aria-label="Close invoice"
+              aria-label="Close document"
             >
               <X className="w-4 h-4" />
             </button>
@@ -50,10 +84,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
           <div className="flex flex-wrap justify-between gap-4 border-b border-[#222230] pb-4">
             <div>
               <p className="font-luxury text-lg font-bold text-[#ECC86A]">{tenantName}</p>
-              <p className="text-xs text-[#8E8EA0] mt-0.5">Tax Invoice</p>
+              <p className="text-xs text-[#8E8EA0] mt-0.5">{documentTitle}</p>
+              {registrationStatus === 'NOT_REGISTERED' && (
+                <p className="text-[10px] text-[#8E8EA0] mt-0.5">{GST_NOT_CHARGED_NOTE}</p>
+              )}
+              {isTaxInvoice && snapshot?.taxRegistrationId && (
+                <p className="text-[10px] text-[#8E8EA0] mt-0.5">
+                  GSTIN: {snapshot.taxRegistrationId}
+                </p>
+              )}
             </div>
             <div className="text-right text-xs font-mono-tabular">
-              <p className="text-white">Invoice: {order.invoiceNumber}</p>
+              <p className="text-white">Document: {order.invoiceNumber}</p>
               <p className="text-[#8E8EA0]">Order: {order.orderNumber}</p>
               <p className="text-[#8E8EA0]">Date: {new Date(order.createdAt).toLocaleDateString('en-IN')}</p>
             </div>
@@ -61,7 +103,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
-              <p className="text-[#8E8EA0] mb-1">Billed & Shipped To</p>
+              <p className="text-[#8E8EA0] mb-1">Billed &amp; Shipped To</p>
               <p className="text-white font-semibold">{order.customerName}</p>
               <p className="text-[#B4B4C4]">{order.customerPhone}</p>
               {order.customerEmail && <p className="text-[#B4B4C4]">{order.customerEmail}</p>}
@@ -112,6 +154,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
                 <span className="font-mono-tabular">-₹{order.discount.toLocaleString('en-IN')}</span>
               </div>
             )}
+            {gstCharged && (
+              <div className="flex justify-between text-[#A3A3B5]">
+                <span>GST</span>
+                <span className="font-mono-tabular">₹{(snapshot?.gstAmountInr || 0).toLocaleString('en-IN')}</span>
+              </div>
+            )}
+            {legacyStoredTax > 0 && (
+              <div className="flex justify-between text-amber-400">
+                <span>Stored tax (legacy, unverified)</span>
+                <span className="font-mono-tabular">₹{legacyStoredTax.toLocaleString('en-IN')}</span>
+              </div>
+            )}
             <div className="flex justify-between text-[#A3A3B5]">
               <span>Delivery Fee</span>
               <span className="font-mono-tabular">₹{order.deliveryFee.toLocaleString('en-IN')}</span>
@@ -120,6 +174,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
               <span>Grand Total (INR)</span>
               <span className="font-mono-tabular text-[#ECC86A]">₹{order.total.toLocaleString('en-IN')}</span>
             </div>
+            <p className="pt-1 text-[10px] leading-relaxed text-[#D8C99A]">{taxNote}</p>
           </div>
         </div>
       </div>

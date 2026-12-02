@@ -1,8 +1,9 @@
 import type { PlanTier } from '@/functions/api/_planTiers';
 import type { DemoBusinessDraft } from '../data/demoBuilder';
+import type { GstRegistrationStatus } from '../lib/gstConfig';
 
 export interface UserProfile {
-  id: number;
+  id: number | string;
   uid: string;
   email: string;
   name: string;
@@ -134,8 +135,6 @@ export interface TenantRecord {
   deliveryCommissionPct: number;
   codEnabled: boolean;
   upiId: string;
-  cashfreeOnlineReady?: boolean;
-  razorpayOnlineReady?: boolean;
   googleReviewUrl?: string;
   googlePlaceId?: string;
   createdAt?: string;
@@ -281,6 +280,11 @@ export interface OrderRecord {
   subtotal: number;
   discount: number;
   deliveryFee: number;
+  gstAmount?: number;
+  gstPercent?: number;
+  gstRegistrationStatus?: GstRegistrationStatus;
+  taxRegistrationId?: string;
+  taxSnapshotJson?: string;
   total: number;
   couponCode: string;
   paymentMethod: string;
@@ -360,13 +364,14 @@ export interface AutomationLogRecord {
 }
 
 export interface PlatformPlanRecord {
-  id: number;
+  id: number | string;
   code: string;
   name: string;
   category: string;
   priceInr: number;
   setupFeeInr?: number;
   gstPercent?: number;
+  gstRegistrationStatus?: GstRegistrationStatus;
   billingCycle: string;
   includesPwa: boolean;
   aiCreditsIncluded: number;
@@ -400,42 +405,6 @@ export interface AuditLogRecord {
   createdAt: string;
 }
 
-export interface CashfreePaymentRecord {
-  id: number;
-  userId: number | null;
-  tenantId: number | null;
-  planCode: string;
-  planName: string;
-  amountInr: number;
-  currency: string;
-  mode: string;
-  cfOrderId: string;
-  cfPaymentId?: string;
-  razorpayOrderId?: string;
-  razorpayPaymentId?: string;
-  signatureVerified: boolean;
-  status: string;
-  licenseActivated: boolean;
-  receiptNumber: string;
-  refundId: string;
-  notes: string;
-  createdAt: string;
-}
-
-export interface CashfreeSellerSettlementRecord {
-  id: number;
-  websiteId: string;
-  orderId: number | null;
-  cfOrderId: string;
-  cfPaymentId: string;
-  settlementId?: string;
-  grossAmountInr: number;
-  platformFeeInr: number;
-  sellerNetAmountInr: number;
-  settlementStatus: string;
-  createdAt: string;
-}
-
 export interface PlatformPaymentRecord {
   id: number;
   userId: number | null;
@@ -445,8 +414,8 @@ export interface PlatformPaymentRecord {
   amountInr: number;
   currency: string;
   mode: string;
-  cashfreeOrderId: string;
-  cashfreePaymentId: string;
+  gatewayOrderId: string;
+  gatewayPaymentId: string;
   signatureVerified: boolean;
   status: string;
   licenseActivated: boolean;
@@ -660,4 +629,4 @@ export interface CartItem {
   variant: string;
 }
 
-export type AppView = 'studio' | 'builder' | 'demo-builder' | 'marketplace' | 'storefront' | 'dashboards' | 'owner-dashboard' | 'ai' | 'demo' | 'proposal' | 'policy' | 'not-found';
+export type AppView = 'studio' | 'builder' | 'demo-builder' | 'marketplace' | 'cinebharat-sales' | 'cinebharat-demo' | 'storefront' | 'dashboards' | 'customer-dashboard' | 'owner-dashboard' | 'ai' | 'demo' | 'proposal' | 'policy' | 'onboard' | 'not-found' | 'access-denied' | 'package-detail' | 'package-compare' | 'templates' | 'categories' | 'packages' | 'offers' | 'template-detail' | 'my-account' | 'how-it-works' | 'about' | 'contact' | 'login' | 'my-orders' | 'owner-banners' | 'owner-customers' | 'owner-packages-templates';

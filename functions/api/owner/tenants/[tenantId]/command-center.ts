@@ -459,8 +459,8 @@ export async function onRequestGet(
   if (!payoutAccount || kycStatus !== 'verified') {
     alerts.push({
       severity: 'info',
-      title: 'Online Cashfree payout verification pending',
-      detail: 'Cash on Delivery & Direct UPI work now. Complete Cashfree seller verification for automated online collections.',
+      title: 'Online Razorpay payout verification pending',
+      detail: 'Cash on Delivery & Direct UPI work now. Seller online payout verification remains disabled until Razorpay Route is separately approved.',
       actionTab: 'payments',
     });
   }

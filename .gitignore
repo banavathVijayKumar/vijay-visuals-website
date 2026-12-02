@@ -14,5 +14,7 @@ firebase-applet-config.json
 *.sql
 !cloudflare/d1/migrations/*.sql
 !cloudflare/d1/rollback/*.sql
+!supabase/migrations/*.sql
+!supabase/rollback/*.sql
 scratch/
 

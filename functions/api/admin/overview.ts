@@ -9,7 +9,71 @@ import { listSupabaseEmailVerification } from '../auth/_supabaseAdmin';
 import { PagesContext, handleOptions, jsonResponse } from '../_shared';
 import { mapOrderRowToUi } from '../_tenantAccess';
 import { PublicationRow, mapPublicationToTenant } from '../_tenantMapper';
-import { getEdgeCashfreeStatus } from '../payments/_cashfree';
+import {
+  isLikelyEmail,
+  maskEmailAddress,
+  maskPersonName,
+  maskPhoneNumber,
+  redactPiiText,
+  tokenizePii,
+} from '../_pii';
+
+const AUDIT_DETAIL_ALLOWLIST = new Set([
+  'action',
+  'status',
+  'previousStatus',
+  'nextStatus',
+  'planCode',
+  'planName',
+  'domainName',
+  'websiteId',
+  'orderId',
+  'purpose',
+  'result',
+]);
+
+function safeAuditDetails(raw: unknown): string {
+  try {
+    const parsed =
+      typeof raw === 'string'
+        ? raw.trim()
+          ? JSON.parse(raw)
+          : null
+        : raw && typeof raw === 'object'
+          ? raw
+          : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '[details withheld]';
+
+    const safe: Record<string, string> = {};
+    for (const key of AUDIT_DETAIL_ALLOWLIST) {
+      const value = (parsed as Record<string, unknown>)[key];
+      if (typeof value === 'string') {
+        const redacted = redactPiiText(value);
+        if (redacted) safe[key] = redacted;
+      } else if (typeof value === 'number' || typeof value === 'boolean') {
+        safe[key] = String(value);
+      }
+    }
+
+    return Object.keys(safe).length > 0 ? JSON.stringify(safe) : '[details withheld]';
+  } catch {
+    return '[details withheld]';
+  }
+}
+
+function maskAuditActor(raw: unknown): string {
+  const value = String(raw || '').trim();
+  if (!value) return 'system';
+  if (isLikelyEmail(value)) return maskEmailAddress(value);
+  return tokenizePii(value);
+}
+
+function maskSupportCustomer(raw: unknown): string {
+  const value = String(raw || '').trim();
+  if (!value) return '[name withheld]';
+  if (isLikelyEmail(value)) return maskEmailAddress(value);
+  return maskPersonName(value);
+}
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -55,20 +119,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         ).all<PublicationRow>();
         rows = res.results || [];
       }
-      const cfStatus = getEdgeCashfreeStatus(env);
-      const cashfreeOnlineReady = Boolean(cfStatus.configured);
-
       for (const row of rows) {
         let parsed: Record<string, any> = {};
         try {
           parsed = row.website_json ? JSON.parse(row.website_json) : {};
         } catch {}
-        tenants.push(
-          mapPublicationToTenant(row, parsed, {
-            cashfreeOnlineReady,
-            razorpayOnlineReady: cashfreeOnlineReady,
-          }) as unknown as Record<string, unknown>
-        );
+        const mappedTenant = mapPublicationToTenant(row, parsed, {})
+        delete (mappedTenant as unknown as Record<string, unknown>).razorpayOnlineReady;
+        tenants.push(mappedTenant as unknown as Record<string, unknown>);
       }
     } catch {}
 
@@ -80,23 +138,19 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         `SELECT id, email, full_name, role, status, created_at
          FROM vv_users ORDER BY created_at DESC LIMIT 200`
       ).all<Record<string, any>>();
-      (userRes.results || []).forEach((u, idx) => {
+      (userRes.results || []).forEach((u) => {
         const email = String(u.email || '').trim().toLowerCase();
         const verified = verification.available
           ? verification.byId.get(String(u.id)) ?? verification.byEmail.get(email) ?? false
           : null;
+        const stableId = String(u.id || '');
         users.push({
-          id: idx + 1,
-          uid: String(u.id || ''),
+          id: stableId,
+          uid: stableId,
           email: String(u.email || ''),
           name: String(u.full_name || u.email || 'User'),
           phone: '',
-          role:
-            u.role === 'admin' || u.role === 'super_admin'
-              ? 'super_admin'
-              : ['business_owner', 'staff', 'delivery_partner', 'customer'].includes(String(u.role))
-                ? String(u.role)
-                : 'business_owner',
+          role: u.role === 'admin' ? 'admin' : 'customer',
           preferredLang: 'en',
           savedAddressesJson: '[]',
           accountStatus: String(u.status || 'active'),
@@ -117,7 +171,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         `SELECT * FROM store_orders ORDER BY created_at DESC LIMIT 100`
       ).all<Record<string, any>>();
       for (const o of ordRes.results || []) {
-        orders.push(mapOrderRowToUi(o, 0));
+        const mapped = mapOrderRowToUi(o, 0) as Record<string, unknown>;
+        orders.push({
+          ...mapped,
+          customerName: maskPersonName(mapped.customerName),
+          customerEmail: maskEmailAddress(mapped.customerEmail),
+          customerPhone: maskPhoneNumber(mapped.customerPhone),
+        });
         if (o.order_status !== 'cancelled' && o.order_status !== 'returned') {
           totalGmv += Number(o.total_inr || 0);
         }
@@ -134,11 +194,11 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           id: Number(t.id),
           tenantId: null,
           userId: null,
-          customerName: String(t.owner_id || ''),
+          customerName: maskSupportCustomer(t.owner_id),
           customerEmail: '',
           customerPhone: '',
           subject: String(t.subject || ''),
-          message: String(t.messages_json || ''),
+          message: redactPiiText(String(t.messages_json || ''), { values: [String(t.owner_id || '')] }),
           category: String(t.category || 'general'),
           status: String(t.status || 'open'),
           createdAt: String(t.created_at || ''),
@@ -151,9 +211,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       const planRes = await env.DB.prepare(
         `SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY monthly_price_inr ASC`
       ).all<Record<string, any>>();
-      (planRes.results || []).forEach((p, idx) => {
+      (planRes.results || []).forEach((p) => {
         plans.push({
-          id: idx + 1,
+          id: String(p.code || ''),
           code: String(p.code),
           name: String(p.name),
           category: 'saas',
@@ -175,14 +235,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         `SELECT id, actor_user_id, action, entity_type, entity_id, metadata_json, created_at
          FROM vv_audit_log ORDER BY created_at DESC LIMIT 100`
       ).all<Record<string, any>>();
-      (audRes.results || []).forEach((a, idx) => {
+      (audRes.results || []).forEach((a) => {
         audits.push({
-          id: idx + 1,
-          actorEmail: String(a.actor_user_id || 'system'),
+          id: Number(a.id) || 0,
+          actorEmail: maskAuditActor(a.actor_user_id),
           actorRole: String(a.entity_type || ''),
           tenantId: null,
           action: String(a.action || ''),
-          details: `${a.entity_type || ''}:${a.entity_id || ''} ${a.metadata_json || ''}`.trim(),
+          details: safeAuditDetails(a.metadata_json),
           createdAt: String(a.created_at || ''),
         });
       });
@@ -217,8 +277,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           id: Number(p.id),
           proposalNumber: String(p.proposal_number || ''),
           businessName: String(p.business_name || ''),
-          customerName: String(p.customer_name || ''),
-          customerEmail: String(p.customer_email || ''),
+          customerName: maskPersonName(p.customer_name),
+          customerEmail: maskEmailAddress(p.customer_email),
           grandTotalInr: Number(p.grand_total_inr || 0),
           gstInr: Number(p.gst_inr || 0),
           status: String(p.status || 'draft'),

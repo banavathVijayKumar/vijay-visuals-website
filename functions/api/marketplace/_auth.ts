@@ -7,6 +7,21 @@ export interface VerifiedUser {
   role: string;
 }
 
+// Canonical Supabase roles are normalized to the marketplace's existing legacy
+// role contract. Only direct admin equivalents map to marketplace admin.
+const MARKETPLACE_ROLE_BY_SUPABASE_ROLE: Record<string, string> = {
+  admin: 'admin',
+  super_admin: 'admin',
+  shop_owner: 'shop_owner',
+  business_owner: 'shop_owner',
+  owner: 'shop_owner',
+  business_manager: 'shop_owner',
+  manager: 'shop_owner',
+  delivery_boy: 'delivery_boy',
+  delivery_partner: 'delivery_boy',
+  customer: 'customer',
+};
+
 export async function requireUser(request: Request, env: CloudflareEnv): Promise<VerifiedUser | Response> {
   if (!env.DB) return jsonResponse({ error: 'Marketplace database is not configured.', code: 'D1_NOT_CONFIGURED' }, 503);
   const rawSupabaseUrl = (env.VITE_SUPABASE_URL || env.SUPABASE_URL || '').trim();
@@ -37,8 +52,8 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
   if (!profileResponse.ok) return jsonResponse({ error: 'Unable to verify your account role.', code: 'ROLE_LOOKUP_FAILED' }, 503);
   const profileRows: any[] = await profileResponse.json().catch(() => []);
   const supabaseProfile = profileRows[0];
-  const allowedRoles = ['admin', 'shop_owner', 'delivery_boy', 'customer'];
-  if (!supabaseProfile?.id || !allowedRoles.includes(supabaseProfile.role)) {
+  const marketplaceRole = MARKETPLACE_ROLE_BY_SUPABASE_ROLE[String(supabaseProfile?.role || '').toLowerCase()];
+  if (!supabaseProfile?.id || !marketplaceRole) {
     return jsonResponse({ error: 'Your account role is missing or invalid.', code: 'INVALID_ROLE' }, 403);
   }
 
@@ -49,7 +64,7 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
   const profile = await env.DB.prepare('SELECT id, email, full_name, role, status FROM vv_users WHERE auth_subject = ?')
     .bind(authUser.id).first<any>();
   if (!profile || profile.status !== 'active') return jsonResponse({ error: 'Your marketplace account is inactive.', code: 'ACCOUNT_INACTIVE' }, 403);
-  return { id: profile.id, email: profile.email, full_name: supabaseProfile.full_name || profile.full_name || undefined, role: supabaseProfile.role };
+  return { id: profile.id, email: profile.email, full_name: supabaseProfile.full_name || profile.full_name || undefined, role: marketplaceRole };
 }
 
 export function isResponse(value: VerifiedUser | Response): value is Response {

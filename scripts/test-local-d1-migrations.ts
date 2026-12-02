@@ -58,8 +58,6 @@ try {
     'payment_webhook_events',
     'website_revisions',
     'vv_audit_log',
-    'cashfree_payments',
-    'cashfree_seller_settlements',
     'tenant_ai_usage',
     'platform_owner',
     'platform_feedback',

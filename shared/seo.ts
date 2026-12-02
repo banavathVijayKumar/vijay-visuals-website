@@ -30,7 +30,6 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
   '/demo',
   '/demo-builder',
   '/ai',
-  '/payments/cashfree/return',
   '/privacy',
   '/terms',
   '/refund',
@@ -40,6 +39,7 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
 const PUBLIC_OR_APP_PREFIXES = [
   '/builder/',
   '/marketplace/',
+  '/templates/',
   '/demo/',
   '/demo-builder/',
   '/ai/',
@@ -456,7 +456,6 @@ export function getPlatformSeoMeta(
     '/ai': 'AI Automation Center | VIJAY VISUALS',
     '/dashboards': 'Workspace Dashboards | VIJAY VISUALS',
     '/admin': 'Admin Console | VIJAY VISUALS',
-    '/payments/cashfree/return': 'Payment Return | VIJAY VISUALS',
   };
   const title =
     pageTitles[pathname] ||

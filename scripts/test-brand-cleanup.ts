@@ -109,21 +109,21 @@ await test('forbidden agency/wedding-film/24-hour phrases are absent from active
 
 const allowedTechnical24HourFiles = new Set([
   'src/routes/domains.ts',
+  'src/components/customer/DomainConnector.tsx',
   'functions/api/domains/_helpers.ts',
   'functions/api/_whatsapp.ts',
-  'functions/api/payments/_cashfree.ts',
 ]);
 
-await test('non-technical 24-hour claims are gone while DNS/Meta/Cashfree references remain', () => {
+await test('non-technical 24-hour claims are gone while DNS/Meta references remain', () => {
   for (const { file, content } of srcFiles) {
     if (allowedTechnical24HourFiles.has(file)) continue;
     const matches = content.match(/\b24\s*(?:\/7|-hour|hours|hour)\b/gi) ?? [];
     assert.deepEqual(matches, [], `${file} still contains a non-technical 24-hour claim`);
   }
   assert.match(read('src/routes/domains.ts'), /up to 24 hours/);
+  assert.match(read('src/components/customer/DomainConnector.tsx'), /5 minutes to 24 hours/);
   assert.match(read('functions/api/domains/_helpers.ts'), /5 minutes to 24 hours/);
   assert.match(read('functions/api/_whatsapp.ts'), /24-hour window/);
-  assert.match(read('functions/api/payments/_cashfree.ts'), /24-hour resend range/);
 });
 
 await test('approved OUR PLATFORM copy and exactly five cards are preserved', () => {

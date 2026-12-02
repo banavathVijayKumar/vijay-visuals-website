@@ -31,7 +31,15 @@ export type ProvisionCustomerResult =
 export interface AdminUserRef {
   id?: string;
   email?: string;
+  new_email?: string | null;
   email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+  identities?: Array<{
+    email?: string;
+    identity_data?: Record<string, unknown>;
+  }>;
 }
 
 export interface AdminError {
@@ -63,6 +71,11 @@ interface AdminClientLike {
 
 interface AdminDeps {
   client?: AdminClientLike;
+  /**
+   * Test-only injection for authoritative `profiles.role` values. Production
+   * always reads them with the service-role key over Supabase REST.
+   */
+  profileRoles?: Map<string, string>;
 }
 
 export function getSupabaseAdminConfig(env: CloudflareEnv): SupabaseAdminConfig | null {
@@ -122,22 +135,145 @@ function isDuplicateEmailError(error: AdminError | null): boolean {
   );
 }
 
-async function findExistingUserId(
+interface ExistingIdentityLookup {
+  users: AdminUserRef[];
+  error: AdminError | null;
+  truncated: boolean;
+}
+
+interface ProfileRoleLookup {
+  ok: true;
+  roles: Map<string, string>;
+}
+
+function accountExistsConflict(): ProvisionCustomerResult {
+  return { ok: false, code: 'ACCOUNT_ALREADY_EXISTS', status: 409 };
+}
+
+function normalizedEmail(value: unknown): string {
+  return String(value || '').trim().toLowerCase();
+}
+
+/**
+ * Auth Admin listUsers has no documented email filter in the pinned SDK. The
+ * bounded scan matches current email, pending new_email, and identity emails;
+ * a truncated scan fails closed instead of silently creating a second identity.
+ */
+async function findExistingIdentity(
   client: AdminClientLike,
   email: string
-): Promise<{ id: string; error: AdminError | null }> {
-  // Auth Admin listUsers is paginated and does not expose an email filter in
-  // the pinned SDK. A bounded scan is sufficient for duplicate protection and
-  // avoids relying on an undocumented GoTrue query parameter.
+): Promise<ExistingIdentityLookup> {
+  const matches: AdminUserRef[] = [];
+  const seen = new Set<string>();
+
   for (let page = 1; page <= 5; page++) {
     const { data, error } = await client.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) return { id: '', error };
+    if (error) return { users: [], error, truncated: false };
     const users = Array.isArray(data?.users) ? data.users : [];
-    const match = users.find((user) => String(user.email || '').toLowerCase() === email);
-    if (match?.id) return { id: String(match.id), error: null };
-    if (users.length < 1000) break;
+    users.forEach((user, index) => {
+      const candidateEmails = [
+        user.email,
+        user.new_email,
+        ...(Array.isArray(user.identities) ? user.identities.map((identity) => identity.email) : []),
+      ];
+      if (!candidateEmails.some((candidate) => normalizedEmail(candidate) === email)) return;
+      const key = String(user.id || candidateEmails.find(Boolean) || `${page}:${index}`);
+      if (seen.has(key)) return;
+      seen.add(key);
+      matches.push(user);
+    });
+    if (users.length < 1000) {
+      return { users: matches, error: null, truncated: false };
+    }
   }
-  return { id: '', error: null };
+
+  return { users: matches, error: null, truncated: true };
+}
+
+async function fetchProfileRoles(
+  config: SupabaseAdminConfig,
+  userIds: string[]
+): Promise<ProfileRoleLookup | ProvisionCustomerResult> {
+  const roles = new Map<string, string>();
+  const unavailable = (): ProvisionCustomerResult => ({
+    ok: false,
+    code: 'IDENTITY_VERIFICATION_UNAVAILABLE',
+    status: 503,
+  });
+
+  for (const id of userIds) {
+    let response: Response;
+    try {
+      response = await fetch(
+        `${config.url}/rest/v1/profiles?id=eq.${encodeURIComponent(id)}&select=id,role`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${config.key}`,
+            apikey: config.key,
+            Accept: 'application/json',
+          },
+        }
+      );
+    } catch {
+      return unavailable();
+    }
+    if (!response.ok) return unavailable();
+    const rows = await response.json().catch(() => null);
+    if (!Array.isArray(rows) || rows.length > 1) return unavailable();
+    const role = rows[0]?.role;
+    if (role) roles.set(id, String(role).trim().toLowerCase());
+  }
+  return { ok: true, roles };
+}
+
+/**
+ * Registration OTP must never overwrite a confirmed account, an account with
+ * a pending email change to this address, or any identity whose role is
+ * privileged in metadata, provider identities, or the authoritative profile
+ * table. Ambiguous duplicate lookups fail closed. Only a single unconfirmed
+ * customer-role registration may be completed idempotently.
+ */
+async function registrationIdentityConflict(
+  users: AdminUserRef[],
+  config: SupabaseAdminConfig,
+  deps: AdminDeps
+): Promise<ProvisionCustomerResult | null> {
+  if (users.length === 0) return null;
+
+  const distinct = new Map<string, AdminUserRef>();
+  for (const user of users) {
+    const id = String(user.id || '');
+    if (!id || distinct.has(id)) continue;
+    distinct.set(id, user);
+  }
+  if (distinct.size !== 1) return accountExistsConflict();
+
+  const user = distinct.values().next().value as AdminUserRef;
+  if (!user.id) return { ok: false, code: 'PROVISIONING_FAILED', status: 502 };
+  if (user.email_confirmed_at || user.confirmed_at) return accountExistsConflict();
+  // Any pending email change means this identity belongs to another flow.
+  if (user.new_email) return accountExistsConflict();
+
+  const roleSources: unknown[] = [
+    user.user_metadata?.role,
+    user.app_metadata?.role,
+    ...(Array.isArray(user.identities)
+      ? user.identities.map((identity) => identity.identity_data?.role)
+      : []),
+  ];
+  const roles = roleSources
+    .map((role) => String(role || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (roles.some((role) => role !== 'customer')) return accountExistsConflict();
+
+  const profileRoles: ProfileRoleLookup | ProvisionCustomerResult = deps.profileRoles
+    ? { ok: true, roles: deps.profileRoles }
+    : await fetchProfileRoles(config, [String(user.id)]);
+  if (!('roles' in profileRoles)) return profileRoles;
+  const profileRole = profileRoles.roles.get(String(user.id));
+  if (profileRole && profileRole !== 'customer') return accountExistsConflict();
+  return null;
 }
 
 async function updateExistingCustomer(
@@ -146,15 +282,18 @@ async function updateExistingCustomer(
   attributes: Record<string, unknown>
 ): Promise<ProvisionCustomerResult> {
   const { data, error } = await client.auth.admin.updateUserById(id, attributes);
-  if (error || !data?.user?.id) return providerFailure(error || null);
-  return { ok: true, userId: String(data.user.id), created: false };
+  if (error || !data?.user?.id || String(data.user.id) !== id) {
+    if (error) return providerFailure(error);
+    return { ok: false, code: 'IDENTITY_CONFLICT', status: 409 };
+  }
+  return { ok: true, userId: id, created: false };
 }
 
 /**
- * Creates or confirms a Supabase identity after first-party OTP validation.
- * `email_confirm: true` prevents a second confirmation email. Existing email
- * addresses are treated idempotently: mailbox control was already proven by
- * the OTP, so an unconfirmed/stuck registration can be completed safely.
+ * Creates or completes a Supabase identity after first-party OTP validation.
+ * `email_confirm: true` prevents a second confirmation email. Only an
+ * unconfirmed customer-role registration may be completed idempotently:
+ * confirmed accounts and privileged identities are never modified.
  */
 export async function provisionVerifiedCustomer(
   env: CloudflareEnv,
@@ -178,9 +317,16 @@ export async function provisionVerifiedCustomer(
   }
 
   const client = deps.client || createSupabaseAdminClient(config);
-  const existing = await findExistingUserId(client, email);
+  const existing = await findExistingIdentity(client, email);
   if (existing.error) {
     return providerFailure(existing.error);
+  }
+  if (existing.truncated) {
+    return { ok: false, code: 'IDENTITY_VERIFICATION_UNAVAILABLE', status: 503 };
+  }
+  const existingConflict = await registrationIdentityConflict(existing.users, config, deps);
+  if (existingConflict) {
+    return existingConflict;
   }
 
   const metadata = { full_name: fullName, phone, role: 'customer', email_verified: true };
@@ -191,16 +337,28 @@ export async function provisionVerifiedCustomer(
     user_metadata: metadata,
   };
 
-  if (existing.id) {
-    return updateExistingCustomer(client, existing.id, attributes);
+  const existingUser = existing.users[0];
+  if (existingUser?.id) {
+    return updateExistingCustomer(client, String(existingUser.id), attributes);
   }
 
   const { data, error } = await client.auth.admin.createUser(attributes);
   if (error) {
     if (isDuplicateEmailError(error)) {
-      const retry = await findExistingUserId(client, email);
-      if (retry.id && !retry.error) {
-        return updateExistingCustomer(client, retry.id, attributes);
+      const retry = await findExistingIdentity(client, email);
+      if (retry.error) {
+        return providerFailure(retry.error);
+      }
+      if (retry.truncated) {
+        return { ok: false, code: 'IDENTITY_VERIFICATION_UNAVAILABLE', status: 503 };
+      }
+      const retryConflict = await registrationIdentityConflict(retry.users, config, deps);
+      if (retryConflict) {
+        return retryConflict;
+      }
+      const retryUser = retry.users[0];
+      if (retryUser?.id) {
+        return updateExistingCustomer(client, String(retryUser.id), attributes);
       }
     }
     return providerFailure(error);

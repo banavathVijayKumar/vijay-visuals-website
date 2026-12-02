@@ -7,6 +7,7 @@
 import { AuthenticatedUser, TenantRole } from './_auth';
 import { CloudflareEnv, errorJson, jsonResponse, writeAuditLog } from './_shared';
 import { PublicationRow, cleanString } from './_tenantMapper';
+import { parseGstSnapshot } from '../../src/lib/gstConfig';
 import {
   FREE_START_PLAN_CODE,
   FREE_START_TIER,
@@ -569,6 +570,7 @@ export function mapOrderRowToUi(
       : rawStatus === 'packed'
       ? 'ready_for_pickup'
       : rawStatus;
+  const taxSnapshot = parseGstSnapshot(o.tax_snapshot_json);
 
   return {
     id: Number(o.id),
@@ -583,7 +585,11 @@ export function mapOrderRowToUi(
     subtotal: Number(o.subtotal_inr) || 0,
     discount: Number(o.discount_inr) || 0,
     deliveryFee: Number(o.shipping_inr) || 0,
-    gstAmount: Number(o.gst_inr) || 0,
+    gstAmount: taxSnapshot ? taxSnapshot.gstAmountInr : Number(o.gst_inr) || 0,
+    gstPercent: taxSnapshot?.gstPercent || 0,
+    gstRegistrationStatus: taxSnapshot?.registrationStatus || 'NOT_REGISTERED',
+    taxRegistrationId: taxSnapshot?.taxRegistrationId || '',
+    taxSnapshotJson: typeof o.tax_snapshot_json === 'string' ? o.tax_snapshot_json : '',
     total: Number(o.total_inr) || 0,
     couponCode: String(o.coupon_code || ''),
     paymentMethod,
@@ -664,7 +670,7 @@ export type QuotaCheckResult =
   | { ok: false; error: Response };
 
 function planTierFromPlanCode(code: string): PlanTier {
-  if (code === FREE_START_PLAN_CODE) return FREE_START_TIER;
+  if (code === FREE_START_PLAN_CODE) return FREE_START_TIER as PlanTier;
   if (code === 'custom-dev-enterprise' || code === 'enterprise' || code.includes('enterprise')) return 'enterprise_ai';
   if (code === 'website-plus-pwa' || code.includes('pwa')) return 'website_pwa';
   if (code === 'ecommerce-website' || code === 'ecommerce') return 'ecommerce_website';
@@ -792,11 +798,14 @@ export async function revokePaymentEntitlement(
     .run();
 }
 
-export interface CashfreeRefundFinalizationInput {
+export interface RazorpayRefundFinalizationInput {
+  /** Platform-payment row id. 0 is valid for seller_order refunds. */
   paymentId: number;
+  flowType?: 'platform_payment' | 'seller_order';
+  storeOrderId?: number | null;
   orderId: string;
   merchantRefundId: string;
-  cfRefundId: string;
+  razorpayRefundId: string;
   amountInr: number;
   reason: string;
   providerStatus: string;
@@ -815,16 +824,16 @@ function parseNotesJson(raw: unknown): Record<string, any> {
 
 function withRefundNotes(
   raw: unknown,
-  input: CashfreeRefundFinalizationInput
+  input: RazorpayRefundFinalizationInput
 ): Record<string, any> {
   const notes = parseNotesJson(raw);
-  const refundId = input.cfRefundId || input.merchantRefundId;
+  const refundId = input.razorpayRefundId || input.merchantRefundId;
   const priorRefunds = Array.isArray(notes.refunds) ? notes.refunds.slice(-19) : [];
   notes.refunds = [
     ...priorRefunds,
     {
       merchantRefundId: input.merchantRefundId,
-      cfRefundId: input.cfRefundId || null,
+      razorpayRefundId: input.razorpayRefundId || null,
       amountInr: input.amountInr,
       reason: String(input.reason || '').slice(0, 300),
       providerStatus: input.providerStatus,
@@ -844,9 +853,9 @@ function withRefundNotes(
  * the REFUND_STATUS_WEBHOOK handler. It deliberately updates every existing
  * ledger in place; no historical payment or refund row is deleted or replaced.
  */
-export async function finalizeCashfreePlatformRefund(
+export async function finalizeRazorpayPlatformRefund(
   env: CloudflareEnv,
-  input: CashfreeRefundFinalizationInput
+  input: RazorpayRefundFinalizationInput
 ): Promise<void> {
   if (!env.DB) return;
 
@@ -857,6 +866,68 @@ export async function finalizeCashfreePlatformRefund(
   }
   if (!Number.isInteger(input.amountInr) || input.amountInr <= 0) {
     throw new Error('Refund finalization requires a valid whole-rupee amount.');
+  }
+
+  // Storefront seller orders have no platform_payments row. Finalize them
+  // against the store order + payment ledger instead.
+  if (input.flowType === 'seller_order' && Number(input.storeOrderId) > 0) {
+    const storeOrderId = Number(input.storeOrderId);
+    const storeOrder = await env.DB.prepare(
+      `SELECT id, total_inr, payment_status, gateway_order_id, gateway_payment_id
+       FROM store_orders WHERE id = ? LIMIT 1`
+    )
+      .bind(storeOrderId)
+      .first<{
+        id: number;
+        total_inr: number;
+        payment_status: string;
+        gateway_order_id: string | null;
+        gateway_payment_id: string | null;
+      }>();
+
+    if (!storeOrder) {
+      throw new Error('Refund finalization store order was not found.');
+    }
+    if (Number(storeOrder.total_inr) !== input.amountInr) {
+      throw new Error('Refund finalization amount does not match the store order.');
+    }
+
+    const sellerNotes = JSON.stringify(withRefundNotes('{}', input));
+    const rawWebhookJson = String(input.rawWebhookJson || '');
+
+    await env.DB.prepare(
+      `UPDATE refunds
+       SET status = 'processed',
+           razorpay_payment_id = COALESCE(razorpay_payment_id, ?),
+           updated_at = datetime('now')
+       WHERE razorpay_refund_id = ?`
+    )
+      .bind(String(storeOrder.gateway_payment_id || ''), input.merchantRefundId)
+      .run();
+
+    await env.DB.prepare(
+      `UPDATE store_orders
+       SET payment_status = 'refunded', updated_at = datetime('now')
+       WHERE id = ? AND payment_status = 'paid'`
+    )
+      .bind(storeOrderId)
+      .run();
+
+    await writeAuditLog(env, {
+      actorId: input.actorId,
+      actorRole: input.actorId === 'razorpay_webhook' ? 'system' : 'super_admin',
+      action: 'razorpay_storefront_refund_finalized',
+      targetType: 'store_orders',
+      targetId: String(storeOrderId),
+      details: {
+        orderId: input.orderId,
+        merchantRefundId: input.merchantRefundId,
+        razorpayRefundId: input.razorpayRefundId,
+        amountInr: input.amountInr,
+      },
+    });
+
+    return;
   }
 
   const payment = await env.DB.prepare(
@@ -870,15 +941,8 @@ export async function finalizeCashfreePlatformRefund(
     throw new Error('Refund finalization amount does not match the captured payment.');
   }
 
-  const cashfreePayment = await env.DB.prepare(
-    'SELECT notes_json FROM cashfree_payments WHERE order_id = ? LIMIT 1'
-  )
-    .bind(input.orderId)
-    .first<{ notes_json: string }>();
-
-  const refundId = input.cfRefundId || input.merchantRefundId;
+  const refundId = input.razorpayRefundId || input.merchantRefundId;
   const platformNotes = JSON.stringify(withRefundNotes(payment?.notes_json, input));
-  const cashfreeNotes = JSON.stringify(withRefundNotes(cashfreePayment?.notes_json, input));
 
   await env.DB.prepare(
     `UPDATE refunds
@@ -891,22 +955,6 @@ export async function finalizeCashfreePlatformRefund(
     .run();
 
   await env.DB.prepare(
-    `UPDATE cashfree_payments
-     SET status = 'REFUNDED',
-         notes_json = ?,
-         raw_webhook_json = CASE WHEN ? = '' THEN raw_webhook_json ELSE ? END,
-         updated_at = datetime('now')
-     WHERE order_id = ?`
-  )
-    .bind(
-      cashfreeNotes,
-      String(input.rawWebhookJson || ''),
-      String(input.rawWebhookJson || ''),
-      input.orderId
-    )
-    .run();
-
-  await env.DB.prepare(
     `UPDATE platform_payments
      SET status = 'refunded',
          refund_id = COALESCE(?, refund_id),
@@ -914,7 +962,7 @@ export async function finalizeCashfreePlatformRefund(
          updated_at = datetime('now')
      WHERE razorpay_order_id = ?`
   )
-    .bind(refundId, platformNotes, `cf_${input.orderId}`)
+    .bind(refundId, platformNotes, `rzp_${input.orderId}`)
     .run();
 
   if (payment?.subscription_id) {
@@ -932,14 +980,14 @@ export async function finalizeCashfreePlatformRefund(
 
   await writeAuditLog(env, {
     actorId: input.actorId,
-    actorRole: input.actorId === 'cashfree_webhook' ? 'system' : 'super_admin',
-    action: 'cashfree_refund_finalized',
+    actorRole: input.actorId === 'razorpay_webhook' ? 'system' : 'super_admin',
+    action: 'razorpay_refund_finalized',
     targetType: 'platform_payments',
     targetId: String(input.paymentId),
     details: {
       orderId: input.orderId,
       merchantRefundId: input.merchantRefundId,
-      cfRefundId: input.cfRefundId,
+      razorpayRefundId: input.razorpayRefundId,
       amountInr: input.amountInr,
       providerStatus: input.providerStatus,
     },
@@ -1013,7 +1061,7 @@ export async function provisionLifetimeEntitlement(
       };
     }
 
-    // A payment identity is authoritative: the same Cashfree payment must
+    // A payment identity is authoritative: the same gateway payment must
     // always resolve to the same durable entitlement, even when the caller or
     // event type differs (webhook retry vs checkout verification).
     const byPayment = await findByPaymentReference();

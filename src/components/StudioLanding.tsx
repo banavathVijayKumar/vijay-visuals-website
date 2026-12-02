@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -22,9 +22,10 @@ import {
   Sparkles,
   Truck,
   X,
+  Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { initiateCashfreePlatformCheckout } from '../lib/cashfreeClient';
+import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import {
   BUSINESS_CATEGORIES,
   CONTACT_INFO,
@@ -33,6 +34,8 @@ import {
   FAQS,
   formatMoneyFromInr,
   getI18n,
+  INDICATIVE_FX_DISCLOSURE,
+  isFullPublicSurfaceLanguage,
   Lang,
   PLATFORM_SECTION,
   PLATFORM_SERVICES_DATA,
@@ -43,7 +46,13 @@ import {
   TESTIMONIALS_DATA,
 } from '../data/content';
 import { apiFetch } from '../lib/api';
-import { formatInr, PAYMENT_READINESS, describePlanCheckoutPrice } from '../lib/customerPricing';
+import { formatInr, describePlanCheckoutPrice } from '../lib/customerPricing';
+import { initiatePlatformCheckout } from '../lib/razorpayClient';
+import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  PACKAGE_CHECKOUT_BLOCKED_LABEL,
+  PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+} from '../lib/packageCheckoutDisclosure';
 import { getScrollBehavior } from '../lib/motion';
 import { DEMO_STORE_SLUGS } from '../data/demo';
 import { validateIndiaWhatsAppNumber } from '../../shared/indiaWhatsapp';
@@ -71,6 +80,38 @@ const PLATFORM_ICONS: Record<string, typeof Truck> = {
   'multi-store-commerce': Building2,
   'growth-insights': BarChart3,
 };
+
+/** Secondary, indicative-only conversion. INR stays primary for every price/CTA. */
+function IndicativeAmount({
+  amountInr,
+  currency,
+  fxRates,
+  fxSource,
+  className = '',
+}: {
+  amountInr: number;
+  currency: CurrencyCode;
+  fxRates: Record<string, number> | null;
+  fxSource?: string | null;
+  className?: string;
+}) {
+  const rate = fxRates?.[currency];
+  if (
+    currency === 'INR' ||
+    !rate ||
+    rate <= 0 ||
+    !Number.isFinite(amountInr) ||
+    amountInr <= 0
+  ) {
+    return null;
+  }
+  return (
+    <span className={`block text-[10px] leading-relaxed text-[#8E8EA2] ${className}`}>
+      {formatMoneyFromInr(amountInr, currency, fxRates)} · {INDICATIVE_FX_DISCLOSURE} · via{' '}
+      {fxSource || 'live FX'}
+    </span>
+  );
+}
 
 interface StudioLandingProps {
   mode: 'studio' | 'marketplace';
@@ -104,6 +145,10 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   onNotify,
 }) => {
   const t = getI18n(lang);
+  // Source-sentence translations for the scoped public surface. English is the
+  // fallback for keys that do not have a reviewed Telugu translation.
+  const tp = (text: string) => t[text] || text;
+  const checkoutBlockedLabel = PACKAGE_CHECKOUT_BLOCKED_LABEL;
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [storeSearch, setStoreSearch] = useState('');
 
@@ -128,57 +173,66 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   const { profile, openAuthModal } = useAuth();
   const [buyingPlan, setBuyingPlan] = useState<PlatformPlanRecord | null>(null);
   const [purchasing, setPurchasing] = useState(false);
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
   const checkoutPrice = useMemo(
     () => (buyingPlan ? describePlanCheckoutPrice(buyingPlan) : null),
     [buyingPlan]
   );
 
   const handleOpenBuyNow = (plan: PlatformPlanRecord) => {
+    if (!paymentReadiness.testReady) {
+      onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
+      return;
+    }
     if (!profile) {
       openAuthModal('signin');
-      onNotify('Please sign in first to review and purchase your website package.');
+      onNotify(t.checkoutSignInRequired);
       return;
     }
     setBuyingPlan(plan);
   };
 
+  // Retained for historical/webhook compatibility only. Preview platform
+  // checkout offers Razorpay Test Mode exclusively; this handler is not wired
+  // to any new-purchase UI.
   const handleConfirmPurchase = async () => {
     if (!buyingPlan) return;
-    if (!PAYMENT_READINESS.refundPolicyApproved) {
-      onNotify(PAYMENT_READINESS.note);
+    if (!paymentReadiness.testReady) {
+      onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
       return;
     }
     const checkoutPrice = describePlanCheckoutPrice(buyingPlan);
     if (!checkoutPrice || checkoutPrice.finalPayableInr <= 0) {
-      onNotify('Server-authoritative price is unavailable. Checkout is blocked until it is restored.');
+      onNotify(t.checkoutPriceUnavailable);
       return;
     }
     setPurchasing(true);
     try {
-      await initiateCashfreePlatformCheckout({
+      await initiatePlatformCheckout({
         planCode: buyingPlan.code,
         planName: buyingPlan.name,
+        billingCycle: buyingPlan.billingCycle as 'monthly' | 'yearly',
         prefill: {
-          name: profile?.name || '',
-          email: profile?.email || '',
-          contact: profile?.phone || '',
+          name: profile?.name || undefined,
+          email: profile?.email || undefined,
+          contact: profile?.phone || undefined,
         },
-        onSuccess: () => {
+        onSuccess: (result) => {
+          onNotify(`Razorpay Test payment verified: ${result.razorpayPaymentId}. Entitlement activation pending server webhook.`);
+          setPurchasing(false);
           setBuyingPlan(null);
-          onNotify(`Payment verified! ${buyingPlan.name} package activated.`);
-          onNavigate('builder');
         },
-        onError: (err) => {
-          onNotify(err.message || 'Payment verification failed.');
+        onError: (error) => {
+          onNotify(error.message || 'Checkout failed. No payment was created.');
+          setPurchasing(false);
         },
         onDismiss: () => {
-          onNotify('Cashfree checkout modal was closed.');
+          setPurchasing(false);
         },
       });
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to initialize Cashfree checkout.');
-    } finally {
+    } catch (error) {
       setPurchasing(false);
+      onNotify(error instanceof Error ? error.message : 'Checkout failed.');
     }
   };
 
@@ -190,7 +244,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   const [contactName, setContactName] = useState('');
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
-  const [contactSubject, setContactSubject] = useState('New Business Website & Platform Inquiry');
+  const [contactSubject, setContactSubject] = useState(t.inquiryDefaultSubject);
   const [contactMsg, setContactMsg] = useState('');
   const [contactWhatsappOptIn, setContactWhatsappOptIn] = useState(false);
   const [submittingContact, setSubmittingContact] = useState(false);
@@ -250,10 +304,14 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
     };
   }, [selectedPlanCodes, billingPeriod, plans]);
 
+  useEffect(() => {
+    fetchPaymentReadiness().then(setPaymentReadiness);
+  }, []);
+
   const handleLockProposal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!propName.trim() || !propEmail.trim() || !propPhone.trim() || !propBiz.trim()) {
-      onNotify('Complete your name, email, phone, and business name to lock this quotation.');
+      onNotify(t.proposalDetailsRequired);
       return;
     }
     setPropBusy(true);
@@ -273,9 +331,11 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         }
       );
       setLockedProposal(res.proposal);
-      onNotify(`Locked Quotation ${res.proposal.proposalNumber} saved! View & accept it in Dashboards.`);
+      onNotify(
+        `${t.proposalLockedPrefix} ${res.proposal.proposalNumber} ${t.proposalLockedSuffix}`
+      );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to lock quotation.');
+      onNotify(err instanceof Error ? err.message : t.proposalLockFailed);
     } finally {
       setPropBusy(false);
     }
@@ -284,18 +344,18 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contactName.trim() || !contactEmail.trim() || !contactMsg.trim()) {
-      onNotify('Please complete your name, email, and project message.');
+      onNotify(t.inquiryNameEmailRequired);
       return;
     }
     const phoneCheck = contactPhone.trim()
       ? validateIndiaWhatsAppNumber(contactPhone.trim())
       : null;
     if (phoneCheck && !phoneCheck.ok) {
-      onNotify(phoneCheck.error || 'Enter a valid Indian WhatsApp number.');
+      onNotify(phoneCheck.error || t.inquiryPhoneInvalid);
       return;
     }
     if (contactWhatsappOptIn && !phoneCheck?.ok) {
-      onNotify('Add a valid Indian WhatsApp number before opting in for a WhatsApp reply.');
+      onNotify(t.inquiryWhatsappOptInRequired);
       return;
     }
     setSubmittingContact(true);
@@ -309,7 +369,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
           customerName: contactName.trim(),
           customerEmail: contactEmail.trim(),
           customerPhone: phoneCheck?.ok ? phoneCheck.value!.e164 : '',
-          subject: contactSubject.trim() || 'Project Inquiry',
+          subject: contactSubject.trim() || t.projectInquirySubject,
           message: contactMsg.trim(),
           category: 'project_inquiry',
           whatsappOptIn: contactWhatsappOptIn,
@@ -323,11 +383,11 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
       const waStatus = result?.whatsapp?.status;
       onNotify(
         waStatus && waStatus !== 'sent'
-          ? `Inquiry saved. WhatsApp: ${waStatus.replace(/_/g, ' ')}.`
-          : 'Inquiry saved to Vijay Visuals desk. Our team will respond shortly.'
+          ? `${t.inquirySavedWhatsapp} ${waStatus.replace(/_/g, ' ')}.`
+          : t.inquirySavedNotice
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to send inquiry.');
+      onNotify(err instanceof Error ? err.message : t.inquiryFailed);
     } finally {
       setSubmittingContact(false);
     }
@@ -339,10 +399,10 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div>
             <p className="text-xs font-medium tracking-wider text-[#D4AF37] mb-2">
-              Multi-Tenant Storefronts · 16 Business Categories
+              {t.marketplaceKicker}
             </p>
             <span className="inline-flex min-h-8 items-center rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-3 text-[11px] font-semibold text-[#ECC86A]">
-              Preview directory · demo stores are labeled below
+              {t.marketplaceDemoBadge}
             </span>
             <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
               {t.liveStoresTitle}
@@ -354,10 +414,10 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               <Search className="w-4 h-4 text-[#737388] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                aria-label="Search storefronts"
+                aria-label={t.searchStorefrontsPlaceholder}
                 value={storeSearch}
                 onChange={(e) => setStoreSearch(e.target.value)}
-                placeholder="Search storefronts..."
+                placeholder={t.searchStorefrontsPlaceholder}
                 className="min-h-11 w-full pl-9 pr-3 py-2 text-xs rounded-md border border-[#262634] bg-[#0D0D13] text-white placeholder-[#6D6D80] focus:border-[#D4AF37] focus:outline-none sm:w-56"
               />
             </div>
@@ -366,7 +426,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               onClick={() => onNavigate('builder')}
               className="min-h-11 px-4 py-2 text-xs font-semibold rounded-md bg-gold-gradient text-[#08080A] whitespace-nowrap shrink-0"
             >
-              Create Your Business Site
+              {t.createYourBusinessSite}
             </button>
           </div>
         </div>
@@ -382,7 +442,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                 : 'bg-[#12121A] text-[#A5A5B8] hover:text-white border border-[#222230]'
             }`}
           >
-            All Categories ({tenants.length})
+            {t.allCategories} ({tenants.length})
           </button>
           {BUSINESS_CATEGORIES.map((cat) => {
             const count = tenants.filter((t) => matchesCategory(t.category, cat.id)).length;
@@ -406,14 +466,14 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         {filteredTenants.length === 0 ? (
           <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-10 text-center">
             <p className="text-sm text-[#A3A3B5] mb-4">
-              No published storefronts match this category yet. Launch the first one in seconds with the Website Builder.
+              {t.marketplaceEmpty}
             </p>
             <button
               type="button"
               onClick={() => onNavigate('builder')}
               className="min-h-11 px-5 py-2.5 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold"
             >
-              Build a Website in This Category
+              {t.buildCategoryWebsite}
             </button>
           </div>
         ) : (
@@ -443,7 +503,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/85 via-[#08080A]/25 to-transparent" />
                   {DEMO_STORE_SLUGS.has(store.slug) && (
                     <span className="absolute left-3 top-3 rounded-full border border-[#D4AF37]/50 bg-[#08080A]/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#ECC86A]">
-                      Demo · sample data
+                      {t.demoSampleData}
                     </span>
                   )}
                   <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-[#E8E8ED]">
@@ -455,7 +515,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   <div className="text-xs text-[#9898AA] mb-1.5 flex items-center gap-2">
                     <span className="capitalize">{store.category.replace('_', ' ')}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{store.codEnabled ? 'COD & UPI' : 'UPI'}</span>
+                    <span>{store.codEnabled ? t.codUpi : t.onlyUpi}</span>
                     {store.customDomain && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -475,7 +535,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     }}
                     className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-md border border-[#D4AF37]/45 text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] text-xs font-semibold transition-colors"
                   >
-                    <span>{DEMO_STORE_SLUGS.has(store.slug) ? 'Open Demo Storefront' : t.openStore}</span>
+                    <span>{DEMO_STORE_SLUGS.has(store.slug) ? t.openDemoStorefront : t.openStore}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </div>
@@ -492,9 +552,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
       <div className="min-h-screen bg-[#08080A]">
         <div className="border-b border-[#1D1D26] bg-[#0B0B10] py-4">
           <div className="max-w-7xl mx-auto px-6 flex flex-wrap items-center justify-between gap-4">
-            <p className="text-xs text-[#A3A3B5]">
-              Explore published multi-tenant storefronts on Vijay Visuals · Seeded demo stores are labeled “Demo · sample data”
-            </p>
+            <p className="text-xs text-[#A3A3B5]">{t.marketplaceExploreNote}</p>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -514,7 +572,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   }
 
   return (
-    <div className="bg-[#08080A] text-[#E8E8ED]">
+    <main id="main-content" className="bg-[#08080A] text-[#E8E8ED]">
       {/* Utility Sub-Bar (keeps Top Header strictly 3 zones) */}
       <div className="border-b border-[#181822] bg-[#0B0B10] w-full">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -532,7 +590,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
             <select
-              aria-label="Quick language switcher"
+              aria-label={t.quickLanguageSwitcher}
               value={lang}
               onChange={(e) => onChangeLang(e.target.value as Lang)}
               className="hidden min-h-11 rounded-md border border-[#252534] bg-[#0E0E15] px-2 py-1 text-[11px] text-[#ECC86A] focus:border-[#D4AF37] focus:outline-none sm:block sm:max-w-none sm:text-xs"
@@ -546,6 +604,11 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             <PWAInstallButton compact />
           </div>
         </div>
+        {!isFullPublicSurfaceLanguage(lang) && (
+          <p className="border-t border-[#181822] px-3 py-1.5 text-center text-[11px] text-[#D8C7A5] sm:px-6">
+            {t.partialTranslationNotice}
+          </p>
+        )}
       </div>
 
       {/* Cinematic 3D Studio Hero Section */}
@@ -563,18 +626,21 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-6">
             <div>
-              <p className="font-luxury text-xl sm:text-2xl font-semibold text-white">{TEMPLATE_COUNT} Templates</p>
+              <p className="font-luxury text-xl sm:text-2xl font-semibold text-white">
+                {TEMPLATE_COUNT} {t.templatesStatSuffix}
+              </p>
               <p className="text-xs text-[#8E8EA2] mt-1">
-                {CORE_BUSINESS_CATEGORY_COUNT} broad industry groups · {TEMPLATE_CATEGORY_COUNT} ready-to-customize templates
+                {CORE_BUSINESS_CATEGORY_COUNT} {t.coreStatIndustryGroups} · {TEMPLATE_CATEGORY_COUNT}{' '}
+                {t.coreStatReadyTemplates}
               </p>
             </div>
             <div>
-              <p className="font-luxury text-xl sm:text-2xl font-semibold text-white">Custom Web Design</p>
-              <p className="text-xs text-[#8E8EA2] mt-1">Responsive storefronts, custom domains &amp; PWAs</p>
+              <p className="font-luxury text-xl sm:text-2xl font-semibold text-white">{t.customWebDesignTitle}</p>
+              <p className="text-xs text-[#8E8EA2] mt-1">{t.customWebDesignDesc}</p>
             </div>
             <div>
-              <p className="font-luxury text-xl sm:text-2xl font-semibold text-white">4 Role Portals</p>
-              <p className="text-xs text-[#8E8EA2] mt-1">Owner, Customer, Delivery &amp; Super Admin</p>
+              <p className="font-luxury text-xl sm:text-2xl font-semibold text-white">{t.rolePortalsTitle}</p>
+              <p className="text-xs text-[#8E8EA2] mt-1">{t.rolePortalsDesc}</p>
             </div>
           </div>
         </div>
@@ -585,22 +651,18 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
             <div className="lg:col-span-5 space-y-4">
-              <p className="text-xs font-medium text-[#D4AF37]">About Vijay Visuals</p>
+              <p className="text-xs font-medium text-[#D4AF37]">{t.aboutKicker}</p>
               <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
-                Built for Real Indian &amp; Global Business Owners
+                {t.aboutTitle}
               </h2>
-              <p className="text-sm text-[#A1A1B5] leading-relaxed">
-                Vijay Visuals empowers independent boutiques, restaurants, clinics, jewellery houses, wholesalers,
-                and service studios to launch an independent multi-tenant storefront with their own URL, catalogue,
-                photo gallery, order checkout, and installable mobile app experience—without agency lock-in.
-              </p>
+              <p className="text-sm text-[#A1A1B5] leading-relaxed">{t.aboutBody}</p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('builder')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-[#D4AF37] text-[#08080A] text-sm font-semibold hover:bg-[#E5C453]"
                 >
-                  Launch Your Website
+                  {t.launchYourWebsite}
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -608,29 +670,17 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   onClick={() => onNavigate('marketplace')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md border border-[#2C2C3C] bg-[#12121A] text-sm font-medium text-[#E4E4EE] hover:border-[#D4AF37]/50"
                 >
-                  Explore Live Websites
+                  {t.exploreLiveWebsites}
                 </button>
               </div>
             </div>
 
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
-                {
-                  title: 'Full Multi-Image E-Commerce',
-                  desc: 'Manage products with multiple photos, variants, MRP vs sale prices, wholesale tiers, stock tracking, featured/bestsellers, and customer reviews.',
-                },
-                {
-                  title: 'Persistent Cart & Verified Checkout',
-                  desc: 'Add to Cart or Buy Now with server-verified stock, coupon discounts, delivery fees, city/pincode address capture, COD, UPI, Cashfree Payments, and WhatsApp.',
-                },
-                {
-                  title: 'Business Gallery & Media Albums',
-                  desc: 'Upload logos, hero banners, and categorized project/product galleries with full-screen lightbox viewing and drag-free ordering.',
-                },
-                {
-                  title: 'Modular Templates & Installable PWA',
-                  desc: 'Enable only the modules each business needs (Catalogue, Appointments, Quotes, Gallery, WhatsApp) plus a per-business installable PWA manifest.',
-                },
+                { title: t.aboutFeature1Title, desc: t.aboutFeature1Desc },
+                { title: t.aboutFeature2Title, desc: t.aboutFeature2Desc },
+                { title: t.aboutFeature3Title, desc: t.aboutFeature3Desc },
+                { title: t.aboutFeature4Title, desc: t.aboutFeature4Desc },
               ].map((item) => (
                 <div key={item.title} className="rounded-xl border border-[#20202C] bg-[#0F0F16] p-5 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -654,7 +704,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mb-10 md:mb-12">
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#D4AF37] mb-3">
-              VIJAY VISUALS Platform
+              {t.platformEyebrow}
             </p>
             <h2
               id="our-platform-title"
@@ -687,9 +737,9 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     </span>
                   </div>
                   <h3 className="font-luxury text-lg md:text-xl font-semibold leading-snug text-white">
-                    {service.title}
+                    {tp(service.title)}
                   </h3>
-                  <p className="mt-3 text-sm leading-relaxed text-[#A9A9BA]">{service.description}</p>
+                  <p className="mt-3 text-sm leading-relaxed text-[#A9A9BA]">{tp(service.description)}</p>
                   <ul className="mt-5 space-y-2 border-t border-[#222230] pt-4">
                     {service.highlights.map((highlight) => (
                       <li
@@ -697,7 +747,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                         className="flex items-start gap-2.5 text-xs leading-relaxed text-[#D5D5E0]"
                       >
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D4AF37]" aria-hidden="true" />
-                        <span>{highlight}</span>
+                        <span>{tp(highlight)}</span>
                       </li>
                     ))}
                   </ul>
@@ -718,13 +768,15 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
       <section id="portfolio" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="mb-12">
-            <p className="text-xs font-medium text-[#D4AF37] mb-2">Illustrative Studio Examples</p>
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">
+              {t.portfolioKicker || 'Illustrative Studio Examples'}
+            </p>
             <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white">
-              Sample Storefronts & Studio Commissions
+              {t.portfolioTitle}
             </h2>
             <p className="mt-3 max-w-3xl text-xs leading-relaxed text-[#8E8EA2]">
-              Demonstration content only: names, quotes and workflow descriptions below are sample copy, not verified client
-              testimonials or measured performance results.
+              {t.portfolioDisclosure ||
+                'Demonstration content only: names, quotes and workflow descriptions below are sample copy, not verified client testimonials or measured performance results.'}
             </p>
           </div>
 
@@ -761,7 +813,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     }}
                     className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[#ECC86A] hover:underline"
                   >
-                    <span>Inspect Sample Storefront</span>
+                    <span>{t.inspectSampleStorefront}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </a>
                 </div>
@@ -771,9 +823,9 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
 
           <div id="testimonials" className="pt-8 scroll-mt-24">
             <div className="mb-5 flex flex-wrap items-center gap-3">
-              <h3 className="font-luxury text-xl font-semibold text-white">Sample Testimonials</h3>
+              <h3 className="font-luxury text-xl font-semibold text-white">{t.sampleTestimonialsTitle}</h3>
               <span className="rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-3 py-1 text-[11px] font-semibold text-[#ECC86A]">
-                Illustrative only · not verified customer reviews
+                {t.testimonialDisclosure || 'Illustrative only · not verified customer reviews'}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -800,18 +852,26 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
       <section id="pricing" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mb-12">
-            <p className="text-xs font-medium text-[#D4AF37] mb-2">
-              Super Admin Configurable Pricing · Honest Third-Party Cost Disclosure
-            </p>
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.pricingKicker}</p>
             <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
               {t.pricingTitle}
             </h2>
             <p className="text-sm text-[#A0A0B2] mt-2">{t.pricingSubtitle}</p>
           </div>
 
+          {!paymentReadiness.testReady && (
+            <div
+              role="status"
+              className="mb-8 rounded-lg border border-amber-500/40 bg-amber-950/20 p-4 text-xs leading-relaxed text-[#D8C7A5]"
+            >
+              <p className="font-semibold text-amber-300">{checkoutBlockedLabel}</p>
+              <p className="mt-1">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
             {plans
-              .filter((p) => p.active && p.category === 'website')
+              .filter((p) => p.active && p.category === 'website' && p.code !== 'free-start')
               .map((plan) => {
                 let features: string[] = [];
                 try {
@@ -828,19 +888,21 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     }`}
                   >
                     <p className="text-xs text-[#9D9DB0] mb-1">
-                      {plan.billingCycle.replace('_', ' ')} · {plan.includesPwa ? 'Includes Optional PWA' : 'Editable Starting Price'}
+                      {plan.billingCycle.replace('_', ' ')} ·{' '}
+                      {plan.includesPwa ? t.priceIncludesPwa : t.priceEditableStarting}
                     </p>
                     <h3 className="font-luxury text-lg font-semibold text-white mb-2">{plan.name}</h3>
                     <p className="font-mono-tabular text-3xl font-bold text-[#ECC86A] mb-1">
-                      {formatMoneyFromInr(plan.priceInr, currency, fxRates)}
+                      {formatInr(plan.priceInr)}
                     </p>
-                    {currency !== 'INR' && fxRates && fxRates[currency] ? (
-                      <p className="text-[10px] text-[#8E8EA2] mb-3">
-                        Approx. via {fxSource || 'live FX'} · Settled in ₹{plan.priceInr.toLocaleString('en-IN')} INR
-                      </p>
-                    ) : (
-                      <div className="mb-3" />
-                    )}
+                    <div className="mb-3 min-h-[1rem]">
+                      <IndicativeAmount
+                        amountInr={plan.priceInr}
+                        currency={currency}
+                        fxRates={fxRates}
+                        fxSource={fxSource}
+                      />
+                    </div>
                     <ul className="space-y-2 text-xs text-[#CFCFDA] flex-1 mb-5">
                       {features.map((f, idx) => (
                         <li key={idx} className="flex items-start gap-2">
@@ -853,10 +915,20 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenBuyNow(plan)}
-                        className="w-full py-2.5 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold hover:opacity-95 transition-opacity flex items-center justify-center gap-1.5 shadow-sm"
+                        disabled={!paymentReadiness.testReady}
+                        aria-disabled={!paymentReadiness.testReady}
+                        className={`w-full py-2.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-opacity ${
+                          paymentReadiness.testReady
+                            ? 'bg-gold-gradient text-[#08080A] hover:opacity-95 shadow-sm'
+                            : 'cursor-not-allowed border border-[#3A3A4B] bg-[#12121B] text-[#8E8EA2]'
+                        }`}
                       >
                         <CreditCard className="w-3.5 h-3.5" />
-                        <span>Buy Now · ₹{plan.priceInr.toLocaleString('en-IN')}</span>
+                        <span>
+                          {paymentReadiness.testReady
+                            ? `${t.buyNowPrefix} · ${formatInr(plan.priceInr)}`
+                            : checkoutBlockedLabel}
+                        </span>
                       </button>
                       <div className="grid grid-cols-2 gap-1.5">
                         <button
@@ -864,7 +936,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                           onClick={() => onNavigate('builder')}
                           className="py-1.5 px-2 rounded-md border border-[#2B2B3C] text-[11px] font-medium text-[#C8C8D8] hover:text-white hover:border-[#D4AF37]/50 transition-colors"
                         >
-                          Draft First (Free)
+                          {t.draftFirst}
                         </button>
                         <button
                           type="button"
@@ -875,7 +947,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                               : 'border border-[#2B2B3C] text-[#8E8EA2] hover:text-[#ECC86A]'
                           }`}
                         >
-                          {inCart ? 'In Quote ✓' : '+ Add to Quote'}
+                          {inCart ? t.inQuote : t.addToQuote}
                         </button>
                       </div>
                     </div>
@@ -892,12 +964,8 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             <div className="lg:col-span-7 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-luxury text-xl font-semibold text-white">
-                    Platform Package Cart &amp; Add-On Builder
-                  </h3>
-                  <p className="text-xs text-[#9E9EB2] mt-1">
-                    Base prices are validated server-side from Cloudflare D1. Applicable taxes will be confirmed before payment.
-                  </p>
+                  <h3 className="font-luxury text-xl font-semibold text-white">{t.cartTitle}</h3>
+                  <p className="text-xs text-[#9E9EB2] mt-1">{t.cartSubtitle}</p>
                 </div>
                 <div className="inline-flex rounded-md border border-[#2A2A38] bg-[#08080C] p-0.5 text-xs">
                   <button
@@ -905,14 +973,14 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     onClick={() => setBillingPeriod('monthly')}
                     className={`inline-flex min-h-11 items-center px-3 py-1 rounded ${billingPeriod === 'monthly' ? 'bg-[#D4AF37] text-[#08080A] font-semibold' : 'text-[#A3A3B5]'}`}
                   >
-                    Monthly
+                    {t.billingMonthly}
                   </button>
                   <button
                     type="button"
                     onClick={() => setBillingPeriod('yearly')}
                     className={`inline-flex min-h-11 items-center px-3 py-1 rounded ${billingPeriod === 'yearly' ? 'bg-[#D4AF37] text-[#08080A] font-semibold' : 'text-[#A3A3B5]'}`}
                   >
-                    Yearly (-15% Recurring)
+                    {t.billingYearly}
                   </button>
                 </div>
               </div>
@@ -941,8 +1009,16 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                             <p className="text-[10px] text-[#8E8EA2] capitalize">{addon.billingCycle.replace('_', ' ')}</p>
                           </div>
                         </div>
-                        <span className="font-mono-tabular text-[#ECC86A] font-semibold whitespace-nowrap">
-                          ₹{addon.priceInr.toLocaleString('en-IN')}
+                        <span className="text-right">
+                          <span className="block font-mono-tabular text-[#ECC86A] font-semibold whitespace-nowrap">
+                            {formatInr(addon.priceInr)}
+                          </span>
+                          <IndicativeAmount
+                            amountInr={Number(addon.priceInr || 0)}
+                            currency={currency}
+                            fxRates={fxRates}
+                            fxSource={fxSource}
+                          />
                         </span>
                       </label>
                     );
@@ -952,7 +1028,15 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
 
             <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-[#20202E] pt-6 lg:pt-0 lg:pl-8 space-y-4 text-xs">
               <div>
-                <p className="text-[#ECC86A] font-semibold mb-2">Server-Validated Quotation Summary</p>
+                <p className="text-[#ECC86A] font-semibold mb-2">{t.cartSummaryTitle}</p>
+          {!paymentReadiness.testReady && (
+                  <p
+                    role="status"
+                    className="mb-3 rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
+                  >
+                    {PACKAGE_CHECKOUT_BLOCKED_NOTICE}
+                  </p>
+                )}
                 <div className="space-y-1.5 max-h-40 overflow-y-auto border-b border-[#1E1E2B] pb-3">
                   {(serverCalc?.items || []).map((it) => (
                     <div key={it.code} className="flex justify-between gap-2">
@@ -965,21 +1049,45 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                 </div>
                 <div className="space-y-1 pt-3 font-mono-tabular">
                   <div className="flex justify-between text-[#9E9EB2]">
-                    <span>One-Time Setup Subtotal</span>
-                    <span>₹{(serverCalc?.oneTimeSubtotalInr ?? 0).toLocaleString('en-IN')}</span>
+                    <span>{t.cartOneTimeSubtotal}</span>
+                    <span>{formatInr(serverCalc?.oneTimeSubtotalInr ?? 0)}</span>
                   </div>
+                  <IndicativeAmount
+                    amountInr={serverCalc?.oneTimeSubtotalInr ?? 0}
+                    currency={currency}
+                    fxRates={fxRates}
+                    fxSource={fxSource}
+                  />
                   <div className="flex justify-between text-[#9E9EB2]">
-                    <span>Recurring Subtotal ({billingPeriod})</span>
-                    <span>₹{(serverCalc?.recurringSubtotalInr ?? 0).toLocaleString('en-IN')}</span>
+                    <span>
+                      {t.cartRecurringSubtotal} ({billingPeriod})
+                    </span>
+                    <span>{formatInr(serverCalc?.recurringSubtotalInr ?? 0)}</span>
                   </div>
+                  <IndicativeAmount
+                    amountInr={serverCalc?.recurringSubtotalInr ?? 0}
+                    currency={currency}
+                    fxRates={fxRates}
+                    fxSource={fxSource}
+                  />
                   <div className="flex justify-between text-[#9E9EB2]">
-                    <span>Applicable taxes</span>
-                    <span className="text-right">Applicable taxes will be confirmed before payment.</span>
+                    <span>{t.cartApplicableTaxes}</span>
+                    <span className="text-right">{t.cartTaxesConfirmed}</span>
                   </div>
                   <div className="flex justify-between text-base font-bold text-[#ECC86A] pt-2 border-t border-[#1E1E2B]">
-                    <span>Base subtotal</span>
-                    <span>₹{((serverCalc?.oneTimeSubtotalInr ?? 0) + (serverCalc?.recurringSubtotalInr ?? 0)).toLocaleString('en-IN')}</span>
+                    <span>{t.cartBaseSubtotal}</span>
+                    <span>
+                      {formatInr(
+                        (serverCalc?.oneTimeSubtotalInr ?? 0) + (serverCalc?.recurringSubtotalInr ?? 0)
+                      )}
+                    </span>
                   </div>
+                  <IndicativeAmount
+                    amountInr={(serverCalc?.oneTimeSubtotalInr ?? 0) + (serverCalc?.recurringSubtotalInr ?? 0)}
+                    currency={currency}
+                    fxRates={fxRates}
+                    fxSource={fxSource}
+                  />
                 </div>
 
                 {selectedPlanCodes.length > 0 && (() => {
@@ -988,63 +1096,78 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     plans.find((p) => p.code === 'business-website') ||
                     plans[0];
                   return primaryPlan ? (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenBuyNow(primaryPlan)}
-                      className="w-full mt-3 py-2.5 rounded-md bg-gold-gradient text-[#08080A] font-semibold text-xs flex items-center justify-center gap-1.5 hover:opacity-95 shadow-sm transition-opacity"
-                    >
-                      <CreditCard className="w-3.5 h-3.5" />
-                      <span>Buy {primaryPlan.name} (₹{primaryPlan.priceInr.toLocaleString('en-IN')})</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenBuyNow(primaryPlan)}
+                        disabled={!paymentReadiness.testReady}
+                        aria-disabled={!paymentReadiness.testReady}
+                        className={`w-full mt-3 py-2.5 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-opacity ${
+                          paymentReadiness.testReady
+                            ? 'bg-gold-gradient text-[#08080A] hover:opacity-95 shadow-sm'
+                            : 'cursor-not-allowed border border-[#3A3A4B] bg-[#12121B] text-[#8E8EA2]'
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>
+                          {paymentReadiness.testReady
+                            ? `${t.buyNowPrefix} ${primaryPlan.name} (${formatInr(primaryPlan.priceInr)})`
+                            : checkoutBlockedLabel}
+                        </span>
+                      </button>
+                      <IndicativeAmount
+                        amountInr={primaryPlan.priceInr}
+                        currency={currency}
+                        fxRates={fxRates}
+                        fxSource={fxSource}
+                      />
+                    </>
                   ) : null;
                 })()}
 
                 <p className="text-[10px] text-[#858599] mt-2 leading-relaxed">
-                  {serverCalc?.thirdPartyNote ||
-                    'Excludes third-party domain registration/renewal, Cashfree MDR, WhatsApp Business API, and external hosting renewals.'}
+                  {serverCalc?.thirdPartyNote || t.thirdPartyNoteFallback}
                 </p>
               </div>
 
               {lockedProposal ? (
                 <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/20 p-4 space-y-2">
                   <p className="font-mono-tabular font-semibold text-emerald-300">
-                    Locked Quotation Saved: {lockedProposal.proposalNumber}
+                    {t.lockedQuoteSaved} {lockedProposal.proposalNumber}
                   </p>
-                  <p className="text-[11px] text-[#D5D5E2]">
-                    Line-item base prices are locked and ready in your Dashboards tab. Applicable taxes will be confirmed before payment.
-                  </p>
+                  <p className="text-[11px] text-[#D5D5E2]">{t.lockedQuoteReady}</p>
                   <div className="flex gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => window.print()}
                       className="px-3 py-1.5 rounded border border-[#2A2A38] text-white"
                     >
-                      Print / PDF
+                      {t.printPdf}
                     </button>
                     <button
                       type="button"
                       onClick={() => onNavigate('builder')}
                       className="px-3 py-1.5 rounded bg-gold-gradient text-[#08080A] font-semibold"
                     >
-                      Launch Website Builder
+                      {t.launchBuilder}
                     </button>
                   </div>
                 </div>
               ) : (
                 <form onSubmit={handleLockProposal} className="space-y-2 pt-2 border-t border-[#1E1E2B]">
-                  <p className="font-semibold text-white">Save &amp; Lock Official Quotation</p>
+                  <p className="font-semibold text-white">{t.saveLockQuote}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <input aria-label="Your name" type="text" required value={propName} onChange={(e) => setPropName(e.target.value)} placeholder="Your Name" className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
-                    <input aria-label="Business name" type="text" required value={propBiz} onChange={(e) => setPropBiz(e.target.value)} placeholder="Business Name" className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
-                    <input aria-label="Email address" type="email" required value={propEmail} onChange={(e) => setPropEmail(e.target.value)} placeholder="Email" className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
-                    <input aria-label="Phone or WhatsApp number" type="tel" required value={propPhone} onChange={(e) => setPropPhone(e.target.value)} placeholder="Phone / WhatsApp" className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
+                    <input aria-label={t.proposalNameLabel} type="text" required value={propName} onChange={(e) => setPropName(e.target.value)} placeholder={t.proposalNameLabel} className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
+                    <input aria-label={t.proposalBusinessLabel} type="text" required value={propBiz} onChange={(e) => setPropBiz(e.target.value)} placeholder={t.proposalBusinessLabel} className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
+                    <input aria-label={t.proposalEmailLabel} type="email" required value={propEmail} onChange={(e) => setPropEmail(e.target.value)} placeholder={t.proposalEmailLabel} className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
+                    <input aria-label={t.proposalPhoneLabel} type="tel" required value={propPhone} onChange={(e) => setPropPhone(e.target.value)} placeholder={t.proposalPhoneLabel} className="min-h-11 rounded border border-[#2A2A38] bg-[#08080C] px-2.5 py-1.5 text-white" />
                   </div>
                   <button
                     type="submit"
                     disabled={propBusy}
                     className="min-h-11 w-full py-2.5 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold"
                   >
-                    {propBusy ? 'Locking Quotation...' : 'Generate Locked Quotation'}
+                    {propBusy ? t.proposalLocking : t.proposalGenerate}
                   </button>
                 </form>
               )}
@@ -1053,27 +1176,10 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
 
           {/* Module 14: Guided Customer Publishing Journey */}
           <div className="mt-10 rounded-xl border border-[#1E1E2B] bg-[#0B0B11] p-6">
-            <p className="text-xs font-semibold text-[#D4AF37] mb-1">Guided 14-Step Launch Workflow</p>
-            <h3 className="font-luxury text-lg font-semibold text-white mb-4">
-              From Registration to Live Business Storefront &amp; Google Search Visibility
-            </h3>
+            <p className="text-xs font-semibold text-[#D4AF37] mb-1">{t.guidedWorkflowKicker}</p>
+            <h3 className="font-luxury text-lg font-semibold text-white mb-4">{t.guidedWorkflowTitle}</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-[11px]">
-              {[
-                '1. Sign In',
-                '2. Select Package',
-                '3. Choose Industry',
-                '4. Pick Template',
-                '5. Brand & Colors',
-                '6. Add Catalog',
-                '7. Preview Subdomain',
-                '8. Connect Domain',
-                '9. Verify DNS & SSL',
-                '10. Configure SEO',
-                '11. Enable Payments',
-                '12. Setup Delivery',
-                '13. Publish Live',
-                '14. Track Orders & AI',
-              ].map((step) => (
+              {t.workflowSteps.split('|').map((step) => (
                 <div key={step} className="rounded border border-[#1F1F2D] bg-[#0E0E15] px-2.5 py-2 text-[#CFCFDA]">
                   {step}
                 </div>
@@ -1086,21 +1192,380 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
       {/* Made in India Trust, Public Template Gallery, Free SEO Audit, Blog & Referral Program */}
       <GlobalGrowthHub lang={lang} onNavigate={onNavigate} onUseTheme={onUseTheme} onNotify={onNotify} />
 
+      {/* ======================================================================== */}
+      {/* Customer Journey — 4 Simple Steps */}
+      {/* ======================================================================== */}
+      <section id="customer-journey" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24 bg-[#09090E]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-12 text-center">
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.journeyKicker}</p>
+            <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
+              {t.journeyTitle}
+            </h2>
+            <p className="text-sm text-[#A0A0B2] mt-4">{t.journeySubtitle}</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              { num: '1', title: t.step1Title, desc: t.step1Desc },
+              { num: '2', title: t.step2Title, desc: t.step2Desc },
+              { num: '3', title: t.step3Title, desc: t.step3Desc },
+              { num: '4', title: t.step4Title, desc: t.step4Desc },
+            ].map((step) => (
+              <div
+                key={step.num}
+                className="rounded-xl border border-[#222230] bg-[#0E0E14] p-6 flex flex-col"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#D4AF37]/10 flex items-center justify-center mb-4">
+                  <span className="text-[#D4AF37] font-bold text-lg">{step.num}</span>
+                </div>
+                <h3 className="font-luxury text-lg font-semibold text-white mb-2">{step.title}</h3>
+                <p className="text-sm text-[#CFCFDA] leading-relaxed flex-1">{step.desc}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <a
+              href="/#pricing"
+              onClick={(e) => {
+                e.preventDefault();
+                const el = document.getElementById('pricing');
+                if (el) el.scrollIntoView({ behavior: getScrollBehavior() });
+              }}
+              className="inline-flex items-center justify-center gap-2 w-full py-4 rounded-xl bg-gold-gradient text-[#08080A] font-bold text-sm sm:text-base transition-all hover:opacity-95"
+            >
+              {t.ctaViewPricing}
+              <ArrowRight className="w-4 h-4" />
+            </a>
+            <a
+              href="/#android-app"
+              onClick={(e) => {
+                e.preventDefault();
+                const el = document.getElementById('android-app');
+                if (el) el.scrollIntoView({ behavior: getScrollBehavior() });
+              }}
+              className="inline-flex items-center justify-center gap-2 w-full py-4 rounded-xl border border-[#D4AF37]/60 bg-[#0E1324]/80 text-[#F5E2AC] font-bold text-sm sm:text-base transition-all hover:bg-[#D4AF37]/10 hover:border-[#ECC86A]"
+            >
+              {t.ctaGetAndroidApp}
+              <Smartphone className="w-4 h-4" />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* ======================================================================== */}
+      {/* Domain Pricing (Optional) */}
+      {/* ======================================================================== */}
+      <section id="domain-pricing" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24 bg-[#060609]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-12 text-center">
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.domainSectionKicker}</p>
+            <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
+              {t.domainSectionTitle}
+            </h2>
+            <p className="text-sm text-[#A0A0B2] mt-4">{t.domainSectionSubtitle}</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-8 text-center">
+              <div className="w-12 h-12 rounded-full bg-[#D4AF37]/10 flex items-center justify-center mx-auto mb-4">
+                <Globe className="w-6 h-6 text-[#D4AF37]" />
+              </div>
+              <h3 className="font-luxury text-xl font-semibold text-white mb-2">{t.domainInLabel}</h3>
+              <p className="font-mono-tabular text-3xl font-bold text-[#ECC86A] mb-2">{t.domainInPrice}</p>
+              <p className="text-xs text-[#8A8A9C] leading-relaxed mb-6">{t.domainNote1}</p>
+              <ul className="text-xs text-[#A0A0B2] space-y-2 text-left">
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.domainNote2}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.domainNote3}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.domainNote4}</span>
+                </li>
+              </ul>
+              <p className="text-[10px] text-[#B08A3C] mt-4">{t.domainDraftNotice}</p>
+            </div>
+
+            <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-8 text-center border-[#D4AF37]/30">
+              <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 flex items-center justify-center mx-auto mb-4">
+                <Globe className="w-6 h-6 text-[#D4AF37]" />
+              </div>
+              <h3 className="font-luxury text-xl font-semibold text-white mb-2">{t.domainComLabel}</h3>
+              <p className="font-mono-tabular text-3xl font-bold text-[#ECC86A] mb-2">{t.domainComPrice}</p>
+              <p className="text-xs text-[#8A8A9C] leading-relaxed mb-6">{t.domainNote1}</p>
+              <ul className="text-xs text-[#A0A0B2] space-y-2 text-left">
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.domainNote2}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.domainNote3}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.domainNote4}</span>
+                </li>
+              </ul>
+              <p className="text-[10px] text-[#B08A3C] mt-4">{t.domainDraftNotice}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ======================================================================== */}
+      {/* Hosting Pricing (Optional) */}
+      {/* ======================================================================== */}
+      <section id="hosting-pricing" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24 bg-[#09090E]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-12 text-center">
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.hostingSectionKicker}</p>
+            <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
+              {t.hostingSectionTitle}
+            </h2>
+            <p className="text-sm text-[#A0A0B2] mt-4">{t.hostingSectionSubtitle}</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              { name: t.hostingStarter, price: t.hostingStarterPrice, desc: t.hostingStarterDesc },
+              { name: t.hostingBusiness, price: t.hostingBusinessPrice, desc: t.hostingBusinessDesc },
+              { name: t.hostingEcommerce, price: t.hostingEcommercePrice, desc: t.hostingEcommerceDesc },
+              { name: t.hostingPwa, price: t.hostingPwaPrice, desc: t.hostingPwaDesc },
+            ].map((h) => (
+              <div
+                key={h.name}
+                className="rounded-xl border border-[#222230] bg-[#0E0E14] p-6 flex flex-col"
+              >
+                <h3 className="font-luxury text-lg font-semibold text-white mb-2">{h.name}</h3>
+                <p className="font-mono-tabular text-2xl font-bold text-[#ECC86A] mb-2">{h.price}</p>
+                <p className="text-sm text-[#CFCFDA] leading-relaxed flex-1 mb-6">{h.desc}</p>
+                <button
+                  type="button"
+                  className="w-full py-2.5 rounded-md border border-[#D4AF37]/40 text-[11px] font-medium text-[#D4AF37]/80 hover:bg-[#D4AF37]/10 transition-colors"
+                >
+                  Contact for details
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <ul className="mt-8 text-xs text-[#8A8A9C] space-y-2">
+            <li>{t.hostingNote1}</li>
+            <li>{t.hostingNote2}</li>
+            <li>{t.hostingNote3}</li>
+          </ul>
+          <p className="mt-4 text-[10px] text-[#B08A3C]">{t.hostingDraftNotice}</p>
+        </div>
+      </section>
+
+      {/* ======================================================================== */}
+      {/* Bundle Calculator */}
+      {/* ======================================================================== */}
+      <section id="bundle-calculator" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24 bg-[#060609]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-12 text-center">
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.bundleSectionKicker}</p>
+            <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
+              {t.bundleSectionTitle}
+            </h2>
+            <p className="text-sm text-[#A0A0B2] mt-4">{t.bundleSectionSubtitle}</p>
+          </div>
+
+          <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-8">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+              <div className="p-4 rounded-lg border border-[#1E1E2C] bg-[#09090D]">
+                <p className="text-[10px] text-[#8A8A9C] uppercase tracking-wider">{t.bundlePackage}</p>
+                <select
+                  defaultValue="starter"
+                  className="mt-2 w-full py-2 rounded border border-[#2A2A38] bg-[#08080C] text-white text-sm"
+                >
+                  <option value="starter">Starter Website — ₹2,999</option>
+                  <option value="business">Business Website — ₹7,999</option>
+                  <option value="ecommerce">E-Commerce Website — ₹14,999</option>
+                  <option value="pwa">Website + PWA — ₹22,999</option>
+                  <option value="enterprise">Enterprise — ₹49,999 onwards</option>
+                </select>
+              </div>
+              <div className="p-4 rounded-lg border border-[#1E1E2C] bg-[#09090D]">
+                <p className="text-[10px] text-[#8A8A9C] uppercase tracking-wider">{t.bundleDomain}</p>
+                <select
+                  defaultValue="in"
+                  className="mt-2 w-full py-2 rounded border border-[#2A2A38] bg-[#08080C] text-white text-sm"
+                >
+                  <option value="none">None — I already have a domain</option>
+                  <option value="in">.in Domain — ₹999/year</option>
+                  <option value="com">.com Domain — ₹1,499/year</option>
+                </select>
+              </div>
+              <div className="p-4 rounded-lg border border-[#1E1E2C] bg-[#09090D]">
+                <p className="text-[10px] text-[#8A8A9C] uppercase tracking-wider">{t.bundleHosting}</p>
+                <select
+                  defaultValue="starter"
+                  className="mt-2 w-full py-2 rounded border border-[#2A2A38] bg-[#08080C] text-white text-sm"
+                >
+                  <option value="none">None — I already have hosting</option>
+                  <option value="starter">Starter Hosting — ₹1,999/year</option>
+                  <option value="business">Business Hosting — ₹2,999/year</option>
+                  <option value="ecommerce">E-Commerce Hosting — ₹4,999/year</option>
+                  <option value="pwa">Website + PWA Hosting — ₹5,999/year</option>
+                </select>
+              </div>
+              <div className="p-4 rounded-lg border border-[#1E1E2C] bg-[#09090D]">
+                <p className="text-[10px] text-[#8A8A9C] uppercase tracking-wider">{t.bundleAndroidApp}</p>
+                <select
+                  defaultValue="none"
+                  className="mt-2 w-full py-2 rounded border border-[#2A2A38] bg-[#08080C] text-white text-sm"
+                >
+                  <option value="none">None</option>
+                  <option value="app">Android App — Starting ₹34,999</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="border border-[#222230] bg-[#0A0A0F] rounded-lg p-6">
+              <div className="flex justify-between text-sm mb-2">
+                <span className="text-[#A0A0B2]">{t.bundleFirstYear}</span>
+                <span className="font-mono-tabular font-bold text-[#ECC86A]">₹5,997 + GST</span>
+              </div>
+              <div className="flex justify-between text-sm mb-2">
+                <span className="text-[#A0A0B2]">{t.bundleSecondYear}</span>
+                <span className="font-mono-tabular font-bold text-[#8A8A9C]">Contact for renewal rates</span>
+              </div>
+              <div className="flex justify-between text-sm mb-2">
+                <span className="text-[#A0A0B2]">{t.bundleGst}</span>
+                <span className="font-mono-tabular text-[#8A8A9C]">18% (estimated)</span>
+              </div>
+              <p className="mt-4 text-[10px] text-[#B08A3C]">{t.bundleDraftNotice}</p>
+            </div>
+
+            <div className="mt-6 text-xs text-[#8A8A9C] space-y-1">
+              <p>• {t.bundleStarterTotal}</p>
+              <p>• {t.bundleBusinessTotal}</p>
+              <p>• {t.bundleEcommerceTotal}</p>
+              <p>• {t.bundlePwaTotal}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ======================================================================== */}
+      {/* Android App + Play Store */}
+      {/* ======================================================================== */}
+      <section id="android-app" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24 bg-[#09090E]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-12 text-center">
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.androidSectionKicker}</p>
+            <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
+              {t.androidSectionTitle}
+            </h2>
+            <p className="text-sm text-[#A0A0B2] mt-4">{t.androidSectionSubtitle}</p>
+          </div>
+
+          <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-8">
+            <div className="flex flex-col md:flex-row gap-8 items-start md:items-center">
+              <div className="md:w-1/2">
+                <div className="w-16 h-16 rounded-2xl bg-[#D4AF37]/10 flex items-center justify-center mb-6">
+                  <Smartphone className="w-8 h-8 text-[#D4AF37]" />
+                </div>
+                <h3 className="font-luxury text-2xl font-bold text-white mb-4">Android App Development</h3>
+                <p className="font-mono-tabular text-2xl font-bold text-[#ECC86A] mb-6">{t.androidPrice}</p>
+                <ul className="text-sm text-[#CFCFDA] space-y-3">
+                  <li className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                    <span>Native Android app — separate from your website and PWA</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                    <span>You own your Google Play Developer account</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                    <span>App maintenance and updates priced separately</span>
+                  </li>
+                </ul>
+              </div>
+              <div className="md:w-1/2 space-y-3">
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote1}</p>
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote2}</p>
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote3}</p>
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote4}</p>
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote5}</p>
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote6}</p>
+                <p className="text-sm text-[#A0A0B2] leading-relaxed">{t.androidNote7}</p>
+                <p className="mt-4 text-[10px] text-[#B08A3C]">{t.androidDraftNotice}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ======================================================================== */}
+      {/* Razorpay Payment Explanation */}
+      {/* ======================================================================== */}
+      <section id="razorpay-payments" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24 bg-[#060609]">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="max-w-3xl mb-12 text-center">
+            <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.razorpaySectionKicker}</p>
+            <h2 className="font-luxury text-2xl md:text-4xl font-bold text-white text-balance">
+              {t.razorpaySectionTitle}
+            </h2>
+            <p className="text-sm text-[#A0A0B2] mt-4">{t.razorpaySectionSubtitle}</p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-8">
+              <h3 className="font-luxury text-xl font-semibold text-white mb-4">{t.razorpayCustomerTitle}</h3>
+              <p className="text-sm text-[#CFCFDA] leading-relaxed mb-6">{t.razorpayCustomerDesc}</p>
+              <ul className="text-xs text-[#A0A0B2] space-y-2">
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.razorpayNote1}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.razorpayNote2}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.razorpayNote3}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>{t.razorpayGatewayNotice}</span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-8 border-amber-500/10">
+              <h3 className="font-luxury text-xl font-semibold text-white mb-4">{t.razorpaySellerTitle}</h3>
+              <p className="text-sm text-[#CFCFDA] leading-relaxed">{t.razorpaySellerDesc}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* FAQs & Contact Form */}
       <section id="contact" className="py-16 md:py-24 border-b border-[#1D1D26] scroll-mt-24">
         <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-12">
           <div className="lg:col-span-6 space-y-6">
             <div>
-              <p className="text-xs font-medium text-[#D4AF37] mb-2">Clarity & Transparency</p>
+              <p className="text-xs font-medium text-[#D4AF37] mb-2">{t.faqKicker}</p>
               <h2 className="font-luxury text-2xl md:text-3xl font-bold text-white">
-                Frequently Asked Questions
+                {t.faqTitle}
               </h2>
             </div>
             <div className="space-y-4">
               {FAQS.map((faq) => (
                 <div key={faq.q} className="rounded-lg border border-[#20202D] bg-[#0D0D13] p-5">
-                  <h3 className="text-sm font-semibold text-white mb-1.5">{faq.q}</h3>
-                  <p className="text-xs text-[#A3A3B5] leading-relaxed">{faq.a}</p>
+                  <h3 className="text-sm font-semibold text-white mb-1.5">{tp(faq.q)}</h3>
+                  <p className="text-xs text-[#A3A3B5] leading-relaxed">{tp(faq.a)}</p>
                 </div>
               ))}
             </div>
@@ -1109,17 +1574,18 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
           <div className="lg:col-span-6">
             <div className="rounded-xl border border-[#222230] bg-[#0E0E14] p-6 md:p-8">
               <h3 className="font-luxury text-xl font-semibold text-white mb-1">
-                Start a Project or Request Custom Package
+                {t.contactTitle}
               </h3>
               <p className="text-xs text-[#9A9AAE] mb-6">
-                Saved directly to the Vijay Visuals Admin Support Desk or connect instantly on WhatsApp ({CONTACT_INFO.whatsappDisplay}).
+                {t.contactIntroPrefix}
+                {CONTACT_INFO.whatsappDisplay}).
               </p>
               <form onSubmit={handleInquirySubmit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs text-[#A7A7B8] mb-1">Your Name</label>
+                    <label className="block text-xs text-[#A7A7B8] mb-1">{t.contactNameLabel}</label>
                     <input
-                      aria-label="Your name"
+                      aria-label={t.contactNameLabel}
                       type="text"
                       required
                       value={contactName}
@@ -1128,9 +1594,9 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#A7A7B8] mb-1">Email Address</label>
+                    <label className="block text-xs text-[#A7A7B8] mb-1">{t.contactEmailLabel}</label>
                     <input
-                      aria-label="Email address"
+                      aria-label={t.contactEmailLabel}
                       type="email"
                       required
                       value={contactEmail}
@@ -1141,20 +1607,20 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs text-[#A7A7B8] mb-1">Phone / WhatsApp (+91)</label>
+                    <label className="block text-xs text-[#A7A7B8] mb-1">{t.contactPhoneLabel}</label>
                     <input
-                      aria-label="Phone or WhatsApp number"
+                      aria-label={t.contactPhoneLabel}
                       type="tel"
                       value={contactPhone}
                       onChange={(e) => setContactPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
+                      placeholder={t.contactPhonePlaceholder}
                       className="w-full rounded-md border border-[#292938] bg-[#09090D] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#A7A7B8] mb-1">Subject</label>
+                    <label className="block text-xs text-[#A7A7B8] mb-1">{t.contactSubjectLabel}</label>
                     <input
-                      aria-label="Subject"
+                      aria-label={t.contactSubjectLabel}
                       type="text"
                       value={contactSubject}
                       onChange={(e) => setContactSubject(e.target.value)}
@@ -1163,26 +1629,26 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#A7A7B8] mb-1">Business Requirements</label>
+                  <label className="block text-xs text-[#A7A7B8] mb-1">{t.contactRequirementsLabel}</label>
                   <textarea
-                    aria-label="Business requirements"
+                    aria-label={t.contactRequirementsLabel}
                     rows={4}
                     required
                     value={contactMsg}
                     onChange={(e) => setContactMsg(e.target.value)}
-                    placeholder="Tell us your business category, website-only or optional PWA preference, and timeline..."
+                    placeholder={t.contactRequirementsPlaceholder}
                     className="w-full rounded-md border border-[#292938] bg-[#09090D] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
                   />
                 </div>
                 <label className="flex min-h-11 items-center gap-2 text-[11px] text-[#9A9AAE] cursor-pointer">
                   <input
-                    aria-label="I agree to receive a WhatsApp reply about this inquiry"
+                    aria-label={t.contactConsentAria}
                     type="checkbox"
                     checked={contactWhatsappOptIn}
                     onChange={(e) => setContactWhatsappOptIn(e.target.checked)}
                     className="h-10 w-10 shrink-0 accent-[#D4AF37]"
                   />
-                  <span>I explicitly agree to receive a WhatsApp reply about this project inquiry.</span>
+                  <span>{t.contactWhatsappConsent}</span>
                 </label>
                 <button
                   type="submit"
@@ -1190,7 +1656,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   className="inline-flex items-center justify-center gap-2 w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{submittingContact ? 'Submitting...' : 'Submit Inquiry'}</span>
+                  <span>{submittingContact ? t.submittingInquiry : t.submitInquiry}</span>
                 </button>
               </form>
             </div>
@@ -1203,14 +1669,14 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
         <div className="max-w-7xl mx-auto px-6 space-y-8">
           <div className="rounded-lg border border-[#1B1B26] bg-[#0B0B11] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <p className="text-white font-semibold">Vijay Visuals Product Updates &amp; Growth Tips</p>
-              <p className="text-[11px] text-[#858599]">Explicit opt-in only. Zero spam — unsubscribe anytime.</p>
+              <p className="text-white font-semibold">{t.newsletterTitle}</p>
+              <p className="text-[11px] text-[#858599]">{t.newsletterSubtitle}</p>
             </div>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!platNewsConsent) {
-                  onNotify('Please confirm your explicit opt-in consent checkbox first.');
+                  onNotify(t.newsletterConsentRequired);
                   return;
                 }
                 try {
@@ -1224,15 +1690,15 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   });
                   setPlatNewsEmail('');
                   setPlatNewsConsent(false);
-                  onNotify('Subscribed to Vijay Visuals updates!');
+                  onNotify(t.newsletterSubscribed);
                 } catch (err) {
-                  onNotify(err instanceof Error ? err.message : 'Subscription failed.');
+                  onNotify(err instanceof Error ? err.message : t.newsletterFailed);
                 }
               }}
               className="flex flex-wrap items-center gap-2"
             >
               <input
-                aria-label="Email address for platform updates"
+                aria-label={t.newsletterEmailLabel}
                 type="email"
                 required
                 value={platNewsEmail}
@@ -1242,16 +1708,16 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               />
               <label className="inline-flex min-h-11 items-center gap-1.5 text-[11px] text-[#9A9AAE] cursor-pointer">
                 <input
-                  aria-label="I opt in to platform updates"
+                  aria-label={t.newsletterOptInAria}
                   type="checkbox"
                   checked={platNewsConsent}
                   onChange={(e) => setPlatNewsConsent(e.target.checked)}
                   className="h-10 w-10 shrink-0 accent-[#D4AF37]"
                 />
-                <span>I opt in</span>
+                <span>{t.newsletterOptInLabel}</span>
               </label>
               <button type="submit" className="min-h-11 px-3.5 py-1.5 rounded bg-gold-gradient text-[#08080A] font-semibold">
-                Subscribe
+                {t.newsletterSubscribe}
               </button>
             </form>
           </div>
@@ -1260,30 +1726,30 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             <div>
               <VijayVisualsLogo variant="full" size="md" mode="dark" showTagline />
               <p className="mt-2 text-[#7D7D90]">
-                Multi-Tenant Business Platform &amp; Creative Studio · {CONTACT_INFO.location}
+                {t.footerTagline} · {CONTACT_INFO.location}
               </p>
               <p className="mt-1 text-[11px] text-[#8A8AA0]">
-                Third-party domain, cloud hosting, payment gateway, and messaging API fees apply separately. Optional PWA is a browser-installable web app, not a Play Store app.
+                {t.footerThirdPartyNotice}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-5">
               <a href="/privacy" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
-                Privacy Policy
+                {t.footerPrivacy}
               </a>
               <a href="/terms" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
-                Terms
+                {t.footerTerms}
               </a>
               <a href="/refund" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
-                Refund
+                {t.footerRefund}
               </a>
               <a href="/shipping" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
-                Shipping
+                {t.footerShipping}
               </a>
               <a href="/cancellation" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
-                Cancellation
+                {t.footerCancellation}
               </a>
               <a href="/sitemap.xml" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
-                Sitemap
+                {t.footerSitemap}
               </a>
               <a href="tel:+919381362201" className="inline-flex min-h-11 items-center gap-1.5 hover:text-[#ECC86A]">
                 <Phone className="w-3.5 h-3.5 text-emerald-400" />
@@ -1291,7 +1757,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               </a>
               <a href={CONTACT_INFO.whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 hover:text-[#ECC86A]">
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-                <span>WhatsApp</span>
+                <span>{t.footerWhatsApp}</span>
               </a>
               <a href={CONTACT_INFO.instagramUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 hover:text-[#ECC86A]">
                 <Instagram className="w-3.5 h-3.5" />
@@ -1318,7 +1784,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               type="button"
               onClick={() => !purchasing && setBuyingPlan(null)}
               disabled={purchasing}
-              aria-label="Close modal"
+              aria-label={t.checkoutCloseModal}
               className="absolute top-4 right-4 p-1.5 rounded-md text-[#8E8EA2] hover:text-white hover:bg-[#1A1A26] transition-colors disabled:opacity-50"
             >
               <X className="w-4 h-4" />
@@ -1326,10 +1792,10 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
 
             <div className="flex items-center gap-2 mb-3">
               <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
-              <h2 className="font-luxury text-lg font-bold text-white">Review Order Summary &amp; Checkout</h2>
+              <h2 className="font-luxury text-lg font-bold text-white">{t.checkoutReviewTitle}</h2>
             </div>
             <p className="text-[#9E9EB2] text-[11px] mb-4">
-              Secure Vijay Visuals Platform Purchase · Server-Side Verified by Cashfree Payments
+              {t.checkoutSecureNote}
             </p>
 
             {/* Selected Package Details */}
@@ -1337,149 +1803,167 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-[#D4AF37]/20 text-[#ECC86A] mb-1">
-                    {buyingPlan.category.toUpperCase()} PACKAGE
+                    {buyingPlan.category.toUpperCase()} {t.checkoutPackageSuffix}
                   </span>
                   <h3 className="font-luxury text-base font-bold text-white">{buyingPlan.name}</h3>
-                  <p className="text-[11px] text-[#A2A2B6]">Full website management access</p>
+                  <p className="text-[11px] text-[#A2A2B6]">{t.checkoutFullAccess}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-mono-tabular text-xl font-bold text-[#ECC86A]">
                     {formatInr(checkoutPrice?.finalPayableInr ?? 0)}
                   </p>
-                  <p className="text-[10px] text-[#7A7A8E]">Final payable · server-configured catalogue</p>
+                  <p className="text-[10px] text-[#7A7A8E]">{t.checkoutFinalPayableLabel}</p>
                 </div>
               </div>
 
               {/* Price Calculation Breakdown */}
               <div className="border-t border-[#1E1E2C] pt-2.5 space-y-1.5 font-mono-tabular text-[11px]">
                 <div className="flex justify-between text-[#A0A0B4]">
-                  <span>Package Base Price:</span>
+                  <span>{t.checkoutBasePriceLabel}</span>
                   <span>{formatInr(checkoutPrice?.basePriceInr ?? 0)}</span>
                 </div>
                 <div className="flex justify-between text-[#A0A0B4]">
-                  <span>Setup fee (server catalogue):</span>
+                  <span>{t.checkoutSetupFeeLabel}</span>
                   <span>{formatInr(checkoutPrice?.setupFeeInr ?? 0)}</span>
                 </div>
                 <div className="flex justify-between text-[#A0A0B4]">
-                  <span>Selected template add-on:</span>
-                  <span>₹0 · included</span>
+                  <span>{t.checkoutTemplateAddOnLabel}</span>
+                  <span>{t.checkoutTemplateIncluded}</span>
                 </div>
                 <div className="flex justify-between text-[#A0A0B4]">
-                  <span>GST ({checkoutPrice?.gstPercent ?? 0}% server-configured):</span>
+                  <span>
+                    {t.checkoutGstLabel}
+                    {checkoutPrice?.gstPercent ?? 0}
+                    {t.checkoutServerConfigured}
+                  </span>
                   <span className="text-right">
                     {checkoutPrice && checkoutPrice.gstPercent > 0
                       ? formatInr(checkoutPrice.gstAmountInr)
-                      : 'None configured'}
+                      : t.checkoutNoneConfigured}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-[#1E1E2C]">
-                  <span>Final payable amount</span>
+                  <span>{t.checkoutFinalPayableTotal}</span>
                   <span className="text-[#ECC86A]">{formatInr(checkoutPrice?.finalPayableInr ?? 0)}</span>
                 </div>
+                <IndicativeAmount
+                  amountInr={checkoutPrice?.finalPayableInr ?? 0}
+                  currency={currency}
+                  fxRates={fxRates}
+                  fxSource={fxSource}
+                />
               </div>
               <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
-                {checkoutPrice?.taxNote || 'Server price unavailable. Do not pay until the catalogue is restored.'}
+                {checkoutPrice?.taxNote || t.checkoutTaxUnavailable}
               </p>
-              {!PAYMENT_READINESS.refundPolicyApproved && (
+                {!paymentReadiness.testReady && (
                 <p
                   role="status"
                   className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
                 >
-                  {PAYMENT_READINESS.note}
+                  {PACKAGE_CHECKOUT_BLOCKED_NOTICE}
                 </p>
               )}
             </div>
 
             {/* What is Included */}
             <div className="rounded-lg border border-[#20202F] bg-[#0A0A0F] p-3 mb-4 space-y-2">
-              <p className="font-semibold text-[#D4AF37] text-[11px]">Package Entitlements Included:</p>
+              <p className="font-semibold text-[#D4AF37] text-[11px]">{t.checkoutIncludedTitle}</p>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#C2C2D4]">
                 <li className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  <span>Full website builder &amp; design</span>
+                  <span>{t.checkoutIncluded1}</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  <span>Product, catalog &amp; pricing</span>
+                  <span>{t.checkoutIncluded2}</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  <span>Order records &amp; customers</span>
+                  <span>{t.checkoutIncluded3}</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  <span>Photos, banners &amp; gallery</span>
+                  <span>{t.checkoutIncluded4}</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  <span>Publish &amp; unpublish controls</span>
+                  <span>{t.checkoutIncluded5}</span>
                 </li>
                 <li className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                  <span>Custom domain connection</span>
+                  <span>{t.checkoutIncluded6}</span>
                 </li>
               </ul>
             </div>
 
             {/* Important Package Boundaries & Third-Party Disclosures */}
             <div className="rounded-lg border border-amber-500/20 bg-amber-950/10 p-3 mb-4 text-[10px] text-[#C4B79A] leading-relaxed space-y-1">
-              <p className="font-semibold text-amber-300">Important Package Boundaries:</p>
-              <p>• <strong>Custom Domain:</strong> Customer provides and owns their own domain (e.g. from Cloudflare or GoDaddy). Domain registration and renewal fees are paid directly to your registrar and are not included.</p>
-              <p>• <strong>Hosting &amp; Email:</strong> Platform edge hosting is supplied under the platform arrangement; third-party hosting, renewals, storage overages and business email accounts are not included and are billed separately where applicable.</p>
-              <p>• <strong>Payment Gateway:</strong> Platform package purchases settle via official Cashfree Payments. Merchant approval, gateway MDR, settlement charges and store-customer split arrangements are separate and subject to the provider&apos;s approval.</p>
+              <p className="font-semibold text-amber-300">{t.checkoutBoundariesTitle}</p>
+              <p>{t.checkoutBoundaryDomain}</p>
+              <p>{t.checkoutBoundaryHosting}</p>
+              <p>{t.checkoutBoundaryGateway}</p>
             </div>
 
             {/* Customer Prefill Summary */}
             <div className="border border-[#1E1E2C] rounded-lg p-2.5 mb-5 bg-[#0A0A0F] flex items-center justify-between text-[11px]">
               <div>
-                <span className="text-[#8E8EA0]">Billed to: </span>
-                <span className="text-white font-medium">{profile?.name || 'Customer'}</span>
-                <span className="text-[#8E8EA0]"> ({profile?.email || 'Signed-in account'})</span>
+                <span className="text-[#8E8EA0]">{t.checkoutBilledTo} </span>
+                <span className="text-white font-medium">{profile?.name || t.checkoutCustomer}</span>
+                <span className="text-[#8E8EA0]"> ({profile?.email || t.checkoutSignedInAccount})</span>
               </div>
-              <span className="text-[10px] text-emerald-400 font-medium">✓ Verified Account</span>
+              <span className="text-[10px] text-emerald-400 font-medium">{t.checkoutVerifiedAccount}</span>
             </div>
 
-            {/* Payment Gateway: Official Cashfree Payments */}
-            <div className="rounded-lg border border-[#20202F] bg-[#0A0A0F] p-3 mb-4 flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-xs text-white">Cashfree Payments</span>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] bg-emerald-500/20 text-emerald-400 font-semibold">Official Gateway</span>
-                </div>
-                <p className="text-[10px] text-[#8E8EA2] mt-0.5">UPI, QR, Cards, NetBanking &amp; Wallets</p>
-              </div>
-              <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
+            {/* Preview platform checkout: Razorpay Test Mode only */}
+            <div role="status" className="rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 p-3 mb-4 text-[10px] leading-relaxed text-[#D8C7A5]">
+              Preview platform checkout uses Razorpay Test Mode only. Only Razorpay is the intended platform gateway. Online checkout remains disabled until activation.
             </div>
 
-            {/* Modal Actions */}
+            <RazorpayTestCheckout
+              planCode={buyingPlan.code}
+              itemName={buyingPlan.name}
+              purpose="platform_subscription"
+              prefill={{
+                name: profile?.name || '',
+                email: profile?.email || '',
+                contact: profile?.phone || '',
+              }}
+              disabled={
+                purchasing || !paymentReadiness.testReady || !checkoutPrice
+              }
+              disabledReason={
+                !paymentReadiness.testReady
+                  ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
+                  : !checkoutPrice
+                    ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                    : 'Razorpay Test checkout is unavailable in this state.'
+              }
+              onVerified={() =>
+                onNotify(
+                  'Razorpay Test signature verified. Entitlement remains pending until the verified server webhook; do not pay again.'
+                )
+              }
+            />
+
+            {/* Modal Actions — Razorpay Test is the only platform checkout option */}
             <div className="space-y-2">
-              <button
-                type="button"
-                onClick={handleConfirmPurchase}
-                disabled={
-                  purchasing || !PAYMENT_READINESS.refundPolicyApproved || !checkoutPrice
-                }
-                className="w-full py-3 rounded-md bg-gold-gradient text-[#08080A] text-xs font-bold hover:opacity-95 transition-opacity flex items-center justify-center gap-2 shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+              <div
+                role="status"
+                className="w-full py-3 rounded-md border border-[#2B2B3C] text-[#B8B8C8] text-xs font-semibold flex items-center justify-center gap-2"
               >
-                {!PAYMENT_READINESS.refundPolicyApproved ? (
+                {!paymentReadiness.testReady ? (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Checkout Blocked — Owner Review Pending</span>
-                  </>
-                ) : purchasing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Opening Cashfree Secure Checkout...</span>
+                    <span>{checkoutBlockedLabel}</span>
                   </>
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>
-                      Proceed to Cashfree Checkout (final payable {formatInr(checkoutPrice?.finalPayableInr ?? 0)})
-                    </span>
+                    <span>Use Razorpay Test Mode above — the only Preview platform checkout option.</span>
                   </>
                 )}
-              </button>
+              </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -1491,7 +1975,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   disabled={purchasing}
                   className="w-full py-2 rounded-md border border-[#2B2B3C] text-[11px] font-medium text-[#B8B8CA] hover:text-white hover:border-[#D4AF37]/50 transition-colors disabled:opacity-50"
                 >
-                  Customize Draft in Builder First
+                  {t.checkoutCustomizeDraft}
                 </button>
                 <button
                   type="button"
@@ -1499,13 +1983,13 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   disabled={purchasing}
                   className="w-full py-2 rounded-md border border-[#2B2B3C] text-[11px] font-medium text-[#8E8EA0] hover:text-white transition-colors disabled:opacity-50"
                 >
-                  Cancel
+                  {t.checkoutCancel}
                 </button>
               </div>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };

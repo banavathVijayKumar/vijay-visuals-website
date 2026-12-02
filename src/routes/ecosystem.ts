@@ -85,7 +85,7 @@ export async function handleRazorpayRawWebhook(req: Request, res: Response) {
   // but no new Razorpay event may change paid status or entitlement.
   if (isRazorpayRetired()) {
     return res.status(410).json({
-      error: 'Razorpay payments are decommissioned. Use the Cashfree webhook at POST /api/webhooks/cashfree.',
+      error: 'Razorpay online payments are currently unavailable pending activation.',
     });
   }
   try {
@@ -216,7 +216,7 @@ export function createEcosystemRouter(): Router {
   const router = express.Router();
 
   // =========================================================================
-  // PUBLIC ANNOUNCEMENTS & CASHFREE STATUS
+  // PUBLIC ANNOUNCEMENTS & PAYMENT STATUS
   // =========================================================================
   router.get('/api/announcements', async (_req, res) => {
     try {
@@ -235,17 +235,12 @@ export function createEcosystemRouter(): Router {
 
   router.get('/api/payments/config', (_req, res) => {
     res.json({
-      gateway: 'cashfree',
-      cashfree: {
-        configured: Boolean(process.env.CASHFREE_CLIENT_ID && process.env.CASHFREE_CLIENT_SECRET),
-        mode: (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox',
-        webhookConfigured: Boolean(process.env.CASHFREE_WEBHOOK_SECRET),
-      },
+      gateway: 'razorpay',
     });
   });
 
   // =========================================================================
-  // MODULE 3A: VIJAY VISUALS PLATFORM PAYMENTS (CASHFREE ONLY; LEGACY HANDLERS RETIRED)
+  // MODULE 3A: VIJAY VISUALS PLATFORM PAYMENTS (LEGACY HANDLERS RETIRED)
   // =========================================================================
   const platformOrderSchema = z.object({
     planCode: z.string().min(2).max(60),
@@ -254,7 +249,7 @@ export function createEcosystemRouter(): Router {
 
   router.post('/api/payments/platform/create-order', requireAuth, async (req: AuthRequest, res) => {
     if (isRazorpayRetired()) {
-      return res.status(410).json({ error: 'Razorpay payments are decommissioned. Use Cashfree Payments.' });
+      return res.status(410).json({ error: 'Razorpay online payments are currently unavailable pending activation.' });
     }
     try {
       const parsed = platformOrderSchema.safeParse(req.body);
@@ -332,7 +327,7 @@ export function createEcosystemRouter(): Router {
 
   router.post('/api/payments/platform/verify', requireAuth, async (req: AuthRequest, res) => {
     if (isRazorpayRetired()) {
-      return res.status(410).json({ error: 'Razorpay payments are decommissioned. Use Cashfree Payments.' });
+      return res.status(410).json({ error: 'Razorpay online payments are currently unavailable pending activation.' });
     }
     try {
       const parsed = verifyPlatformSchema.safeParse(req.body);
@@ -442,7 +437,7 @@ export function createEcosystemRouter(): Router {
 
   router.post('/api/payments/platform/:id/refund', requireAuth, async (req: AuthRequest, res) => {
     if (isRazorpayRetired()) {
-      return res.status(410).json({ error: 'Razorpay refunds are decommissioned. Use Cashfree refunds.' });
+      return res.status(410).json({ error: 'Razorpay refunds are currently unavailable.' });
     }
     try {
       if (req.dbUser!.role !== 'super_admin') {
@@ -519,11 +514,6 @@ export function createEcosystemRouter(): Router {
         account: account || null,
         transfers,
         codSummary: { codCollectedInr, codPendingInr },
-        cashfree: {
-          configured: Boolean(process.env.CASHFREE_CLIENT_ID && process.env.CASHFREE_CLIENT_SECRET),
-          mode: (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox',
-          sellerSettlementStatus: 'pending_activation',
-        },
       });
     } catch (error) {
       console.error('GET seller payout account failed:', error);
@@ -609,7 +599,7 @@ export function createEcosystemRouter(): Router {
   // Marketplace Storefront Razorpay Route Checkout Order
   router.post('/api/payments/store/create-order', optionalAuth, async (req: AuthRequest, res) => {
     if (isRazorpayRetired()) {
-      return res.status(410).json({ error: 'Razorpay Route is decommissioned. Use Cashfree Payments.' });
+      return res.status(410).json({ error: 'Razorpay Route is currently unavailable.' });
     }
     try {
       const orderId = Number(req.body?.orderId);
@@ -1364,12 +1354,6 @@ export function createEcosystemRouter(): Router {
       ]);
 
       res.json({
-        cashfree: {
-          gateway: 'cashfree',
-          configured: Boolean(process.env.CASHFREE_CLIENT_ID && process.env.CASHFREE_CLIENT_SECRET),
-          mode: (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox',
-          sellerSettlementStatus: 'pending_activation',
-        },
         platformPayments: payments,
         sellerAccounts,
         sellerTransfers: transfers,

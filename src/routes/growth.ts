@@ -18,6 +18,10 @@ import {
   tenantVersions,
 } from '../db/schema.ts';
 import { generateAiText } from '../lib/gemini.ts';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+} from '../lib/gstConfig.ts';
 import { AuthRequest, optionalAuth, requireAuth } from '../middleware/auth.ts';
 import {
   buildRobotsTxt,
@@ -760,7 +764,10 @@ Include practical local SEO keywords, crisp title/meta description suggestions (
     });
 
     const taxableSubtotalInr = oneTimeSubtotalInr + recurringSubtotalInr;
-    const gstInr = Math.round(taxableSubtotalInr * 0.18);
+    // Local Express mirror is Preview-only and unregistered by default. The
+    // Cloudflare endpoint applies the explicit platform configuration.
+    const gstRatePct = 0;
+    const gstInr = Math.round((taxableSubtotalInr * gstRatePct) / 100);
     const grandTotalInr = taxableSubtotalInr + gstInr;
 
     return {
@@ -769,11 +776,15 @@ Include practical local SEO keywords, crisp title/meta description suggestions (
       oneTimeSubtotalInr,
       recurringSubtotalInr,
       discountInr: 0,
-      gstRatePct: 18,
+      gstRegistrationStatus: 'NOT_REGISTERED',
+      gstRatePct,
       gstInr,
+      gstCharged: false,
+      taxDocumentType: 'commercial_invoice',
+      taxNote: `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
       grandTotalInr,
       thirdPartyNote:
-        'Excludes third-party pass-through charges: custom domain registration/renewal, Cashfree transaction MDR, Meta WhatsApp Business API conversation fees, external SMS/SMTP, and cloud hosting/storage overages.',
+        'Excludes third-party pass-through charges: custom domain registration/renewal, Razorpay transaction MDR, Meta WhatsApp Business API conversation fees, external SMS/SMTP, and cloud hosting/storage overages.',
     };
   }
 

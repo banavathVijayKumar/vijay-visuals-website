@@ -1,11 +1,11 @@
 // ============================================================================
 // POST /api/payments/platform/create-order
-// Flow 1: Platform Website / Subscription Purchases (Cashfree Payments Sole Provider)
-// Forwards directly to official Cashfree order creation engine
+// Flow 1: Platform Website / Subscription Purchases (Razorpay Sole Provider)
+// Forwards to official Razorpay Test order creation engine
 // ============================================================================
 
 import { PagesContext } from '../../_shared';
-import { onRequestPost as createCashfreePlatformOrder } from '../cashfree/create-order';
+import { onRequestPost as createRazorpayPlatformOrder } from '../../razorpay/create-order';
 
 export const ALLOWED_WEBSITE_PACKAGE_CODES = new Set([
   'starter-website',
@@ -25,5 +25,5 @@ export const LEGACY_SAAS_PLAN_CODES = new Set([
 ]);
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
-  return createCashfreePlatformOrder(context);
+  return createRazorpayPlatformOrder(context);
 }

@@ -66,7 +66,6 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/marketplace',
   '/ai',
   '/admin',
-  '/payments/cashfree/return',
   '/privacy',
   '/terms',
   '/refund',

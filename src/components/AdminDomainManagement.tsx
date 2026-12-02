@@ -86,6 +86,12 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({
 
   const loadAdminDomains = useCallback(async () => {
     setLoading(true);
+    setDomains([]);
+    setPricing([]);
+    setSummary({ total: 0, live: 0, pendingDns: 0, sslActive: 0, expiringSoon: 0, suspended: 0 });
+    setGuardrail('');
+    setStaffDrafts({});
+    setPricingDrafts({});
     try {
       const qs = new URLSearchParams();
       if (search.trim()) qs.set('q', search.trim());

@@ -1,0 +1,459 @@
+// ============================================================================
+// POST /api/razorpay/create-order — Preview-only server-side Test order creation
+// - Price is resolved from D1 subscription_plans; browser never supplies amount.
+// - Requires a verified Supabase session.
+// - Records the order in platform_payments with razorpay_mode='test'.
+// ============================================================================
+
+import { requireVerifiedEmail, requireWebsiteAccess } from '../_auth';
+import { getPlatformGstConfig } from '../_gst';
+import {
+  AUTHORIZED_WEBSITE_PACKAGE_CODES,
+  CINEBHARAT_PLAN_CODE,
+  isAuthorizedWebsitePackageCode,
+  isTemplatePlanCode,
+} from '../_planTiers';
+import type { PagesContext } from '../_shared';
+import {
+  checkRateLimit,
+  errorJson,
+  getClientIp,
+  json,
+  parseJsonBody,
+  randomHex,
+  rateLimitResponse,
+  sanitizeText,
+} from '../_shared';
+import { getPaymentReadiness } from '../payments/_readiness';
+import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
+import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
+import {
+  createRazorpayOrder,
+  getRazorpayCheckoutKeyId,
+  getRazorpayPreviewStatus,
+  isRazorpayRequest,
+  isRazorpayPreviewRequest,
+} from './_shared';
+
+interface PlanRow {
+  code: string;
+  name: string;
+  monthly_price_inr: number;
+  yearly_price_inr: number;
+  setup_fee_inr: number;
+  gst_percent: number;
+}
+
+const ALLOWED_PURPOSES = new Set([
+  'platform_subscription',
+  'website_purchase',
+  'domain_service',
+  'addon',
+]);
+
+// Legacy SaaS plan codes cannot be attached to a business website package.
+const LEGACY_SAAS_PLAN_CODES = new Set([
+  'starter',
+  'business',
+  'ecommerce',
+  'premium',
+  'enterprise',
+]);
+
+export async function onRequestPost(context: PagesContext): Promise<Response> {
+  if (!isRazorpayRequest(context.env, context.request)) {
+    return errorJson('Razorpay is unavailable on this host.', 410);
+  }
+
+  const status = getRazorpayPreviewStatus(context.env);
+  if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
+    return json({ status: 'test_key_blocked', mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
+  }
+
+  const readiness = getPaymentReadiness(context.env);
+
+  // Test Mode: gated by test key configuration only, NOT by refund policy approval.
+  // Test Mode is sandbox-only and never moves real money.
+  if (status.mode === 'test') {
+    if (!readiness.readyForTestPayments) {
+      return json(
+        {
+          status: 'checkout_blocked_test_mode',
+          error: 'Razorpay Test Mode is not configured. Test keys (rzp_test_) are required.',
+        },
+        403
+      );
+    }
+  }
+  // Live Mode: requires full readiness including Owner-approved refund policy.
+  if (status.mode === 'live') {
+    if (!readiness.readyForLivePayments) {
+      return json(
+        {
+          status: 'checkout_blocked_refund_policy',
+          error: PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+        },
+        403
+      );
+    }
+  }
+
+  if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
+    return json(
+      {
+        status: status.mode === 'live_locked' ? 'live_key_blocked' : 'setup_required',
+        mode: status.mode,
+        keyIdPrefix: status.keyIdPrefix,
+        message: status.message,
+      },
+      status.mode === 'live_locked' ? 403 : 503
+    );
+  }
+
+  // Checkout.js needs the publishable key ID. It is test-prefixed and is never
+  // returned by the config endpoint, and no secret is included here.
+  const checkoutKeyId = getRazorpayCheckoutKeyId(context.env);
+  if (!checkoutKeyId) {
+    return errorJson('Razorpay Test checkout key is unavailable.', 503);
+  }
+
+  const auth = await requireVerifiedEmail(context.request, context.env);
+  if (!auth.ok) return auth.response;
+  if (!context.env.DB) return errorJson('Database binding is not configured.', 503);
+
+  const rl = await checkRateLimit(
+    context.env,
+    `razorpay_create:${auth.user.id}:${getClientIp(context.request)}`,
+    10,
+    3600
+  );
+  if (!rl.allowed) {
+    return rateLimitResponse(rl, 'Too many Razorpay order attempts. Please wait and try again.');
+  }
+
+  const body = await parseJsonBody<{
+    planCode?: string;
+    billingCycle?: 'monthly' | 'yearly';
+    websiteId?: string;
+    tenantId?: string | number;
+    purpose?: string;
+    proposalId?: string;
+    secureToken?: string;
+  }>(context.request);
+
+  const planCode = sanitizeText(body?.planCode || '', 40).toLowerCase();
+  const proposalId = body?.proposalId ? Number(body.proposalId) : null;
+  const secureToken = typeof body?.secureToken === 'string' ? body.secureToken.trim() : '';
+
+  // Proposal-based order: amount is derived from price snapshot, never from client
+  if (proposalId) {
+    if (!context.env.DB) return errorJson('Database binding is not configured.', 503);
+
+    const proposal = await context.env.DB.prepare(
+      'SELECT * FROM platform_proposals WHERE id = ? LIMIT 1'
+    )
+      .bind(proposalId)
+      .first<Record<string, any>>();
+
+    if (!proposal) {
+      return errorJson('Proposal not found.', 404);
+    }
+
+    // Verify secure token if provided (for unauthenticated proposal access)
+    if (secureToken) {
+      if (!proposal.secure_token || proposal.secure_token !== secureToken) {
+        return errorJson('Invalid proposal access token.', 403);
+      }
+      // Token-based access: use proposal owner_id for payment record
+    } else {
+      // Auth already verified above; check ownership
+      const isOwner =
+        proposal.owner_id === auth.user.id ||
+        proposal.owner_id === auth.user.authSubject ||
+        (proposal.customer_email && proposal.customer_email.toLowerCase() === auth.user.email.toLowerCase());
+      if (!isOwner && !auth.user.isSuperAdmin) {
+        return errorJson('Forbidden: you cannot create an order for this proposal.', 403);
+      }
+    }
+
+    // Require accepted_locked status before checkout
+    if (proposal.status !== 'accepted_locked' && proposal.delivery_status !== 'approved') {
+      return errorJson('Proposal must be accepted and price-locked before checkout.', 409);
+    }
+
+    // Check expiry
+    if (proposal.expires_at && new Date(proposal.expires_at).getTime() < Date.now()) {
+      return errorJson('Proposal has expired. Please request a new proposal.', 410);
+    }
+
+    // Amount is authoritative from the proposal record (price snapshot already frozen)
+    const totalAmountInr = Number(proposal.grand_total_inr) || Number(proposal.development_fee_inr) || 0;
+    if (totalAmountInr <= 0) {
+      return errorJson('Invalid proposal pricing — total is zero.', 400);
+    }
+
+    const baseAmountInr = Number(proposal.development_fee_inr || 0);
+    const gstAmountInr = Number(proposal.gst_inr || 0);
+    const setupFeeInr = 0;
+    const planName = proposal.package_name || 'Proposal-based Website';
+    const planCodeFinal = proposal.package_code || 'proposal';
+    const effectivePurpose = 'website_purchase';
+    const effectiveBillingCycle = 'one_time';
+    const websiteId = proposal.website_id || null;
+
+    const receipt = `rzp_prop_${Date.now().toString(36)}_${randomHex(3)}`.slice(0, 40);
+    const notes = {
+      gateway: `razorpay_${status.mode}`,
+      plan_code: planCodeFinal,
+      plan_name: planName,
+      user_id: auth.user.id,
+      website_id: websiteId || '',
+      purpose: effectivePurpose,
+      proposal_id: String(proposalId),
+      proposal_number: proposal.proposal_number,
+    };
+
+    try {
+      const order = await createRazorpayOrder(context.env, {
+        amountInr: totalAmountInr,
+        currency: 'INR',
+        receipt,
+        notes,
+      });
+      if (!order.id) {
+        return errorJson('Razorpay did not return an order id.', 502);
+      }
+
+      await context.env.DB.prepare(
+        `INSERT INTO platform_payments (
+          website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+          base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+          razorpay_mode, razorpay_order_id, signature_verified, status,
+          subscription_id, notes_json, created_at, updated_at
+        ) VALUES (
+          ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, 'INR',
+          ?, ?, 0, 'created',
+          NULL, ?, datetime('now'), datetime('now')
+        )`
+      )
+        .bind(
+          websiteId,
+          auth.user.id,
+          effectivePurpose,
+          planCodeFinal,
+          planName,
+          effectiveBillingCycle,
+          baseAmountInr,
+          setupFeeInr,
+          gstAmountInr,
+          totalAmountInr,
+          status.mode,
+          order.id,
+          JSON.stringify(notes)
+        )
+        .run();
+
+      return json(
+        {
+          status: 'created',
+          gateway: 'razorpay',
+          mode: status.mode,
+          keyIdPrefix: status.keyIdPrefix,
+          checkoutKeyId: getRazorpayCheckoutKeyId(context.env),
+          order: {
+            id: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            receipt: order.receipt,
+            status: order.status,
+          },
+          amountInr: totalAmountInr,
+          proposalId,
+          proposalNumber: proposal.proposal_number,
+          invoiceBreakdown: {
+            planCode: planCodeFinal,
+            planName,
+            billingCycle: effectiveBillingCycle,
+            baseAmountInr,
+            setupFeeInr,
+            gstPercent: Number(proposal.gst_percent || 0),
+            gstAmountInr,
+          },
+          message: 'Verify the payment signature server-side. PAID status is set only by a verified Razorpay webhook.',
+        },
+        201
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
+      return errorJson(message, 502);
+    }
+  }
+
+  if (!planCode) {
+    return errorJson('planCode is required to create a Razorpay Test order.', 400);
+  }
+  let billingCycle: 'monthly' | 'yearly' | 'one_time' =
+    body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+  const purpose =
+    body?.purpose && ALLOWED_PURPOSES.has(body.purpose) ? body.purpose : 'platform_subscription';
+
+  const plan = await context.env.DB.prepare(
+    'SELECT code, name, monthly_price_inr, yearly_price_inr, setup_fee_inr, gst_percent FROM subscription_plans WHERE code = ? AND is_active = 1 LIMIT 1'
+  )
+    .bind(planCode)
+    .first<PlanRow>();
+
+  if (!plan) {
+    return errorJson(`Unknown or inactive planCode "${planCode}".`, 404);
+  }
+
+  const isWebsitePackage = isAuthorizedWebsitePackageCode(plan.code);
+  // Catalog website packages must be bound to a real, owned website. Template
+  // and CineBharat SKUs may still be purchased before a business website exists.
+  const isCatalogWebsitePackage = AUTHORIZED_WEBSITE_PACKAGE_CODES.has(plan.code);
+  const isLegacySaas = LEGACY_SAAS_PLAN_CODES.has(plan.code);
+  if (purpose === 'website_purchase' && !isWebsitePackage) {
+    return errorJson(
+      `Plan "${plan.code}" cannot be purchased as a website package. Please select an authorized website package.`,
+      400
+    );
+  }
+
+  // Ownership is always resolved from D1. The browser can identify a website but
+  // can never assert that it owns one.
+  let websiteId: string | null = null;
+  const rawWebsiteId = sanitizeText(
+    body?.websiteId || (body?.tenantId ? String(body.tenantId) : ''),
+    120
+  );
+  if (!rawWebsiteId && isCatalogWebsitePackage) {
+    return errorJson(
+      'A valid websiteId is required before purchasing a website package.',
+      400
+    );
+  }
+  if (rawWebsiteId) {
+    const access = await requireWebsiteAccess(context.env, auth.user, rawWebsiteId, [
+      'business_owner',
+      'business_manager',
+    ]);
+    if (!access.ok) return access.response;
+    websiteId = access.website.website_id;
+  }
+
+  if (isLegacySaas && (websiteId || purpose === 'website_purchase')) {
+    return errorJson(
+      `Legacy plan "${plan.code}" cannot be attached to a business website purchase.`,
+      400
+    );
+  }
+
+  const effectivePurpose = isWebsitePackage ? 'website_purchase' : purpose;
+  // Website packages and per-template SKUs are always one-time purchases.
+  if (isWebsitePackage || isTemplatePlanCode(plan.code)) {
+    billingCycle = 'one_time';
+  }
+  const effectiveBillingCycle = billingCycle;
+
+  if (plan.code === CINEBHARAT_PLAN_CODE) {
+    const gstConfig = await getPlatformGstConfig(context.env);
+    plan.gst_percent = resolveEffectiveGstPercent(
+      gstConfig.registrationStatus,
+      gstConfig.taxRatePercent || plan.gst_percent
+    );
+  }
+  const baseAmountInr =
+    effectiveBillingCycle === 'yearly' ? plan.yearly_price_inr : plan.monthly_price_inr;
+  const setupFeeInr = plan.setup_fee_inr;
+  const gstAmountInr = Math.round(((baseAmountInr + setupFeeInr) * plan.gst_percent) / 100);
+  const totalAmountInr = baseAmountInr + setupFeeInr + gstAmountInr;
+  if (totalAmountInr <= 0) {
+    return errorJson('Invalid package pricing calculated.', 400);
+  }
+
+  const receipt = `rzp_${status.mode}_${Date.now().toString(36)}_${randomHex(3)}`.slice(0, 40);
+  const notes = {
+    gateway: `razorpay_${status.mode}`,
+    plan_code: plan.code,
+    plan_name: plan.name,
+    user_id: auth.user.id,
+    website_id: websiteId || '',
+    purpose: effectivePurpose,
+  };
+
+  try {
+    const order = await createRazorpayOrder(context.env, {
+      amountInr: totalAmountInr,
+      currency: 'INR',
+      receipt,
+      notes,
+    });
+    if (!order.id) {
+      return errorJson('Razorpay did not return an order id.', 502);
+    }
+
+    await context.env.DB.prepare(
+      `INSERT INTO platform_payments (
+        website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+        base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+        razorpay_mode, razorpay_order_id, signature_verified, status,
+        subscription_id, notes_json, created_at, updated_at
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, 'INR',
+        ?, ?, 0, 'created',
+        NULL, ?, datetime('now'), datetime('now')
+      )`
+    )
+      .bind(
+        websiteId,
+        auth.user.id,
+        effectivePurpose,
+        plan.code,
+        plan.name,
+        effectiveBillingCycle,
+        baseAmountInr,
+        setupFeeInr,
+        gstAmountInr,
+        totalAmountInr,
+        status.mode,
+        order.id,
+        JSON.stringify(notes)
+      )
+      .run();
+
+    return json(
+      {
+        status: 'created',
+        gateway: 'razorpay',
+        mode: status.mode,
+        keyIdPrefix: status.keyIdPrefix,
+        checkoutKeyId,
+        order: {
+          id: order.id,
+          amount: order.amount,
+          currency: order.currency,
+          receipt: order.receipt,
+          status: order.status,
+        },
+        amountInr: totalAmountInr,
+        invoiceBreakdown: {
+          planCode: plan.code,
+          planName: plan.name,
+          billingCycle: effectiveBillingCycle,
+          baseAmountInr,
+          setupFeeInr,
+          gstPercent: plan.gst_percent,
+          gstAmountInr,
+        },
+        message:
+          'Verify the payment signature server-side. PAID status is set only by a verified Razorpay webhook.',
+      },
+      201
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
+    return errorJson(message, 502);
+  }
+}

@@ -769,7 +769,8 @@ async function runPackageStatusTests(): Promise<void> {
     assert.equal(body.accountEmail, 'auth-owner@example.invalid');
     assert.equal(body.emailVerified, false);
     assert.equal(body.accountStatus, 'active');
-    assert.equal(body.cashfreeOrderId, 'order_web_active');
+    assert.equal(body.gatewayOrderId, 'order_web_active');
+    assert.equal('cashfreeOrderId' in body, false);
     assert.match(body.validityLabel, /Lifetime access/);
     assert.ok(Array.isArray(body.planFeatures) && body.planFeatures.length > 0);
     assert.ok(body.planFeatures.every((feature: any) => feature.unlocked === true));

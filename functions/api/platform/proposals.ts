@@ -7,6 +7,12 @@
 
 import { requireUser } from '../_auth';
 import { PagesContext, errorJson, json, parseJsonBody, randomHex, sanitizeText } from '../_shared';
+import { getPlatformGstConfig } from '../_gst';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  resolveEffectiveGstPercent,
+} from '../../../src/lib/gstConfig';
 
 export interface WebsitePackageSpec {
   code: string;
@@ -58,7 +64,7 @@ export const WEBSITE_PACKAGES: WebsitePackageSpec[] = [
     ],
     excluded: [
       'Domain registration/renewal (customer owns and pays registrar directly)',
-      'Payment gateway MDR fees (charged directly by Cashfree)',
+      'Payment gateway MDR fees (charged directly by Razorpay)',
       'Third-party SMS/WhatsApp API charges',
     ],
   },
@@ -71,13 +77,13 @@ export const WEBSITE_PACKAGES: WebsitePackageSpec[] = [
     gstPercent: 18,
     included: [
       'E-commerce storefront with categories, variants, configured coupons and low-stock counts in dashboards',
-      'Cart, wishlist, COD/UPI & Cashfree checkout where configured, with basic order records',
+      'Cart, wishlist, COD/UPI & approved online checkout where configured, with basic order records',
       'Customer reviews where enabled, CRM leads and sales reports',
       'Includes Business Website SEO and custom domain connection for a customer-owned domain',
     ],
     excluded: [
       'GST invoices, automated stock alerts, refund workflows and custom fulfilment are not included by default',
-      'Payment gateway MDR fees (charged directly by Cashfree)',
+      'Payment gateway MDR fees (charged directly by Razorpay)',
       'Courier shipping charges (paid directly to carrier)',
       'Domain registration and renewal fees are paid to the registrar',
     ],
@@ -139,10 +145,27 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     proposals = res.results || [];
   }
 
+  const platformGst = await getPlatformGstConfig(env);
+  const effectiveGstPercent = resolveEffectiveGstPercent(
+    platformGst.registrationStatus,
+    platformGst.taxRatePercent
+  );
   return json({
     billingTransparencyNotice:
       'One-time website development charges, optional monthly maintenance, and optional domain/hosting charges are itemized as base prices. Applicable taxes will be confirmed before payment. Customers are never charged without explicit confirmation.',
-    packages: WEBSITE_PACKAGES,
+    gst: {
+      registrationStatus: platformGst.registrationStatus,
+      taxRatePercent: effectiveGstPercent,
+      taxNote:
+        effectiveGstPercent > 0
+          ? 'GST is charged only at the explicit configured rate.'
+          : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
+    },
+    packages: WEBSITE_PACKAGES.map((pkg) => ({
+      ...pkg,
+      gstRegistrationStatus: platformGst.registrationStatus,
+      gstPercent: effectiveGstPercent,
+    })),
     proposals,
   });
 }
@@ -207,7 +230,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json({
       accepted: true,
       proposal: updated,
-      message: `Quotation ${row.proposal_number} confirmed and price-locked. Proceed to Cashfree checkout only when ready to pay.`,
+      message: `Quotation ${row.proposal_number} confirmed and price-locked. Proceed to approved Razorpay checkout only when ready to pay.`,
     });
   }
 
@@ -232,8 +255,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const devFee = pkg.oneTimeDevelopmentInr;
   const maintFee = body.includeMaintenance ? pkg.optionalMaintenanceMonthlyInr : 0;
   const domainHostingFee = body.includeDomainHosting ? pkg.optionalDomainHostingYearlyInr : 0;
+  const platformGst = await getPlatformGstConfig(env);
+  const effectiveGstPercent = resolveEffectiveGstPercent(
+    platformGst.registrationStatus,
+    platformGst.taxRatePercent
+  );
   const subtotal = devFee + maintFee + domainHostingFee;
-  const gst = Math.round((subtotal * pkg.gstPercent) / 100);
+  const gst = Math.round((subtotal * effectiveGstPercent) / 100);
   const grandTotal = subtotal + gst;
   const proposalNumber = `VVQ-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomHex(2).toUpperCase()}`;
 
@@ -262,7 +290,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       JSON.stringify(pkg.included),
       JSON.stringify(pkg.excluded),
       subtotal,
-      pkg.gstPercent,
+      effectiveGstPercent,
       gst,
       grandTotal
     )
@@ -275,7 +303,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   return json(
     {
       proposal: saved,
-      noAutoChargeNotice: 'Quotation generated only. No payment is taken until explicit customer confirmation and verified Cashfree checkout.',
+      noAutoChargeNotice: 'Quotation generated only. No payment is taken until explicit customer confirmation and verified Razorpay checkout.',
     },
     201
   );

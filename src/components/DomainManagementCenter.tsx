@@ -227,6 +227,11 @@ export const DomainManagementCenter: React.FC<DomainManagementCenterProps> = ({
 
   const loadDomainWorkspace = useCallback(async () => {
     setLoading(true);
+    setDomains([]);
+    setNotifications([]);
+    setEvents([]);
+    setSelectedDomainId(null);
+    setPricingRows([]);
     try {
       const [domRes, priceRes] = await Promise.all([
         apiFetch<{

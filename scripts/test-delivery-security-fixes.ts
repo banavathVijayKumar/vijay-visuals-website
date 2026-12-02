@@ -25,7 +25,7 @@ import { onRequestGet as trackGet } from '../functions/api/orders/track/[orderNu
 import { onRequestGet as liveLocationGet } from '../functions/api/orders/[orderNumber]/live-location';
 import { checkAssignedDeliveryAccess } from '../functions/api/delivery/_assignmentAccess';
 import { isAutoAssignmentEligible, readRiderState } from '../functions/api/delivery/_riderState';
-import { postRiderEarnings } from '../functions/api/delivery/_riderEarnings';
+import { hasPostedRiderEarnings, postRiderEarnings } from '../functions/api/delivery/_riderEarnings';
 import type { CloudflareEnv, D1Database } from '../functions/api/_shared';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -118,13 +118,17 @@ for (const [id, userId, name] of [
 
 for (const row of [
   [20, 'VV-SEC-20', 'customer-1', 'Secret Customer Twenty', '9000000020', 'customer20@local.invalid',
-    'Flat 9, Secret Street, Hyderabad', 'cashfree_online', 'paid', 'out_for_delivery', 1000],
+    'Flat 9, Secret Street, Hyderabad', 'razorpay_online', 'paid', 'out_for_delivery', 1000],
   [21, 'VV-SEC-21', 'customer-1', 'Second Secret Customer', '9000000021', 'customer21@local.invalid',
     'Flat 10, Hidden Lane, Hyderabad', 'cod', 'pending', 'confirmed', 2000],
   [22, 'VV-SEC-22', 'customer-2', 'Third Secret Customer', '9000000022', 'customer22@local.invalid',
     'Flat 11, Private Road, Hyderabad', 'cod', 'pending', 'confirmed', 3000],
   [23, 'VV-SEC-23', 'customer-2', 'Fourth Secret Customer', '9000000023', 'customer23@local.invalid',
     'Flat 12, Quiet Street, Hyderabad', 'cod', 'pending', 'confirmed', 4000],
+  [24, 'VV-SEC-24', 'customer-1', 'Fifth Secret Customer', '9000000024', 'customer20@local.invalid',
+    'Flat 13, Safe Lane, Hyderabad', 'razorpay_online', 'paid', 'out_for_delivery', 1500],
+  [25, 'VV-SEC-25', 'customer-1', 'Sixth Secret Customer', '9000000025', 'customer20@local.invalid',
+    'Flat 14, Safe Lane, Hyderabad', 'razorpay_online', 'paid', 'out_for_delivery', 2500],
 ] as Array<[number, string, string, string, string, string, string, string, string, string, number]>) {
   db.prepare(
     `INSERT INTO store_orders
@@ -139,6 +143,8 @@ for (const [orderId, membershipId, status] of [
   [20, 1, 'in_transit'],
   [21, 1, 'assigned'],
   [22, 2, 'assigned'],
+  [24, 1, 'assigned'],
+  [25, 1, 'assigned'],
 ] as Array<[number, number, string]>) {
   db.prepare(
     `INSERT INTO delivery_assignments
@@ -210,6 +216,18 @@ const SECRETS = [
 ];
 
 let otp20 = '';
+let otp24 = '';
+
+async function issueCustomerDeliveryOtp(orderId: number, ip: string): Promise<string> {
+  const issued = await customerOtpGet(
+    ctx(req(`https://local.invalid/api/customer/delivery-otp?orderId=${orderId}`, tokens.customer))
+  );
+  void ip;
+  assert.equal(issued.status, 200);
+  const body = (await issued.json()) as { otp: string };
+  assert.match(body.otp, /^\d{6}$/);
+  return body.otp;
+}
 
 console.log('\n====================================================================');
 console.log('DELIVERY SECURITY FIX REGRESSIONS');
@@ -348,6 +366,101 @@ await test('concurrent and duplicate earnings posts produce exactly one row', as
   ).get('rider_earnings', '%:21:%') as any;
   assert.equal(row.reference_id, 'rider_earnings:site-1:21:1');
   assert.equal(count('SELECT COUNT(*) AS n FROM finance_ledger WHERE category = ?', 'rider_earnings'), 2);
+});
+
+await test('secure POD fails closed and rolls back when rider earnings cannot be posted', async () => {
+  const originalJson = '{"deliveryCommissionPct":10}';
+  try {
+    db.prepare('UPDATE customer_website_publications SET website_json = ? WHERE website_id = ?')
+      .run('{"deliveryCommissionPct":0}', 'site-1');
+    otp24 = await issueCustomerDeliveryOtp(24, '10.20.0.1');
+
+    const response = await securePod(
+      ctx(req('https://local.invalid/api/delivery/orders/24/secure-pod', tokens.rider, 'PATCH', {
+        recipientName: 'Fifth Secret Customer',
+        podCode: 'SECURE-POD-VVSEC24',
+        customerOtp: otp24,
+        photoDataUrl: PHOTO,
+      }), { id: '24' })
+    );
+    const body = (await response.json()) as any;
+
+    assert.equal(response.status, 503);
+    assert.equal(body.success, undefined);
+    assert.equal(body.status, undefined);
+    assert.equal(body.code, 'RIDER_EARNINGS_FAILED');
+    assert.equal(body.reason, 'commission_not_configured');
+    assert.equal(
+      (db.prepare('SELECT order_status FROM store_orders WHERE id = ?').get(24) as any).order_status,
+      'out_for_delivery'
+    );
+    assert.equal(
+      (db.prepare('SELECT status FROM delivery_assignments WHERE order_id = ?').get(24) as any).status,
+      'assigned'
+    );
+    assert.equal(count('SELECT COUNT(*) AS n FROM finance_ledger WHERE reference_id = ?', 'rider_earnings:site-1:24:1'), 0);
+    assert.equal(await hasPostedRiderEarnings(env, { websiteId: 'site-1', orderId: 24, partnerId: 1 }), false);
+    assert.equal(
+      count(`SELECT COUNT(*) AS n FROM auth_email_otps
+             WHERE metadata_json LIKE '%"orderId":24%' AND consumed_at IS NULL`),
+      1
+    );
+    assert.equal(count("SELECT COUNT(*) AS n FROM vv_audit_log WHERE action = ? AND entity_id = ?", 'rider_earning_post_failed', '24'), 1);
+    assert.equal(count("SELECT COUNT(*) AS n FROM vv_audit_log WHERE action = ? AND entity_id = ?", 'delivery_otp_verified', '24'), 0);
+    assert.equal(count("SELECT COUNT(*) AS n FROM vv_audit_log WHERE action = ? AND entity_id = ?", 'secure_pod_recorded', '24'), 0);
+    assert.equal(count("SELECT COUNT(*) AS n FROM notification_logs WHERE subject LIKE ?", '%order #24%'), 0);
+  } finally {
+    db.prepare('UPDATE customer_website_publications SET website_json = ? WHERE website_id = ?')
+      .run(originalJson, 'site-1');
+  }
+});
+
+await test('secure POD succeeds once after the earnings fault is repaired', async () => {
+  const response = await securePod(
+    ctx(req('https://local.invalid/api/delivery/orders/24/secure-pod', tokens.rider, 'PATCH', {
+      recipientName: 'Fifth Secret Customer',
+      podCode: 'SECURE-POD-VVSEC24',
+      customerOtp: otp24,
+      photoDataUrl: PHOTO,
+    }), { id: '24' })
+  );
+  const body = (await response.json()) as any;
+
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal((db.prepare('SELECT order_status FROM store_orders WHERE id = ?').get(24) as any).order_status, 'delivered');
+  assert.equal(count('SELECT COUNT(*) AS n FROM finance_ledger WHERE reference_id = ?', 'rider_earnings:site-1:24:1'), 1);
+  assert.equal(
+    count(`SELECT COUNT(*) AS n FROM auth_email_otps
+           WHERE metadata_json LIKE '%"orderId":24%' AND consumed_at IS NOT NULL`),
+    1
+  );
+  assert.equal(count("SELECT COUNT(*) AS n FROM vv_audit_log WHERE action = ? AND entity_id = ?", 'delivery_otp_verified', '24'), 1);
+});
+
+await test('existing durable earnings row is accepted as idempotent secure-POD success', async () => {
+  const reference = 'rider_earnings:site-1:25:1';
+  db.prepare(
+    `INSERT INTO finance_ledger
+       (website_id, owner_id, entry_type, category, amount_inr, reference_id, notes, created_by)
+     VALUES ('site-1', 'owner-1', 'expense', 'rider_earnings', 250, ?, 'Pre-existing synthetic earnings row', 'system')`
+  ).run(reference);
+  const otp25 = await issueCustomerDeliveryOtp(25, '10.20.0.2');
+
+  const response = await securePod(
+    ctx(req('https://local.invalid/api/delivery/orders/25/secure-pod', tokens.rider, 'PATCH', {
+      recipientName: 'Sixth Secret Customer',
+      podCode: 'SECURE-POD-VVSEC25',
+      customerOtp: otp25,
+      photoDataUrl: PHOTO,
+    }), { id: '25' })
+  );
+  const body = (await response.json()) as any;
+
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(count('SELECT COUNT(*) AS n FROM finance_ledger WHERE reference_id = ?', reference), 1);
+  assert.equal(await hasPostedRiderEarnings(env, { websiteId: 'site-1', orderId: 25, partnerId: 1 }), true);
 });
 
 await test('guest code requires full contact or a signed challenge, never a provider call', async () => {

@@ -23,7 +23,7 @@ import { validateSafeImageSource } from '../../../_tenantAccess';
 import { dispatchLifecycleNotification } from '../../../_lifecycleNotifications';
 import { maskContactForLog, maskPodReference, redactPiiText } from '../../../_pii';
 import { checkAssignedDeliveryAccess } from '../../_assignmentAccess';
-import { postRiderEarnings } from '../../_riderEarnings';
+import { hasPostedRiderEarnings, postRiderEarnings } from '../../_riderEarnings';
 import {
   isBackwardAssignmentTransition,
   isBackwardDeliveryTransition,
@@ -91,7 +91,7 @@ async function recordVerifiedPodWrite(input: VerifiedPodWriteInput): Promise<Res
     }
 
     if (
-      String(order.payment_method) === 'cashfree_online' &&
+      String(order.payment_method) === 'razorpay_online' &&
       String(order.payment_status) !== 'paid'
     ) {
       return jsonResponse(
@@ -177,11 +177,86 @@ async function recordVerifiedPodWrite(input: VerifiedPodWriteInput): Promise<Res
 
     // Earnings are derived from the assignment row by _riderEarnings; the
     // partner id from access is only a correlation hint and is never trusted.
-    await postRiderEarnings(env, {
+    const earningsPartnerId = Number(access.partnerId);
+    const earnings = await postRiderEarnings(env, {
       websiteId,
       orderId,
-      partnerId: Number(access.partnerId),
+      partnerId: earningsPartnerId,
     });
+    const earningsAccepted =
+      earnings.reason === 'posted' ||
+      (earnings.reason === 'duplicate' &&
+        (await hasPostedRiderEarnings(env, {
+          websiteId,
+          orderId,
+          partnerId: earningsPartnerId,
+        })));
+
+    if (!earningsAccepted) {
+      // A delivery is not complete until its earnings ledger entry is durable.
+      // Restore the observed state so the customer OTP remains usable after the
+      // configuration/storage fault is repaired.
+      let orderRestored = false;
+      let assignmentRestored = false;
+      try {
+        const rollback = await env.DB.prepare(
+          `UPDATE store_orders
+           SET order_status = ?, payment_status = ?, updated_at = datetime('now')
+           WHERE id = ? AND website_id = ? AND order_status = 'delivered'`
+        )
+          .bind(currentOrderStatus, String(order.payment_status || ''), orderId, websiteId)
+          .run();
+        orderRestored = Boolean(rollback.meta?.changes);
+      } catch {
+        // Captured in the failure audit below.
+      }
+      try {
+        const rollback = await env.DB.prepare(
+          `UPDATE delivery_assignments
+           SET status = ?, proof_of_delivery_note = ?, proof_of_delivery_url = ?,
+               cod_collected = ?, last_lat = ?, last_lng = ?, updated_at = datetime('now')
+           WHERE id = ? AND order_id = ? AND website_id = ? AND status = 'delivered'`
+        )
+          .bind(
+            currentAssignmentStatus,
+            assignment.proof_of_delivery_note ?? null,
+            assignment.proof_of_delivery_url ?? null,
+            Number(assignment.cod_collected || 0) ? 1 : 0,
+            assignment.last_lat ?? null,
+            assignment.last_lng ?? null,
+            access.assignmentId,
+            orderId,
+            websiteId
+          )
+          .run();
+        assignmentRestored = Boolean(rollback.meta?.changes);
+      } catch {
+        // Captured in the failure audit below.
+      }
+
+      await writeAuditLog(env, {
+        actorId: user.id,
+        actorRole: user.platformRole,
+        action: 'rider_earning_post_failed',
+        targetType: 'order',
+        targetId: String(orderId),
+        details: {
+          websiteId,
+          reason: earnings.reason,
+          partnerId: access.partnerId,
+          orderRestored,
+          assignmentRestored,
+        },
+      });
+      return jsonResponse(
+        {
+          error: 'Delivery could not be completed because rider earnings were not recorded.',
+          code: 'RIDER_EARNINGS_FAILED',
+          reason: earnings.reason,
+        },
+        503
+      );
+    }
 
     await writeAuditLog(env, {
       actorId: user.id,

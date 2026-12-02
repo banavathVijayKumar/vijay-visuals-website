@@ -8,48 +8,121 @@
 
 import { planCodeForTemplate } from '@/functions/api/_planTiers';
 import type { PlatformPlanRecord } from '../types/platform';
+import {
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  GstRegistrationStatus,
+  resolveEffectiveGstPercent,
+} from './gstConfig';
 
 /**
- * Exact proposed one-time prices from the approved 36-row schedule.
+ * Approved 5-tier template pricing (35 templates).
  * Keyed by catalogue template id; the SKU is always `tpl-<templateId>`.
+ * Prices are DISPLAY ONLY until an Owner explicitly configures and activates the corresponding SKU.
+ * No price is written to D1 here and no purchase is started from this module.
+ *
+ * Tier mapping:
+ *   Basic     ₹50   x 10: bakery, pet-store, florist-gift-store, dairy-business, organic-farming,
+ *                          gym-fitness, spa-wellness, beauty-salon, bike-garage, hardware-store
+ *   Standard  ₹199  x 10: grocery-store, supermarket, mobile-store, medical-store, pharmacy,
+ *                          cloud-kitchen, restaurant, travel-agency, furniture-store, digital-marketing
+ *   Professional ₹499 x 7: clothing-store, fashion-boutique, electronics-store, event-management,
+ *                          real-estate, automobile-showroom, interior-design
+ *   Premium   ₹999  x 5: hospital-clinic, hotel, jewellery-store, photography-studio, wedding-photography
+ *   Advanced E-Commerce ₹1,499 x 3: education-coaching, video-editing-studio, custom-business
  */
+export const TEMPLATE_TIER_BASIC_PRICE = 50;
+export const TEMPLATE_TIER_STANDARD_PRICE = 199;
+export const TEMPLATE_TIER_PROFESSIONAL_PRICE = 499;
+export const TEMPLATE_TIER_PREMIUM_PRICE = 999;
+export const TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE = 1499;
+
+export const TEMPLATE_TIER_BASIC: ReadonlySet<string> = new Set([
+  'bakery', 'pet-store', 'florist-gift-store', 'dairy-business', 'organic-farming',
+  'gym-fitness', 'spa-wellness', 'beauty-salon', 'bike-garage', 'hardware-store',
+]);
+
+export const TEMPLATE_TIER_STANDARD: ReadonlySet<string> = new Set([
+  'grocery-store', 'supermarket', 'mobile-store', 'medical-store', 'pharmacy',
+  'cloud-kitchen', 'restaurant', 'travel-agency', 'furniture-store', 'digital-marketing',
+]);
+
+export const TEMPLATE_TIER_PROFESSIONAL: ReadonlySet<string> = new Set([
+  'clothing-store', 'fashion-boutique', 'electronics-store', 'event-management',
+  'real-estate', 'automobile-showroom', 'interior-design', 'legal-financial',
+]);
+
+export const TEMPLATE_TIER_PREMIUM: ReadonlySet<string> = new Set([
+  'hospital-clinic', 'hotel', 'jewellery-store', 'photography-studio', 'wedding-photography',
+]);
+
+export const TEMPLATE_TIER_ADVANCED_ECOMMERCE: ReadonlySet<string> = new Set([
+  'education-coaching', 'video-editing-studio', 'custom-business',
+]);
+
+export type TemplatePriceTier = 'basic' | 'standard' | 'professional' | 'premium' | 'advanced-ecommerce';
+
+export function templatePriceTier(templateId: string): TemplatePriceTier | null {
+  if (TEMPLATE_TIER_BASIC.has(templateId)) return 'basic';
+  if (TEMPLATE_TIER_STANDARD.has(templateId)) return 'standard';
+  if (TEMPLATE_TIER_PROFESSIONAL.has(templateId)) return 'professional';
+  if (TEMPLATE_TIER_PREMIUM.has(templateId)) return 'premium';
+  if (TEMPLATE_TIER_ADVANCED_ECOMMERCE.has(templateId)) return 'advanced-ecommerce';
+  return null;
+}
+
+export function templatePriceTierInr(tier: TemplatePriceTier): number {
+  switch (tier) {
+    case 'basic': return TEMPLATE_TIER_BASIC_PRICE;
+    case 'standard': return TEMPLATE_TIER_STANDARD_PRICE;
+    case 'professional': return TEMPLATE_TIER_PROFESSIONAL_PRICE;
+    case 'premium': return TEMPLATE_TIER_PREMIUM_PRICE;
+    case 'advanced-ecommerce': return TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE;
+  }
+}
+
 export const PROPOSED_TEMPLATE_PRICE_BY_ID: Readonly<Record<string, number>> = Object.freeze({
-  'grocery-store': 1499,
-  supermarket: 1999,
-  'clothing-store': 1499,
-  'fashion-boutique': 2499,
-  'mobile-store': 1999,
-  'electronics-store': 1999,
-  'medical-store': 2499,
-  pharmacy: 2499,
-  'hospital-clinic': 3499,
-  restaurant: 1999,
-  'cloud-kitchen': 1499,
-  hotel: 3499,
-  bakery: 1499,
-  'jewellery-store': 3499,
+  // Basic tier — ₹50
+  bakery: 50,
+  'pet-store': 50,
+  'florist-gift-store': 50,
+  'dairy-business': 50,
+  'organic-farming': 50,
+  'gym-fitness': 50,
+  'spa-wellness': 50,
+  'beauty-salon': 50,
+  'bike-garage': 50,
+  'hardware-store': 50,
+  // Standard tier — ₹199
+  'grocery-store': 199,
+  supermarket: 199,
+  'mobile-store': 199,
+  'medical-store': 199,
+  pharmacy: 199,
+  'cloud-kitchen': 199,
+  restaurant: 199,
+  'travel-agency': 199,
+  'furniture-store': 199,
+  'digital-marketing': 199,
+  // Professional tier — ₹499
+  'clothing-store': 499,
+  'fashion-boutique': 499,
+  'electronics-store': 499,
+  'event-management': 499,
+  'real-estate': 499,
+  'automobile-showroom': 499,
+  'interior-design': 499,
+  'legal-financial': 499,
+  // Premium tier — ₹999
+  'hospital-clinic': 999,
+  hotel: 999,
+  'jewellery-store': 999,
   'photography-studio': 999,
-  'video-editing-studio': 999,
   'wedding-photography': 999,
-  'event-management': 2499,
-  'real-estate': 2499,
-  'automobile-showroom': 2499,
-  'bike-garage': 1999,
-  'beauty-salon': 1999,
-  'spa-wellness': 1499,
-  'gym-fitness': 1499,
-  'education-coaching': 999,
-  'travel-agency': 2499,
-  'furniture-store': 2499,
-  'interior-design': 2499,
-  'hardware-store': 1999,
-  'pet-store': 1499,
-  'organic-farming': 1499,
-  'dairy-business': 1499,
-  'florist-gift-store': 1499,
-  'legal-financial': 999,
-  'digital-marketing': 1999,
-  'custom-business': 4999,
+  // Advanced E-Commerce tier — ₹1,499
+  'education-coaching': 1499,
+  'video-editing-studio': 1499,
+  'custom-business': 1499,
 });
 
 export interface ProposedTemplatePrice {
@@ -75,11 +148,20 @@ export function formatInr(value: number): string {
 export const BUSINESS_WEBSITE_PACKAGE_CODE = 'business-website';
 export const TAX_CONFIRMATION_NOTE = 'Applicable taxes will be confirmed before payment.';
 export const PAYMENT_READINESS = Object.freeze({
-  // No Owner-approved refund/cancellation policy has been documented. Checkout
-  // stays visibly blocked until written terms are published by the Owner.
+  // No Owner-approved refund/cancellation policy has been documented. Live
+  // payments stay blocked until written terms are published by the Owner.
   refundPolicyApproved: false,
+  // Test Mode readiness is fetched server-side via /api/payments/readiness.
+  // This constant is the default-false initial state; the authoritative value
+  // comes from the server and is never hardcoded here.
+  testReady: false,
+  // Merchant/KYC approval and explicit Live payment authorization are
+  // provider/Owner facts. They are default-false here and must never be assumed
+  // from a configured key pair, a production mode flag, or a support ticket reply.
+  merchantApprovalVerified: false,
+  livePaymentAuthorizationVerified: false,
   note:
-    'Payment readiness: BLOCKED for Owner review. No approved refund/cancellation policy is published. Do not pay until written terms are available; no refund is promised.',
+    'Payment readiness: Test Mode availability is confirmed server-side via /api/payments/readiness. No approved refund/cancellation policy is published, so Live payments remain blocked until written terms are published by the Owner. Razorpay test-mode verification and explicit Live payment authorization are also required for Live Mode.',
 });
 export const DOMAIN_AND_HOSTING_NOTE =
   'Custom domain connection/setup does not include a free domain. Domain registration, renewal and any hosting charges are shown or paid separately wherever applicable.';
@@ -95,6 +177,7 @@ export interface PackagePriceBreakdown {
   finalPayableInr: number;
   taxNote: string;
   recurringInr: 0;
+  gstRegistrationStatus: GstRegistrationStatus;
 }
 
 /** Mirrors the server create-order formula; never invents a tax rate. */
@@ -118,15 +201,17 @@ export function calculatePriceWithConfiguredTax(input: {
   };
 }
 
-/** Uses only server-configured plan values so browser and Cashfree totals agree. */
+/**
+ * Uses only server-configured values so browser and platform totals agree.
+ * NOT_REGISTERED always resolves to 0% even when a legacy rate is configured.
+ */
 export function describePlanCheckoutPrice(plan: PlatformPlanRecord | null | undefined): PackagePriceBreakdown | null {
   if (!plan || !plan.active) return null;
   const basePriceInr = Math.max(0, Math.round(Number(plan.priceInr) || 0));
   const setupFeeInr = Math.max(0, Math.round(Number(plan.setupFeeInr) || 0));
-  const rawGstPercent = Number(plan.gstPercent);
-  const gstPercent = Number.isFinite(rawGstPercent)
-    ? Math.max(0, Math.min(28, Math.round(rawGstPercent)))
-    : 0;
+  const gstRegistrationStatus: GstRegistrationStatus =
+    plan.gstRegistrationStatus === 'REGISTERED' ? 'REGISTERED' : 'NOT_REGISTERED';
+  const gstPercent = resolveEffectiveGstPercent(gstRegistrationStatus, plan.gstPercent);
   const tax = calculatePriceWithConfiguredTax({ basePriceInr, setupFeeInr, gstPercent });
   return {
     name: plan.name || 'Website Package',
@@ -138,10 +223,11 @@ export function describePlanCheckoutPrice(plan: PlatformPlanRecord | null | unde
     gstAmountInr: tax.gstAmountInr,
     finalPayableInr: tax.finalPayableInr,
     taxNote:
-      gstPercent > 0
+      gstRegistrationStatus === 'REGISTERED' && gstPercent > 0
         ? `GST ${gstPercent}% from the server-configured catalogue; ${formatInr(tax.gstAmountInr)} included in the payable amount.`
-        : 'No GST rate is configured in the server catalogue; no tax amount is assumed.',
+        : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
     recurringInr: 0,
+    gstRegistrationStatus,
   };
 }
 

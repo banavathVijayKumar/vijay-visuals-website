@@ -492,7 +492,7 @@ export const BusinessFuturePreview: React.FC<BusinessFuturePreviewProps> = ({ da
                 <div className="flex items-center justify-between border-b border-[#202030] pb-3">
                   <h2 className="text-base font-bold text-white flex items-center gap-2">
                     <ShoppingCart className="w-4 h-4 text-amber-300" />
-                    <span>Shopping Cart & Cashfree Checkout</span>
+                    <span>Shopping Cart & Razorpay Checkout</span>
                   </h2>
                   <span className="text-xs text-amber-300 font-mono">Total: ₹{cartSubtotal.toLocaleString('en-IN')}</span>
                 </div>
@@ -532,7 +532,7 @@ export const BusinessFuturePreview: React.FC<BusinessFuturePreviewProps> = ({ da
                     <div className="bg-[#12121B] border border-amber-500/30 rounded-xl p-3.5 space-y-2">
                       <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
                         <CreditCard className="w-3.5 h-3.5" />
-                        <span>Supported Cashfree Payment Methods</span>
+                        <span>Supported Razorpay Payment Methods</span>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-center pt-1">
                         <div className="bg-[#181826] p-2 rounded border border-[#28283E]">
@@ -679,7 +679,7 @@ export const BusinessFuturePreview: React.FC<BusinessFuturePreviewProps> = ({ da
                     <div className="text-lg font-bold text-white mt-1">{products.length}</div>
                   </div>
                   <div className="bg-[#12121C] border border-[#232336] p-3 rounded-lg">
-                    <div className="text-[10px] text-[#7C7C92] uppercase">Cashfree PG</div>
+                    <div className="text-[10px] text-[#7C7C92] uppercase">Razorpay PG</div>
                     <div className="text-xs font-bold text-emerald-400 mt-2">Active</div>
                   </div>
                 </div>

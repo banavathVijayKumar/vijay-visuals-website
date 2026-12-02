@@ -1,10 +1,32 @@
 // ============================================================================
 // GET & PATCH /api/payments/seller/transfers
-// Shop Owner Settlement Reports & Cashfree Split Settlement Ledger
+// Shop Owner Settlement Reports & Seller Payment Transfers Ledger
+// Note: Seller-owned online checkout and automated split payouts remain disabled
+// until separate merchant/provider approval. Historical records are read-only
+// and no synthetic settlement rows are ever fabricated.
 // ============================================================================
 
 import { requireAdmin, requireUser, requireWebsiteAccess } from '../../_auth';
 import { PagesContext, errorJson, json, parseJsonBody, sanitizeText, writeAuditLog } from '../../_shared';
+
+interface SellerTransferRow {
+  id?: number;
+  website_id?: string;
+  seller_owner_id?: string;
+  store_order_id?: number;
+  order_number?: string;
+  gross_amount_inr?: number;
+  platform_fee_inr?: number;
+  seller_net_amount_inr?: number;
+  currency?: string;
+  razorpay_mode?: string;
+  razorpay_order_id?: string;
+  razorpay_payment_id?: string | null;
+  razorpay_transfer_id?: string | null;
+  status?: string;
+  created_at?: string;
+  updated_at?: string;
+}
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
@@ -15,33 +37,42 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const url = new URL(request.url);
   const websiteId = sanitizeText(url.searchParams.get('websiteId') || '', 120);
 
-  // Cashfree Split Settlement activation status check
-  // True only when explicit Cashfree Easy Split credentials and merchant activation exist
-  const cashfreeSplitActive = Boolean(
-    (env.CASHFREE_SPLIT_ENABLED || '').trim().toLowerCase() === 'true'
-  );
+  // Seller-owned online checkout and automated split settlement stay disabled
+  // until explicit Razorpay Route / seller gateway onboarding is authorized.
+  const razorpaySplitActive = false;
 
-  // Super Admin global seller onboarding & settlement report
+  // Super Admin global seller onboarding & transfer report
   if (!websiteId) {
     if (!auth.user.isSuperAdmin) {
       return errorJson('websiteId query parameter is required.', 400);
     }
-    const [accounts, settlements] = await Promise.all([
-      env.DB.prepare(
-        `SELECT spa.*, p.business_name, p.public_slug
-         FROM seller_payout_accounts spa
-         LEFT JOIN customer_website_publications p ON p.website_id = spa.website_id
-         ORDER BY spa.updated_at DESC LIMIT 200`
-      ).all(),
-      env.DB.prepare(
-        'SELECT * FROM cashfree_seller_settlements ORDER BY created_at DESC LIMIT 200'
-      ).all(),
-    ]);
+    const accountsRes = await env.DB.prepare(
+      `SELECT spa.*, p.business_name, p.public_slug
+       FROM seller_payout_accounts spa
+       LEFT JOIN customer_website_publications p ON p.website_id = spa.website_id
+       ORDER BY spa.updated_at DESC LIMIT 200`
+    ).all();
+
+    let transfers: SellerTransferRow[] = [];
+    try {
+      const transfersRes = await env.DB.prepare(
+        `SELECT id, website_id, seller_owner_id, store_order_id, order_number,
+                gross_amount_inr, platform_fee_inr, seller_net_amount_inr, currency,
+                razorpay_mode, razorpay_order_id, razorpay_payment_id, razorpay_transfer_id,
+                status, created_at, updated_at
+         FROM seller_payment_transfers
+         ORDER BY created_at DESC LIMIT 200`
+      ).all<SellerTransferRow>();
+      transfers = transfersRes.results || [];
+    } catch {
+      transfers = [];
+    }
+
     return json({
-      paymentGateway: 'Cashfree Payments',
-      splitSettlementActive: cashfreeSplitActive,
-      sellerAccounts: accounts.results || [],
-      settlements: settlements.results || [],
+      paymentGateway: 'Razorpay Payments',
+      splitSettlementActive: razorpaySplitActive,
+      sellerAccounts: accountsRes.results || [],
+      settlements: transfers,
     });
   }
 
@@ -51,43 +82,52 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   ]);
   if (!access.ok) return access.response;
 
-  const [account, settlementsRes] = await Promise.all([
-    env.DB.prepare('SELECT * FROM seller_payout_accounts WHERE website_id = ? LIMIT 1')
-      .bind(websiteId)
-      .first<Record<string, unknown>>(),
-    env.DB.prepare(
-      'SELECT * FROM cashfree_seller_settlements WHERE website_id = ? ORDER BY created_at DESC LIMIT 100'
+  const account = await env.DB.prepare(
+    'SELECT * FROM seller_payout_accounts WHERE website_id = ? LIMIT 1'
+  )
+    .bind(websiteId)
+    .first<Record<string, unknown>>();
+
+  let rows: SellerTransferRow[] = [];
+  try {
+    const transfersRes = await env.DB.prepare(
+      `SELECT id, website_id, seller_owner_id, store_order_id, order_number,
+              gross_amount_inr, platform_fee_inr, seller_net_amount_inr, currency,
+              razorpay_mode, razorpay_order_id, razorpay_payment_id, razorpay_transfer_id,
+              status, created_at, updated_at
+       FROM seller_payment_transfers
+       WHERE website_id = ?
+       ORDER BY created_at DESC LIMIT 100`
     )
       .bind(websiteId)
-      .all<{
-        gross_amount_inr: number;
-        platform_fee_inr: number;
-        seller_payable_inr: number;
-        settlement_status: string;
-      }>(),
-  ]);
+      .all<SellerTransferRow>();
+    rows = transfersRes.results || [];
+  } catch {
+    rows = [];
+  }
 
-  const rows = settlementsRes.results || [];
   const summary = {
     totalTransactions: rows.length,
     totalGrossInr: rows.reduce((s, r) => s + Number(r.gross_amount_inr || 0), 0),
     totalPlatformFeeInr: rows.reduce((s, r) => s + Number(r.platform_fee_inr || 0), 0),
-    totalSellerPayableInr: rows.reduce((s, r) => s + Number(r.seller_payable_inr || 0), 0),
-    settledCount: rows.filter((r) => r.settlement_status === 'settled').length,
-    pendingActivationCount: rows.filter((r) => r.settlement_status === 'pending_activation').length,
+    totalSellerPayableInr: rows.reduce((s, r) => s + Number(r.seller_net_amount_inr || 0), 0),
+    settledCount: rows.filter((r) => r.status === 'settled').length,
+    pendingActivationCount: rows.filter(
+      (r) => r.status === 'created' || r.status === 'paid_pending_transfer'
+    ).length,
   };
 
   return json({
-    paymentGateway: 'Cashfree Payments',
-    splitSettlementActive: cashfreeSplitActive,
-    settlementStatus: cashfreeSplitActive ? 'active' : 'pending_activation',
+    paymentGateway: 'Razorpay Payments',
+    splitSettlementActive: razorpaySplitActive,
+    settlementStatus: razorpaySplitActive ? 'active' : 'pending_activation',
     activationRequirements: [
-      'Cashfree Easy Split feature approval on merchant account',
+      'Razorpay Route feature approval on merchant account',
       'Merchant Sub-account / Vendor registration with verified Bank Account + IFSC',
-      'Cashfree Split Settlement Addendum verification',
+      'Razorpay Split Settlement Addendum verification',
     ],
     pendingNotice:
-      'Cashfree Split Settlement is pending activation on this merchant account. All storefront payments are segregated and recorded in the D1 reconciliation ledger.',
+      'Seller-owned online checkout and automated Razorpay split settlement are disabled pending separate merchant approval. Only real recorded transfers are shown below.',
     payoutAccount: account || null,
     summary,
     settlements: rows,
@@ -126,10 +166,10 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   await writeAuditLog(env, {
     actorId: auth.user.id,
     actorRole: auth.user.platformRole,
-    action: 'seller_settlement_account_updated',
-    targetType: 'seller_payout_accounts',
+    action: 'seller_payout_kyc_updated',
+    targetType: 'seller_payout_account',
     targetId: websiteId,
-    details: { kycStatus, notes: body.notes },
+    details: { kycStatus },
   });
 
   return json({ ok: true, websiteId, kycStatus });

@@ -17,6 +17,157 @@ import {
   PLATFORM_OWNER_TITLE,
 } from '../_ownerRole';
 
+type SubsystemHealth = {
+  name: string;
+  status: 'healthy' | 'degraded' | 'down';
+  detail: string;
+  lastChecked: string;
+};
+
+type IncidentSummary = {
+  incidentId: string;
+  title: string;
+  severity: string;
+  status: string;
+  detectedAt: string;
+};
+
+async function getSystemHealth(
+  db: D1Database | undefined,
+  env: Record<string, unknown> | undefined
+): Promise<{
+  overallStatus: 'healthy' | 'degraded' | 'outage';
+  subsystems: SubsystemHealth[];
+  openIncidents: IncidentSummary[];
+  recentFailures: { endpoint: string; provider: string; count: number }[];
+}> {
+  const subsystems: SubsystemHealth[] = [];
+  const downSystems: string[] = [];
+  const degradedSystems: string[] = [];
+
+  // D1 check
+  {
+    let status: SubsystemHealth['status'] = 'healthy';
+    let detail = 'D1 reachable';
+    try {
+      if (!db) throw new Error('D1 binding not configured');
+      await db.prepare('SELECT 1 AS ok').first();
+    } catch {
+      status = 'down';
+      detail = 'D1 unreachable';
+      downSystems.push('d1');
+    }
+    subsystems.push({ name: 'cloudflare_d1', status, detail, lastChecked: new Date().toISOString() });
+  }
+
+  // Supabase Auth check
+  {
+    let status: SubsystemHealth['status'] = 'healthy';
+    let detail = 'Supabase Auth configured';
+    try {
+      const url = env?.VITE_SUPABASE_URL || env?.SUPABASE_URL;
+      const anonKey = env?.VITE_SUPABASE_ANON_KEY || env?.SUPABASE_ANON_KEY;
+      if (!url || !anonKey) {
+        throw new Error('Supabase URL or anon key not configured');
+      }
+      detail = 'Supabase Auth configured';
+    } catch {
+      status = 'down';
+      detail = 'Supabase Auth not configured';
+      downSystems.push('supabase_auth');
+    }
+    subsystems.push({ name: 'supabase_auth', status, detail, lastChecked: new Date().toISOString() });
+  }
+
+  // Razorpay check
+  {
+    let status: SubsystemHealth['status'] = 'healthy';
+    let detail = 'Razorpay configured';
+    const hasKeyId = Boolean(env?.RAZORPAY_KEY_ID);
+    const hasKeySecret = Boolean(env?.RAZORPAY_KEY_SECRET);
+    if (!hasKeyId || !hasKeySecret) {
+      status = 'down';
+      detail = 'Razorpay keys not configured';
+      downSystems.push('razorpay');
+    }
+    subsystems.push({ name: 'razorpay', status, detail, lastChecked: new Date().toISOString() });
+  }
+
+  // Email provider check
+  {
+    let status: SubsystemHealth['status'] = 'healthy';
+    let detail = 'Email provider configured';
+    const hasSmtp = Boolean(env?.SMTP_HOST && env?.SMTP_USER && env?.SMTP_PASS);
+    const hasResend = Boolean(env?.RESEND_API_KEY);
+    if (!hasSmtp && !hasResend) {
+      status = 'down';
+      detail = 'No email provider configured';
+      downSystems.push('email');
+    }
+    subsystems.push({ name: 'email', status, detail, lastChecked: new Date().toISOString() });
+  }
+
+  // SMS provider check
+  {
+    let status: SubsystemHealth['status'] = 'healthy';
+    let detail = 'SMS provider configured';
+    const hasWhatsApp = Boolean(env?.WHATSAPP_CLOUD_API_TOKEN && env?.WHATSAPP_PHONE_NUMBER_ID);
+    if (!hasWhatsApp) {
+      status = 'down';
+      detail = 'SMS provider not configured';
+      downSystems.push('sms');
+    }
+    subsystems.push({ name: 'sms', status, detail, lastChecked: new Date().toISOString() });
+  }
+
+  const overallStatus = downSystems.length > 0 ? 'outage' : degradedSystems.length > 0 ? 'degraded' : 'healthy';
+
+  // Open incidents
+  const openIncidents: IncidentSummary[] = [];
+  if (db) {
+    try {
+      const result = await db.prepare(
+        `SELECT incident_id, title, severity, status, detected_at
+         FROM system_incident
+         WHERE status IN ('open','investigating','mitigated')
+         ORDER BY detected_at DESC LIMIT 10`
+      ).all<{ incident_id: string; title: string; severity: string; status: string; detected_at: string }>();
+      for (const r of result.results || []) {
+        openIncidents.push({
+          incidentId: r.incident_id,
+          title: r.title,
+          severity: r.severity,
+          status: r.status,
+          detectedAt: r.detected_at,
+        });
+      }
+    } catch {
+      // Table may not exist yet (migration 0036 not applied)
+    }
+  }
+
+  // Recent API failures
+  const recentFailures: { endpoint: string; provider: string; count: number }[] = [];
+  if (db) {
+    try {
+      const result = await db.prepare(
+        `SELECT endpoint, provider, COUNT(*) AS cnt
+         FROM api_failure_log
+         WHERE occurred_at >= datetime('now', '-60 minutes')
+         GROUP BY endpoint, provider
+         ORDER BY cnt DESC LIMIT 10`
+      ).all<{ endpoint: string; provider: string; cnt: number }>();
+      for (const r of result.results || []) {
+        recentFailures.push({ endpoint: r.endpoint, provider: r.provider, count: Number(r.cnt || 0) });
+      }
+    } catch {
+      // Table may not exist yet (migration 0036 not applied)
+    }
+  }
+
+  return { overallStatus, subsystems, openIncidents, recentFailures };
+}
+
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
 }
@@ -104,8 +255,8 @@ const PAYMENT_ENVIRONMENT_LABELS: Record<PaymentEnvironmentKey, string> = {
 
 function paymentEnvironmentKey(value: unknown): PaymentEnvironmentKey {
   const raw = String(value ?? '').trim().toLowerCase();
-  if (raw === 'sandbox' || raw === 'test' || raw === 'testing') return 'sandbox';
-  if (raw === 'production' || raw === 'live') return 'live';
+  if (raw === 'sandbox' || raw === 'test' || raw === 'testing' || raw.startsWith('rzp_test_')) return 'sandbox';
+  if (raw === 'production' || raw === 'live' || raw.startsWith('rzp_live_')) return 'live';
   return 'unknown';
 }
 
@@ -192,11 +343,11 @@ function buildMonthlyRevenueByEnvironment(
 function configuredPaymentEnvironment(env: unknown): PaymentEnvironmentKey {
   if (!env || typeof env !== 'object') return 'unknown';
   const source = env as Record<string, unknown>;
-  let raw = typeof source.CASHFREE_ENV === 'string' ? source.CASHFREE_ENV.trim() : '';
+  let raw = typeof source.RAZORPAY_KEY_ID === 'string' ? source.RAZORPAY_KEY_ID.trim() : '';
 
   if (!raw) {
     for (const key of Object.keys(source)) {
-      if (key.trim() === 'CASHFREE_ENV') {
+      if (key.trim() === 'RAZORPAY_KEY_ID') {
         const value = source[key];
         if (typeof value === 'string' && value.trim()) raw = value.trim();
         break;
@@ -214,6 +365,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const db = env.DB;
   const currentMonth = new Date().toISOString().slice(0, 7);
+
+  // System health & incident status (non-fatal: dashboard loads even if health tables missing)
+  const systemHealth = await getSystemHealth(db, env);
   const previousDate = new Date();
   previousDate.setMonth(previousDate.getMonth() - 1);
   const previousMonth = previousDate.toISOString().slice(0, 7);
@@ -231,14 +385,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     ),
   ]);
 
+  const settledAmount = 0;
+  const pendingSettlementAmount = 0;
   const [
     totalCustomers,
     totalWebsites,
     publishedWebsites,
     allStores,
     activeSubscriptions,
-    settledAmount,
-    pendingSettlementAmount,
     refundCount,
     refundAmount,
     expenseCount,
@@ -253,8 +407,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     scalar(db, `SELECT COUNT(*) AS cnt FROM customer_website_publications WHERE status = 'published'`),
     scalar(db, `SELECT COUNT(DISTINCT website_id) AS cnt FROM store_products`),
     scalar(db, `SELECT COUNT(*) AS cnt FROM tenant_subscriptions WHERE status = 'active'`),
-    scalar(db, `SELECT COALESCE(SUM(seller_payable_inr), 0) AS cnt FROM cashfree_seller_settlements WHERE settlement_status = 'settled'`),
-    scalar(db, `SELECT COALESCE(SUM(seller_payable_inr), 0) AS cnt FROM cashfree_seller_settlements WHERE settlement_status IN ('pending_activation', 'on_hold')`),
     scalar(db, `SELECT COUNT(*) AS cnt FROM refunds`),
     scalar(db, `SELECT COALESCE(SUM(amount_inr), 0) AS cnt FROM refunds`),
     scalar(db, `SELECT COUNT(*) AS cnt FROM finance_ledger WHERE entry_type = 'expense'`),
@@ -279,14 +431,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   ] = await Promise.all([
     scalar(db, `SELECT COUNT(DISTINCT owner_id) AS cnt FROM customer_website_publications`),
     scalar(db, `SELECT COUNT(DISTINCT owner_id) AS cnt FROM store_orders`),
-    rows(db, `SELECT status, COUNT(*) AS cnt FROM vv_users GROUP BY status`),
+    rows(db, `SELECT status, COUNT(*) AS cnt FROM vv_users WHERE role = 'customer' GROUP BY status`),
     rows(db, `SELECT status, COUNT(*) AS cnt FROM customer_website_publications GROUP BY status`),
     rows(db, `SELECT status, COUNT(*) AS cnt FROM platform_proposals GROUP BY status`),
     rows(db, `SELECT staff_role, COUNT(*) AS cnt FROM platform_staff WHERE is_active = 1 GROUP BY staff_role`),
     rows(
       db,
-      `SELECT id, entity_type, amount_inr, currency, status, created_at, environment
-       FROM cashfree_payments ORDER BY created_at DESC LIMIT 12`
+      `SELECT id, purpose AS entity_type, amount_inr, currency, status, created_at, razorpay_mode AS environment
+       FROM platform_payments ORDER BY created_at DESC LIMIT 12`
     ),
     rows(
       db,
@@ -300,15 +452,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const [environmentStatusRows, monthlyEnvironmentRows] = await Promise.all([
     rows(
       db,
-      `SELECT environment, status, COUNT(*) AS cnt, COALESCE(SUM(amount_inr), 0) AS amount
-       FROM cashfree_payments GROUP BY environment, status`
+      `SELECT razorpay_mode AS environment, status, COUNT(*) AS cnt, COALESCE(SUM(amount_inr), 0) AS amount
+       FROM platform_payments GROUP BY razorpay_mode, status`
     ),
     rows(
       db,
-      `SELECT environment, substr(created_at, 1, 7) AS month, COALESCE(SUM(amount_inr), 0) AS amount
-       FROM cashfree_payments
-       WHERE status = 'PAID' AND created_at >= date('now', '-5 months')
-       GROUP BY environment, month ORDER BY month`
+      `SELECT razorpay_mode AS environment, substr(created_at, 1, 7) AS month, COALESCE(SUM(amount_inr), 0) AS amount
+       FROM platform_payments
+       WHERE status = 'paid' AND created_at >= date('now', '-5 months')
+       GROUP BY razorpay_mode, month ORDER BY month`
     ),
   ]);
 
@@ -321,15 +473,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const paidRevenue = environmentTotals.live.revenue;
   const sandboxRevenue = environmentTotals.sandbox.revenue;
   const unknownRevenue = environmentTotals.unknown.revenue;
-  const cashfreeSuccess =
+  const razorpaySuccess =
     environmentTotals.live.paidCount +
     environmentTotals.sandbox.paidCount +
     environmentTotals.unknown.paidCount;
-  const cashfreeFailed =
+  const razorpayFailed =
     environmentTotals.live.failedCount +
     environmentTotals.sandbox.failedCount +
     environmentTotals.unknown.failedCount;
-  const cashfreeRefunded =
+  const razorpayRefunded =
     environmentTotals.live.refundedCount +
     environmentTotals.sandbox.refundedCount +
     environmentTotals.unknown.refundedCount;
@@ -358,7 +510,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       paymentEnvironment: {
         configuredMode,
         configuredLabel: paymentEnvironmentLabel(configuredMode),
-        source: 'CASHFREE_ENV',
+        source: 'RAZORPAY_KEY_ID',
         policy:
           'Sandbox test payments and Unknown-mode records are reported separately and are never counted as Live revenue.',
       },
@@ -387,10 +539,20 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         previousMonthUsers: previousUsers,
       },
       finance: {
-        cashfree: {
-          successful: cashfreeSuccess,
-          failed: cashfreeFailed,
-          refunded: cashfreeRefunded,
+        payments: {
+          successful: razorpaySuccess,
+          failed: razorpayFailed,
+          refunded: razorpayRefunded,
+          pending: pendingPayments,
+          totalRevenue: money(paidRevenue),
+          sandboxRevenue: money(sandboxRevenue),
+          unknownRevenue: money(unknownRevenue),
+          environmentTotals,
+        },
+        razorpay: {
+          successful: razorpaySuccess,
+          failed: razorpayFailed,
+          refunded: razorpayRefunded,
           pending: pendingPayments,
           totalRevenue: money(paidRevenue),
           sandboxRevenue: money(sandboxRevenue),
@@ -471,7 +633,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         criticalSettings: {
           database: Boolean(env.DB),
           supabase: Boolean(env.VITE_SUPABASE_URL || env.SUPABASE_URL),
-          cashfree: Boolean(env.CASHFREE_CLIENT_ID && env.CASHFREE_CLIENT_SECRET),
+          razorpay: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
+        },
+        systemHealth: {
+          overallStatus: systemHealth.overallStatus,
+          subsystems: systemHealth.subsystems,
+          openIncidents: systemHealth.openIncidents,
+          recentFailures: systemHealth.recentFailures,
         },
       },
     },

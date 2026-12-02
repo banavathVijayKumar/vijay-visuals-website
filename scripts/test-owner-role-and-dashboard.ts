@@ -22,7 +22,10 @@ import {
 } from '../functions/api/_ownerRole.ts';
 import { onRequestGet as dashboardGet } from '../functions/api/platform-owner/dashboard.ts';
 import { onRequestGet as meGet } from '../functions/api/me.ts';
-import { canAccessBusinessOwnerDashboard } from '../src/lib/dashboardAccess.ts';
+import {
+  canAccessBusinessOwnerDashboard,
+  getAllowedDashboardTabs,
+} from '../src/lib/dashboardAccess.ts';
 
 const read = (p: string) => fs.readFileSync(p, 'utf8');
 
@@ -77,6 +80,9 @@ class MockD1 {
       status: 'active',
     },
   ];
+
+  publications: Row[] = [];
+  memberships: Row[] = [];
 
   payments: Row[] = [
     {
@@ -134,6 +140,17 @@ class MockD1 {
     }
 
     if (n.includes('from vv_users')) {
+      if (n.includes('group by status')) {
+        const scoped = n.includes("role = 'customer'")
+          ? this.users.filter((u) => u.role === 'customer')
+          : this.users;
+        const counts = new Map<string, number>();
+        for (const user of scoped) {
+          const status = String(user.status ?? 'unknown');
+          counts.set(status, (counts.get(status) || 0) + 1);
+        }
+        return Array.from(counts.entries()).map(([status, count]) => ({ status, cnt: count }));
+      }
       if (n.includes('count(') || n.includes('count( ')) {
         if (n.includes("role = 'customer'")) {
           return [{ cnt: this.users.filter((u) => u.role === 'customer').length }];
@@ -154,9 +171,44 @@ class MockD1 {
       );
     }
 
+    if (n.includes('from customer_website_publications')) {
+      const membershipJoin = n.includes('tenant_memberships');
+      return this.publications.filter((row) => {
+        const directMatch = p.some(
+          (value) => value && String(row.owner_id ?? '').toLowerCase() === value
+        );
+        if (directMatch) return true;
+        if (!membershipJoin) return false;
+        return this.memberships.some(
+          (membership) =>
+            String(membership.website_id) === String(row.website_id) &&
+            String(membership.status ?? '').toLowerCase() === 'active' &&
+            p.some(
+              (value) =>
+                value &&
+                [membership.user_id, membership.email].some(
+                  (candidate) => String(candidate ?? '').toLowerCase() === value
+                )
+            )
+        );
+      });
+    }
+
+    if (n.includes('from tenant_memberships')) {
+      return this.memberships.filter((membership) =>
+        p.some(
+          (value) =>
+            value &&
+            [membership.user_id, membership.email].some(
+              (candidate) => String(candidate ?? '').toLowerCase() === value
+            )
+        )
+      );
+    }
+
     if (n.includes('from platform_staff')) return [];
 
-    if (n.includes('from cashfree_payments') && n.includes('group by environment, status')) {
+    if (n.includes('from platform_payments') && n.includes('group by razorpay_mode, status')) {
       const grouped = new Map<string, Row>();
       for (const payment of this.payments) {
         const environment = String(payment.environment ?? '');
@@ -171,7 +223,7 @@ class MockD1 {
       return Array.from(grouped.values());
     }
 
-    if (n.includes('from cashfree_payments') && n.includes('group by environment, month')) {
+    if (n.includes('from platform_payments') && n.includes('group by razorpay_mode, month')) {
       return this.payments
         .filter((payment) => payment.status === 'PAID')
         .map((payment) => ({
@@ -181,7 +233,7 @@ class MockD1 {
         }));
     }
 
-    if (n.includes('from cashfree_payments') && n.includes('select id, entity_type')) {
+    if (n.includes('from platform_payments') && n.includes('select id, purpose as entity_type')) {
       return this.payments.slice(0, 12).map((payment) => ({
         id: payment.id,
         entity_type: payment.entity_type,
@@ -211,7 +263,7 @@ class MockD1 {
 const db = new MockD1();
 const env: Record<string, any> = {
   DB: db,
-  CASHFREE_ENV: 'sandbox',
+  RAZORPAY_KEY_ID: 'rzp_test_localmockonly000000',
   VITE_SUPABASE_URL: 'https://mock-supabase.local',
   VITE_SUPABASE_ANON_KEY: 'mock-anon-key',
 };
@@ -246,6 +298,12 @@ const tokens: Record<string, string> = {
     email: 'customer@example.com',
     email_confirmed_at: '2026-11-28T00:00:00Z',
     role: 'customer',
+  }),
+  businessStaff: makeJwt({
+    sub: 'staff-sub-1',
+    email: 'staff@example.com',
+    email_confirmed_at: '2026-11-28T00:00:00Z',
+    role: 'business_staff',
   }),
 };
 
@@ -409,6 +467,56 @@ await test('Owner dashboard returns 200 with only aggregate, non-sensitive field
   }
 });
 
+await test('customer status counts include only customer-role accounts and reconcile with total customers', async () => {
+  const originalUsers = db.users;
+  try {
+    db.users = [
+      { id: 'admin-1', role: 'admin', status: 'active' },
+      { id: 'admin-2', role: 'admin', status: 'active' },
+      { id: 'customer-1', role: 'customer', status: 'active' },
+      { id: 'customer-2', role: 'customer', status: 'active' },
+      { id: 'customer-3', role: 'customer', status: 'active' },
+      { id: 'customer-4', role: 'customer', status: 'active' },
+      { id: 'customer-5', role: 'customer', status: 'active' },
+      { id: 'customer-6', role: 'customer', status: 'suspended' },
+    ];
+    const res = await dashboardGet(ctx(req('https://preview.local/api/platform-owner/dashboard', tokens.ownerCandidate)));
+    assert.equal(res.status, 200);
+    const body = await jsonOf(res);
+    assert.equal(body.customers.total, 6);
+    assert.deepEqual(body.customers.statusCounts, { active: 5, suspended: 1 });
+    assert.equal(
+      Object.values(body.customers.statusCounts).reduce((sum: number, value: unknown) => sum + Number(value), 0),
+      body.customers.total
+    );
+  } finally {
+    db.users = originalUsers;
+  }
+});
+
+await test('customer status distribution exposes an inconsistent customer dataset instead of merging admin accounts', async () => {
+  const originalUsers = db.users;
+  try {
+    db.users = [
+      { id: 'admin-1', role: 'admin', status: 'active' },
+      { id: 'admin-2', role: 'admin', status: 'active' },
+      { id: 'customer-1', role: 'customer', status: 'active' },
+      { id: 'customer-2', role: 'customer', status: 'unknown' },
+    ];
+    const res = await dashboardGet(ctx(req('https://preview.local/api/platform-owner/dashboard', tokens.ownerCandidate)));
+    assert.equal(res.status, 200);
+    const body = await jsonOf(res);
+    assert.equal(body.customers.total, 2);
+    assert.deepEqual(body.customers.statusCounts, { active: 1, unknown: 1 });
+    assert.equal(
+      Object.values(body.customers.statusCounts).reduce((sum: number, value: unknown) => sum + Number(value), 0),
+      body.customers.total
+    );
+  } finally {
+    db.users = originalUsers;
+  }
+});
+
 await test('payment environment separates Sandbox, Live, and Unknown and never counts test revenue as Live', async () => {
   const res = await dashboardGet(ctx(req('https://preview.local/api/platform-owner/dashboard', tokens.ownerCandidate)));
   assert.equal(res.status, 200);
@@ -420,12 +528,13 @@ await test('payment environment separates Sandbox, Live, and Unknown and never c
   assert.equal(body.overview.sandboxRevenue, 1500);
   assert.equal(body.overview.unknownRevenue, 700);
   assert.equal(body.overview.totalRevenue, 2500);
-  assert.equal(body.finance.cashfree.totalRevenue, 2500);
-  assert.equal(body.finance.cashfree.sandboxRevenue, 1500);
-  assert.equal(body.finance.cashfree.unknownRevenue, 700);
-  assert.equal(body.finance.cashfree.environmentTotals.live.revenue, 2500);
-  assert.equal(body.finance.cashfree.environmentTotals.sandbox.revenue, 1500);
-  assert.equal(body.finance.cashfree.environmentTotals.unknown.revenue, 700);
+  assert.equal(body.finance.razorpay.totalRevenue, 2500);
+  assert.equal(body.finance.payments.totalRevenue, 2500);
+  assert.equal(body.finance.razorpay.sandboxRevenue, 1500);
+  assert.equal(body.finance.razorpay.unknownRevenue, 700);
+  assert.equal(body.finance.razorpay.environmentTotals.live.revenue, 2500);
+  assert.equal(body.finance.razorpay.environmentTotals.sandbox.revenue, 1500);
+  assert.equal(body.finance.razorpay.environmentTotals.unknown.revenue, 700);
 
   assert.deepEqual(
     body.finance.monthlyRevenueByEnvironment.live.map((r: Row) => r.environmentLabel),
@@ -444,24 +553,24 @@ await test('payment environment separates Sandbox, Live, and Unknown and never c
     ['Sandbox', 'Live', 'Unknown', 'Unknown']
   );
 
-  const savedMode = env.CASHFREE_ENV;
+  const savedKeyId = env.RAZORPAY_KEY_ID;
   try {
-    delete env.CASHFREE_ENV;
+    delete env.RAZORPAY_KEY_ID;
     const missingMode = await jsonOf(
       await dashboardGet(ctx(req('https://preview.local/api/platform-owner/dashboard', tokens.ownerCandidate)))
     );
     assert.equal(missingMode.paymentEnvironment.configuredMode, 'unknown');
     assert.equal(missingMode.paymentEnvironment.configuredLabel, 'Unknown');
   } finally {
-    env.CASHFREE_ENV = savedMode;
+    env.RAZORPAY_KEY_ID = savedKeyId;
   }
 
   const dashboardSource = read('functions/api/platform-owner/dashboard.ts');
   assert.match(dashboardSource, /paymentEnvironmentKey\(value: unknown\)/);
-  assert.match(dashboardSource, /if \(raw === 'production' \|\| raw === 'live'\) return 'live'/);
+  assert.match(dashboardSource, /if \(raw === 'production' \|\| raw === 'live' \|\| raw\.startsWith\('rzp_live_'\)\) return 'live'/);
   assert.match(dashboardSource, /return 'unknown'/);
-  assert.match(dashboardSource, /GROUP BY environment, status/);
-  assert.match(dashboardSource, /GROUP BY environment, month/);
+  assert.match(dashboardSource, /GROUP BY razorpay_mode, status/);
+  assert.match(dashboardSource, /GROUP BY razorpay_mode, month/);
 
   const client = read('src/components/BusinessOwnerDashboard.tsx');
   assert.match(client, /Live revenue/);
@@ -514,6 +623,70 @@ await test('Customer stays end_customer with no platform Owner or Super Admin gr
   assert.equal(customerDashboard.status, 403);
 });
 
+await test('delegated staff never inherit the Owner dashboard from a membership', async () => {
+  db.publications = [
+    {
+      rowid: 11,
+      website_id: 'site-direct-owner',
+      owner_id: 'owner-sub-1',
+      business_name: 'Direct Owner Site',
+      public_slug: 'direct-owner',
+      status: 'published',
+      website_json: '{}',
+    },
+    {
+      rowid: 12,
+      website_id: 'site-staff-assigned',
+      owner_id: 'owner-sub-1',
+      business_name: 'Assigned Staff Site',
+      public_slug: 'staff-assigned',
+      status: 'published',
+      website_json: '{}',
+    },
+  ];
+  db.memberships = [
+    {
+      id: 1,
+      website_id: 'site-staff-assigned',
+      user_id: 'staff-sub-1',
+      email: 'staff@example.com',
+      role: 'business_staff',
+      status: 'active',
+      permissions_json: '{}',
+    },
+  ];
+
+  const staffMe = await me('businessStaff');
+  assert.equal(staffMe.user.role, 'staff');
+  assert.deepEqual(staffMe.ownerWorkspaceTenantIds, []);
+  assert.equal(staffMe.ownedTenants.length, 1);
+
+  assert.deepEqual(getAllowedDashboardTabs('business_staff', 0, false), ['customer']);
+  assert.deepEqual(getAllowedDashboardTabs('customer', 0, false), ['customer']);
+  assert.deepEqual(getAllowedDashboardTabs('business_owner', 1, false), ['customer', 'owner']);
+  assert.deepEqual(
+    getAllowedDashboardTabs('super_admin', 0, false),
+    ['customer', 'owner', 'delivery', 'super_admin']
+  );
+
+  db.publications = [
+    {
+      rowid: 13,
+      website_id: 'site-customer-owned',
+      owner_id: 'customer-sub-1',
+      business_name: 'Customer Owned Site',
+      public_slug: 'customer-owned',
+      status: 'published',
+      website_json: '{}',
+    },
+  ];
+  db.memberships = [];
+  const directOwnerMe = await me('customer');
+  assert.equal(directOwnerMe.user.role, 'business_owner');
+  assert.deepEqual(directOwnerMe.ownerWorkspaceTenantIds, ['site-customer-owned']);
+  assert.equal(directOwnerMe.isPlatformOwner, false);
+});
+
 await test('source guards keep Owner additive, read-only, tenant-safe, and free of secret handling', () => {
   const migration = read('cloudflare/d1/migrations/0023_platform_owner_singleton.sql');
   assert.match(migration, /singleton_id INTEGER PRIMARY KEY CHECK \(singleton_id = 1\)/);
@@ -547,6 +720,69 @@ await test('source guards keep Owner additive, read-only, tenant-safe, and free 
 
   const navbar = read('src/components/Navbar.tsx');
   assert.match(navbar, /\{isPlatformOwner && \(/);
+});
+
+await test('dashboard error and contract guards prevent blank panels and false-empty states', () => {
+  const dashboard = read('src/components/DashboardsHub.tsx');
+  assert.match(dashboard, /const \[adminError, setAdminError\]/);
+  assert.match(dashboard, /Super Admin metrics could not be loaded/);
+  assert.match(dashboard, /const \[deliveryError, setDeliveryError\]/);
+  assert.match(dashboard, /Delivery portal data could not be loaded/);
+  assert.match(dashboard, /const \[packageStatusError, setPackageStatusError\]/);
+  assert.match(dashboard, /Package entitlement could not be verified/);
+  assert.doesNotMatch(dashboard, /'delivered', 'cancelled', 'return_requested'/);
+
+  const operations = read('src/components/OwnerOperationsSuite.tsx');
+  assert.match(operations, /const \[sectionError, setSectionError\]/);
+  assert.match(operations, /data could not be loaded/);
+  assert.match(operations, /totalSales \?\? finSummary\.grossSalesInr/);
+  assert.match(operations, /configJson: JSON\.stringify/);
+  assert.doesNotMatch(operations, /value="rescheduled"/);
+
+  const crm = read('functions/api/owner/crm/[id].ts');
+  assert.match(crm, /body\.unsubscribed === false/);
+});
+
+await test('child component guards normalize legacy JSON and clear stale state', () => {
+  const tickets = read('functions/api/tickets.ts');
+  assert.match(tickets, /function parseTicketMessages\(raw: unknown\)/);
+  assert.match(tickets, /if \(!Array\.isArray\(parsed\)\) return \[\]/);
+  assert.doesNotMatch(tickets, /JSON\.parse\(t\.messages_json \|\| '\[\]'\)/);
+  assert.doesNotMatch(tickets, /JSON\.parse\(existing\.messages_json \|\| '\[\]'\)/);
+
+  const support = read('src/components/CustomerSupportCenter.tsx');
+  assert.match(support, /Array\.isArray\(selectedTicket\.messages\)/);
+  assert.match(support, /String\(m\?\.sender \?\? ''\)\.includes/);
+  assert.match(support, /setSelectedTicket\(null\)/);
+
+  const invoice = read('src/components/InvoiceModal.tsx');
+  assert.match(invoice, /Array\.isArray\(parsed\)/);
+  assert.match(invoice, /Number\.isFinite\(unitPrice\)/);
+
+  const orderDetail = read('src/components/OwnerOrderDetailModal.tsx');
+  assert.match(orderDetail, /Array\.isArray\(parsed\) \? parsed\.filter\(Boolean\) : \[\]/);
+
+  const ownerDashboard = read('src/components/BusinessOwnerDashboard.tsx');
+  assert.match(ownerDashboard, /setData\(null\);\s*setError\(message\)/);
+
+  const ecosystem = read('src/components/AdminEcosystemPanel.tsx');
+  assert.match(ecosystem, /setPayments\(\[\]\)/);
+  const deliveries = read('src/components/AdminDeliveriesPanel.tsx');
+  assert.match(deliveries, /setData\(null\);\s*try/);
+  const growth = read('src/components/GrowthWorkspace.tsx');
+  assert.match(growth, /setProposalsList\(\[\]\)/);
+  const domains = read('src/components/DomainManagementCenter.tsx');
+  assert.match(domains, /setSelectedDomainId\(null\)/);
+  const adminDomains = read('src/components/AdminDomainManagement.tsx');
+  assert.match(adminDomains, /setStaffDrafts\(\{\}\)/);
+  const reviews = read('src/components/OwnerReviewsManager.tsx');
+  assert.match(reviews, /setAnalytics\(null\)/);
+  const moderation = read('src/components/AdminReviewsModeration.tsx');
+  assert.match(moderation, /setReviews\(\[\]\)/);
+  const locations = read('src/components/BusinessLocationsManager.tsx');
+  assert.match(locations, /setMapCenter\(DEFAULT_CENTER\)/);
+  const editor = read('src/components/CustomerWebsiteEditor.tsx');
+  assert.match(editor, /setVersions\(\[\]\)/);
 });
 
 globalThis.fetch = originalFetch;

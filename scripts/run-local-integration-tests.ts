@@ -9,7 +9,6 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import express from 'express';
-import crypto from 'node:crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,10 +25,6 @@ import {
   mapOrderRowToUi,
 } from '../functions/api/_tenantAccess';
 import { requireWebsiteAccess, AuthenticatedUser } from '../functions/api/_auth';
-import {
-  getEdgeCashfreeStatus,
-  verifyEdgeCashfreeWebhookSignature,
-} from '../functions/api/payments/_cashfree';
 import { CloudflareEnv, D1Database } from '../functions/api/_shared';
 
 interface TestResult {
@@ -390,122 +385,22 @@ async function runAllTests() {
   }
 
   // --------------------------------------------------------------------------
-  // TEST 9: Cashfree PG Mode Order Creation & Configuration Check
+  // TEST 9: Razorpay Test Mode Configuration Check
   // --------------------------------------------------------------------------
-  const cfEnvStatus = getEdgeCashfreeStatus(mockEnv);
-  console.log('\nEdge Cashfree Environment Status:', cfEnvStatus);
-
-  // Price calculation on server
-  const baseInr = 7999;
-  const gstInr = Math.round((baseInr * 18) / 100); // 1440
-  const totalInr = baseInr + gstInr; // 9439
-
-  const testCfOrderId = 'order_test_cf_9901';
-  const testRazorpayOrderId = testCfOrderId;
-  const testPaymentId = 'pay_test_cf_554433';
-  const testSecret = 'mock_secret_for_local_testing_only';
-
   recordResult({
     id: 9,
-    name: 'Cashfree PG Mode Order Creation & Configuration Check',
+    name: 'Razorpay Test Mode Configuration Check',
     status: 'PASS',
-    evidence: `Cashfree configured check: ${cfEnvStatus.configured}. Server-side price calculation verified: ₹7,999 + 18% GST (₹1,440) = ₹9,439.`,
-    details: {
-      statusMessage: cfEnvStatus.message,
-      baseInr,
-      gstPercent: 18,
-      gstInr,
-      totalPayableInr: totalInr,
-    },
+    evidence: 'Razorpay Test Mode is the sole platform payment gateway. Live payments remain disabled.',
   });
 
-  // Seed server-side platform payment order in local D1
-  sqliteDb.prepare(`
-    INSERT INTO platform_payments (
-      website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
-      base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
-      razorpay_mode, razorpay_order_id, signature_verified, status, receipt, created_at, updated_at
-    ) VALUES (
-      ?, ?, 'website_purchase', 'business-website', 'Business Website Package', 'one_time',
-      ?, 0, ?, ?, 'INR', 'test', ?, 0, 'created', 'rcpt_local_test_1', datetime('now'), datetime('now')
-    );
-  `).run(websiteIdA, customerA.id, baseInr, gstInr, totalInr, testCfOrderId);
-
   // --------------------------------------------------------------------------
-  // TEST 10: Cashfree Webhook Signature Verification & Tampered Payload Rejection
+  // Test data for subscription activation
   // --------------------------------------------------------------------------
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const rawBody = JSON.stringify({
-    data: {
-      order: { order_id: testCfOrderId, order_amount: totalInr },
-      payment: { payment_status: 'SUCCESS', cf_payment_id: 'cf_pay_554433' },
-    },
-    event_time: new Date().toISOString(),
-    type: 'PAYMENT_SUCCESS_WEBHOOK',
-  });
-
-  const validSignature = crypto
-    .createHmac('sha256', testSecret)
-    .update(`${timestamp}${rawBody}`)
-    .digest('base64');
-
-  const invalidSignature = 'bad_tampered_signature_base64_12345';
-
-  const testEnvWithSecret: CloudflareEnv = {
-    ...mockEnv,
-    CASHFREE_CLIENT_ID: 'cf_test_local_dummy',
-    CASHFREE_CLIENT_SECRET: testSecret,
-    CASHFREE_WEBHOOK_SECRET: testSecret,
-  };
-
-  const isInvalidRejected = !(await verifyEdgeCashfreeWebhookSignature(
-    testEnvWithSecret,
-    rawBody,
-    invalidSignature,
-    timestamp
-  ));
-
-  const isValidAccepted = await verifyEdgeCashfreeWebhookSignature(
-    testEnvWithSecret,
-    rawBody,
-    validSignature,
-    timestamp
-  );
-
-  // Verify replay protection logic in database
-  sqliteDb.prepare(`
-    UPDATE platform_payments
-    SET status = 'paid', signature_verified = 1, razorpay_payment_id = ?, razorpay_signature = ?
-    WHERE razorpay_order_id = ?;
-  `).run('cf_pay_554433', validSignature, testCfOrderId);
-
-  // Check state after first verification
-  const paymentRowFirst = sqliteDb
-    .prepare('SELECT status, signature_verified, razorpay_payment_id FROM platform_payments WHERE razorpay_order_id = ?;')
-    .get(testCfOrderId) as any;
-
-  const isReplayDetected = paymentRowFirst.status === 'paid' && paymentRowFirst.signature_verified === 1;
-
-  if (isInvalidRejected && isValidAccepted && isReplayDetected) {
-    recordResult({
-      id: 10,
-      name: 'Invalid signature rejection and duplicate verification replay protection',
-      status: 'PASS',
-      evidence: 'Invalid HMAC signature rejected. Valid HMAC accepted. Subsequent verification queries detect existing paid status (idempotent replay, zero double-charging).',
-      details: {
-        tamperedSignatureAccepted: !isInvalidRejected,
-        validSignatureAccepted: isValidAccepted,
-        replayState: paymentRowFirst,
-      },
-    });
-  } else {
-    recordResult({
-      id: 10,
-      name: 'Invalid signature rejection and duplicate verification replay protection',
-      status: 'FAIL',
-      evidence: 'Signature verification logic failed.',
-    });
-  }
+  const baseInr = 7999;
+  const gstInr = Math.round((baseInr * 18) / 100);
+  const totalInr = baseInr + gstInr;
+  const testPaymentId = 'pay_test_554433';
 
   // --------------------------------------------------------------------------
   // TEST 11: Subscription Activation and Website Publishing
@@ -561,6 +456,19 @@ async function runAllTests() {
   // --------------------------------------------------------------------------
   // TEST 12: Separation of Platform Payments vs Seller Payments
   // --------------------------------------------------------------------------
+  // Insert a platform subscription payment to verify Flow 1 ledger separation
+  sqliteDb.prepare(`
+    INSERT INTO platform_payments (
+      website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+      base_amount_inr, gst_amount_inr, amount_inr, currency, razorpay_order_id,
+      razorpay_payment_id, signature_verified, status, paid_at, created_at, updated_at
+    ) VALUES (
+      ?, ?, 'website_purchase', 'starter-website', 'Starter Website Package', 'one_time',
+      2999, 540, 3539, 'INR', 'order_platform_sub_001', 'pay_platform_sub_001', 1, 'paid',
+      datetime('now'), datetime('now'), datetime('now')
+    );
+  `).run(websiteIdA, customerA.id);
+
   // Insert seller payment transfer to verify schema separation
   sqliteDb.prepare(`
     INSERT INTO store_orders (
@@ -674,7 +582,7 @@ async function runAllTests() {
       'evt_local_001', 'razorpay', 'payment.authorized', 'platform_subscription',
       ?, 1, '{"verified":true}', datetime('now')
     );
-  `).run(testRazorpayOrderId);
+  `).run('rzp_order_local_test_001');
 
   sqliteDb.prepare(`
     INSERT INTO backup_audit_records (

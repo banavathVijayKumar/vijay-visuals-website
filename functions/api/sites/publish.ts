@@ -1,5 +1,5 @@
 import { CloudflareEnv, handleOptions, jsonResponse, parseJsonBody } from '../_shared';
-import { requireUser } from '../_auth';
+import { requireVerifiedEmail } from '../_auth';
 import {
   checkTenantSubscriptionEntitlement,
   customerApprovalBlockedResponse,
@@ -10,7 +10,7 @@ import { FREE_START_PLAN_CODE, FREE_START_TIER } from '../_planTiers';
 export const onRequestOptions = () => handleOptions();
 
 export const onRequestPost = async ({ request, env }: { request: Request; env: CloudflareEnv }) => {
-  const auth = await requireUser(request, env);
+  const auth = await requireVerifiedEmail(request, env);
   if (!auth.ok) return auth.response;
   const user = auth.user;
 

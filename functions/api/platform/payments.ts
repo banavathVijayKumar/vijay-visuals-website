@@ -1,8 +1,8 @@
 // ============================================================================
 // GET & POST /api/platform/payments — Dual Money-Flow Payment Architecture
 // Flow 1: Business Owner -> Vijay Visuals (SaaS subscriptions / domain fees)
-// Flow 2: Store Customer -> Seller Business (Cashfree split / Direct / COD)
-// Cashfree is the sole online gateway. Historical Razorpay records are retained
+// Flow 2: Store Customer -> Seller Business (Razorpay split / Direct / COD)
+// Razorpay is the sole online gateway. Historical Razorpay records are retained
 // but no Razorpay request can mark an order paid or activate a subscription.
 // ============================================================================
 
@@ -15,7 +15,7 @@ import {
   readBoundedText,
   sanitizeText,
 } from '../_shared';
-import { getTrimmedEnvVar } from '../payments/_cashfree';
+import { getTrimmedEnvVar } from '../payments/_sellerGateway';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
@@ -37,29 +37,29 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     .bind(websiteId)
     .first();
 
-  const cashfreeConfigured = Boolean(
-    getTrimmedEnvVar(env, 'CASHFREE_CLIENT_ID') && getTrimmedEnvVar(env, 'CASHFREE_CLIENT_SECRET')
+  const razorpayConfigured = Boolean(
+    getTrimmedEnvVar(env, 'RAZORPAY_KEY_ID') && getTrimmedEnvVar(env, 'RAZORPAY_KEY_SECRET')
   );
-  const isProduction = (getTrimmedEnvVar(env, 'CASHFREE_ENV') || 'sandbox').toLowerCase() === 'production';
+  const isProduction = (getTrimmedEnvVar(env, 'RAZORPAY_ENV') || 'sandbox').toLowerCase() === 'production';
 
   return json({
     flow1PlatformBilling: {
-      provider: 'cashfree',
+      provider: 'razorpay',
       recipient: 'Vijay Visuals',
-      gatewayConfigured: cashfreeConfigured,
-      mode: !cashfreeConfigured ? 'setup_required' : isProduction ? 'production' : 'sandbox',
+      gatewayConfigured: razorpayConfigured,
+      mode: !razorpayConfigured ? 'setup_required' : isProduction ? 'production' : 'sandbox',
     },
     flow2SellerStorePayouts: {
-      provider: 'cashfree_split',
+      provider: 'razorpay_split',
       recipient: access.website.business_name,
       routeEnabled: false,
       settlementStatus: 'pending_activation',
       payoutAccount: payout || {
         website_id: websiteId,
-        provider: 'cashfree_split',
+        provider: 'razorpay_split',
         kyc_status: 'not_submitted',
-        settlement_mode: 'cashfree_split',
-        notes: 'Seller payout ledger active. Live splits activate upon Cashfree Easy Split addendum execution.',
+        settlement_mode: 'razorpay_split',
+        notes: 'Seller payout ledger active. Live splits activate upon Razorpay Easy Split addendum execution.',
       },
     },
   });
@@ -86,7 +86,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // -------------------------------------------------------------------------
   if (action === 'razorpay_webhook' || request.headers.has('X-Razorpay-Signature')) {
     return errorJson(
-      'Razorpay payments are decommissioned. Use the Cashfree webhook at POST /api/webhooks/cashfree.',
+      'Legacy webhook route deprecated. Use POST /api/webhooks/razorpay.',
       410
     );
   }
@@ -122,7 +122,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       `INSERT INTO seller_payout_accounts
         (website_id, owner_id, provider, account_holder_name, bank_ifsc, bank_account_last4, upi_id,
          kyc_status, settlement_mode, notes, created_at, updated_at)
-       VALUES (?, ?, 'cashfree_split', ?, ?, ?, ?, ?, ?, 'Submitted for KYC verification. Online settlement activates only after Cashfree split KYC approval.', datetime('now'), datetime('now'))
+       VALUES (?, ?, 'razorpay_split', ?, ?, ?, ?, ?, ?, 'Submitted for KYC verification. Online settlement activates only after Razorpay split KYC approval.', datetime('now'), datetime('now'))
        ON CONFLICT(website_id) DO UPDATE SET
          account_holder_name = excluded.account_holder_name,
          bank_ifsc = excluded.bank_ifsc,
@@ -143,7 +143,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   // Legacy actions create_razorpay_order and verify_razorpay_payment have been decommissioned.
   return errorJson(
-    'Legacy Razorpay payment actions are decommissioned. Please use POST /api/payments/cashfree/create-order and POST /api/payments/cashfree/verify.',
+    'Legacy payment actions are decommissioned. Please use POST /api/razorpay/create-order and POST /api/razorpay/verify.',
     410
   );
 }

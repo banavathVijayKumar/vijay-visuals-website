@@ -52,6 +52,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const earningsByPartner = await getRiderEarningsByPartner(env);
   const deliveryCountsByPartner = await getRiderDeliveryCountsByPartner(env);
   const commissionByWebsite = new Map<string, number>();
+  const tenantRowIdByWebsite = new Map<string, number>();
 
   try {
     // 1. Load delivery partner profiles
@@ -76,6 +77,29 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       partnerRows = res.results || [];
     }
 
+    const websiteIds = Array.from(
+      new Set(partnerRows.map((p) => String(p.website_id || '')).filter(Boolean))
+    );
+    if (websiteIds.length > 0) {
+      try {
+        const placeholders = websiteIds.map(() => '?').join(',');
+        const publicationRows = await env.DB.prepare(
+          `SELECT rowid AS tenant_rowid, website_id
+           FROM customer_website_publications
+           WHERE website_id IN (${placeholders})`
+        )
+          .bind(...websiteIds)
+          .all<{ tenant_rowid?: number; website_id?: string }>();
+        for (const row of publicationRows.results || []) {
+          const websiteId = String(row.website_id || '');
+          const tenantRowId = Number(row.tenant_rowid) || 0;
+          if (websiteId) tenantRowIdByWebsite.set(websiteId, tenantRowId);
+        }
+      } catch {
+        // Fail closed: unknown publication must resolve to tenant 0, never 1.
+      }
+    }
+
     for (const p of partnerRows) {
       const partnerId = Number(p.id);
       const websiteId = String(p.website_id || '');
@@ -93,7 +117,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
       partners.push({
         id: partnerId,
-        tenantId: 1,
+        tenantId: tenantRowIdByWebsite.get(websiteId) || 0,
         userId: p.user_id,
         name: String(p.full_name || p.email || 'Delivery Partner'),
         phone: parsePermission(p.permissions_json, 'phone:'),
@@ -132,9 +156,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       // Tenant isolation: only websites where this caller holds an active
       // delivery_partner membership may be listed, and only rows assigned to
       // that specific rider.
-      const websiteIds = Array.from(
-        new Set(partnerRows.map((p) => String(p.website_id || '')).filter(Boolean))
-      );
       if (websiteIds.length > 0) {
         const websitePlaceholders = websiteIds.map(() => '?').join(',');
         const partnerPlaceholders = partnerIds.map(() => '?').join(',');
@@ -153,7 +174,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
 
     for (const o of ordersRes) {
-      const mapped = mapOrderRowToUi(o, 1) as Record<string, any>;
+      const websiteId = String(o.website_id || '');
+      const mapped = mapOrderRowToUi(o, tenantRowIdByWebsite.get(websiteId) || 0) as Record<string, any>;
       mapped.deliveryPartnerId = Number(o.assignment_partner_id) || null;
       assignedOrders.push(mapped);
     }

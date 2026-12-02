@@ -245,7 +245,7 @@ async function run(): Promise<void> {
     const res = await getTemplates(SUPER_ADMIN);
     assert.equal(res.status, 403);
     const data = await json<{ error: string }>(res);
-    assert.match(data.error, /Business Owner privileges/);
+    assert.match(data.error, /Platform Owner privileges/);
   });
 
   await it('Customer GET is denied with HTTP 403', async () => {
@@ -393,6 +393,18 @@ async function run(): Promise<void> {
       (db.prepare(`SELECT COUNT(*) AS count FROM platform_proposals`).get() as any).count
     );
     assert.equal(count, initialProposalCount);
+  });
+
+  await it('template checkout records billing_cycle as one_time', () => {
+    const source = fs.readFileSync(path.join(root, 'functions/api/razorpay/create-order.ts'), 'utf8');
+    assert.match(source, /isTemplatePlanCode\(plan\.code\)/);
+    assert.match(source, /billingCycle = 'one_time'/);
+  });
+
+  await it('paid template payments are linked and provisioned as one-time entitlements', () => {
+    const source = fs.readFileSync(path.join(root, 'functions/api/tenants.ts'), 'utf8');
+    assert.match(source, /isTemplatePlanCode\(unlinked\.plan_code\)/);
+    assert.match(source, /entitlementType:/);
   });
 
   console.log('--------------------------------------------------------------------');

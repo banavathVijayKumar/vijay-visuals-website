@@ -160,7 +160,5 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     email: cleanEmail,
     cooldownSeconds: RESEND_COOLDOWN_SECONDS,
     expiresMinutes: OTP_EXPIRY_MINUTES,
-    emailDeliveryStatus: sendResult.status,
-    providerNotice: sendResult.notice || undefined,
   });
 }

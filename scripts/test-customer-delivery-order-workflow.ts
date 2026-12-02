@@ -518,8 +518,10 @@ await test('delivered cannot be forced through legacy status or POD paths', asyn
 
 await test('source guards prevent regressions in routing, assignment, GPS and white-label/demo scope', () => {
   const middleware = read('functions/_middleware.ts');
-  assert.match(middleware, /SPA_SHELL_EXACT_ROUTES = new Set\(\['\/demo', '\/demo-builder', '\/dashboards', '\/builder'\]\)/);
-  assert.doesNotMatch(middleware, /SPA_SHELL_EXACT_ROUTES[^\n]*'\/marketplace'/);
+  assert.match(
+    middleware,
+    /const SPA_SHELL_EXACT_ROUTES = new Set\(\[\s*'\/demo',\s*'\/demo-builder',\s*'\/dashboards',\s*'\/builder',\s*'\/marketplace',\s*'\/ai',\s*'\/admin',\s*'\/privacy',\s*'\/terms',\s*'\/refund',\s*'\/shipping',\s*'\/cancellation',\s*\]\);/
+  );
 
   const owner = read('functions/api/owner/orders/[id].ts');
   assert.match(owner, /INSERT INTO delivery_assignments/);

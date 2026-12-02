@@ -7,7 +7,6 @@
 
 import { AuthenticatedUser, requireUser } from '../../_auth';
 import { PLATFORM_CONTACT } from '../../_platformContact';
-import { getSafeRequestOrigin } from '../../payments/_cashfree';
 import {
   PagesContext,
   errorJson,
@@ -20,6 +19,14 @@ import {
 } from '../../_shared';
 import { sendTransactionalEmail } from '../../_email';
 import { sendWhatsAppNotification } from '../../_whatsapp';
+
+function getSafeRequestOriginLocal(request: Request): string {
+  const origin = request.headers.get('Origin');
+  if (origin) return origin;
+  const forwarded = request.headers.get('X-Forwarded-Host');
+  if (forwarded) return `https://${forwarded}`;
+  return 'https://vijayvisuals.com';
+}
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -128,7 +135,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     return errorJson('Custom recipients are not permitted for this proposal.', 403);
   }
 
-  const baseUrl = getSafeRequestOrigin(request, env);
+  const baseUrl = getSafeRequestOriginLocal(request);
   const proposalUrl = `${baseUrl}/proposal/${proposal.secure_token}`;
   const idempotencyVersion = String(proposal.updated_at || 'initial').replace(/[^A-Za-z0-9]/g, '') || 'initial';
   const amountFormatted = `₹${(proposal.grand_total_inr || proposal.development_fee_inr || 7999).toLocaleString('en-IN')}`;

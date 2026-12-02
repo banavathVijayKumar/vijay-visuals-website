@@ -1,9 +1,10 @@
 // ============================================================================
-// VIJAY VISUALS — SHARED CASHFREE WEBSITE-PACKAGE PROVISIONING
+// VIJAY VISUALS — SHARED WEBSITE-PACKAGE PROVISIONING
 // - One verified one-time payment => exactly one durable lifetime entitlement.
 // - Entitlement is persisted and re-read BEFORE any publication update.
 // - Webhook and checkout verification share the same idempotent code path.
 // - Storefront seller orders never enter this module's entitlement path.
+// - Razorpay is the sole platform payment gateway.
 // ============================================================================
 
 import { FREE_START_PLAN_CODE, isAuthorizedWebsitePackageCode } from '../_planTiers';
@@ -13,9 +14,8 @@ import {
   provisionLifetimeEntitlement,
 } from '../_tenantAccess';
 import { CloudflareEnv } from '../_shared';
-import { normalizeCashfreePaymentId } from './_cashfreeIdentity';
 
-export type CashfreeWebhookFlowType = 'platform_subscription' | 'seller_order' | 'domain_service';
+export type WebhookFlowType = 'platform_subscription' | 'seller_order' | 'domain_service';
 
 export interface WebsitePackageClassificationInput {
   entityType?: string | null;
@@ -29,7 +29,7 @@ export interface WebsitePackageProvisionInput extends WebsitePackageClassificati
   websiteId: string;
   ownerId: string;
   orderId: string;
-  cfPaymentId: string;
+  razorpayPaymentId: string;
   platformPaymentId?: number | null;
   source: string;
   publishWebsite?: boolean;
@@ -49,7 +49,7 @@ function text(value: unknown): string {
   return String(value ?? '').trim().toLowerCase();
 }
 
-/** Free Start is a lifetime entitlement, but it is never a paid Cashfree package. */
+/** Free Start is a lifetime entitlement, but it is never a paid package. */
 export function isPaidOneTimeWebsitePackage(input: WebsitePackageClassificationInput): boolean {
   const planCode = text(input.planCode ?? input.referenceId);
   if (!planCode || planCode === FREE_START_PLAN_CODE) return false;
@@ -66,13 +66,10 @@ export function isPaidOneTimeWebsitePackage(input: WebsitePackageClassificationI
  * Website packages use the platform-package label (never seller_order); their
  * real product type is recorded separately as a one_time_purchase entitlement.
  */
-export function resolveCashfreeWebhookFlow(input: WebsitePackageClassificationInput): CashfreeWebhookFlowType {
+export function resolveWebhookFlow(input: WebsitePackageClassificationInput): WebhookFlowType {
   if (text(input.purpose) === 'domain_service' || text(input.entityType) === 'domain_service') {
     return 'domain_service';
   }
-  // Storefront identity is authoritative even when a product was selected from
-  // a website catalog; a seller order must never be promoted to a platform
-  // package because its reference code happens to match a package code.
   if (
     text(input.entityType) === 'storefront_order' ||
     text(input.purpose) === 'storefront_order' ||
@@ -91,29 +88,25 @@ export function resolveCashfreeWebhookFlow(input: WebsitePackageClassificationIn
 }
 
 /** Resolve flow from the persisted payment row before the event is deduped/recorded. */
-export async function resolveCashfreeWebhookFlowForOrder(
+export async function resolveWebhookFlowForOrder(
   env: CloudflareEnv,
   orderId: string
-): Promise<CashfreeWebhookFlowType> {
+): Promise<WebhookFlowType> {
   if (!env.DB || !orderId) return 'seller_order';
   try {
     const row = await env.DB.prepare(
-      `SELECT cp.entity_type, cp.reference_id, pp.purpose, pp.billing_cycle
-       FROM cashfree_payments cp
-       LEFT JOIN platform_payments pp ON pp.razorpay_order_id = ?
-       WHERE cp.order_id = ? LIMIT 1`
+      `SELECT pp.purpose, pp.billing_cycle
+       FROM platform_payments pp
+       WHERE pp.razorpay_order_id = ? LIMIT 1`
     )
-      .bind(`cf_${orderId}`, orderId)
+      .bind(orderId)
       .first<{
-        entity_type: string;
-        reference_id: string;
         purpose: string;
         billing_cycle: string;
       }>();
     if (!row) return 'seller_order';
-    return resolveCashfreeWebhookFlow({
-      entityType: row.entity_type,
-      referenceId: row.reference_id,
+    return resolveWebhookFlow({
+      referenceId: orderId,
       purpose: row.purpose,
       billingCycle: row.billing_cycle,
     });
@@ -122,7 +115,7 @@ export async function resolveCashfreeWebhookFlowForOrder(
   }
 }
 
-export async function findCashfreeWebhookEvent(
+export async function findWebhookEvent(
   env: CloudflareEnv,
   input: { eventId: string; eventType: string; paymentIdentity: string }
 ): Promise<boolean> {
@@ -131,7 +124,7 @@ export async function findCashfreeWebhookEvent(
   const existing = await env.DB.prepare(
     `SELECT event_id FROM payment_webhook_events
      WHERE event_id = ?
-        OR (provider = 'cashfree' AND event_type = ? AND payment_id_normalized <> '' AND payment_id_normalized = ?)
+        OR (provider = 'razorpay' AND event_type = ? AND payment_id_normalized <> '' AND payment_id_normalized = ?)
      LIMIT 1`
   )
     .bind(input.eventId, input.eventType, identity)
@@ -139,14 +132,14 @@ export async function findCashfreeWebhookEvent(
   return Boolean(existing);
 }
 
-export async function insertCashfreeWebhookEvent(
+export async function insertWebhookEvent(
   env: CloudflareEnv,
   input: {
     eventId: string;
     eventType: string;
-    flowType: CashfreeWebhookFlowType;
+    flowType: WebhookFlowType;
     orderId: string;
-    cfPaymentId: string;
+    razorpayPaymentId: string;
     paymentIdentity?: string;
     rawBody: string;
     signatureVerified?: boolean;
@@ -157,7 +150,7 @@ export async function insertCashfreeWebhookEvent(
     `INSERT OR IGNORE INTO payment_webhook_events
       (event_id, provider, event_type, flow_type, reference_id, signature_verified,
        payment_id_normalized, payload_json, processed_at)
-     VALUES (?, 'cashfree', ?, ?, ?, ?, ?, ?, datetime('now'))`
+     VALUES (?, 'razorpay', ?, ?, ?, ?, ?, ?, datetime('now'))`
   )
     .bind(
       input.eventId,
@@ -165,7 +158,7 @@ export async function insertCashfreeWebhookEvent(
       input.flowType,
       input.orderId,
       input.signatureVerified === false ? 0 : 1,
-      String(input.paymentIdentity ?? input.cfPaymentId ?? ''),
+      String(input.paymentIdentity ?? input.razorpayPaymentId ?? ''),
       input.rawBody
     )
     .run();
@@ -182,13 +175,13 @@ export async function hasDurableWebsitePackageEntitlement(
     websiteId: string;
     ownerId: string;
     planCode: string;
-    cfPaymentId: string;
+    razorpayPaymentId: string;
     platformPaymentId?: number | null;
   }
 ): Promise<boolean> {
   if (!env.DB) return false;
-  const cfPaymentId = normalizeCashfreePaymentId(input.cfPaymentId);
-  if (!cfPaymentId) return false;
+  const razorpayPaymentId = String(input.razorpayPaymentId || '').trim();
+  if (!razorpayPaymentId) return false;
   const platformPaymentId = Number(input.platformPaymentId || 0) || 0;
   const planCode = String(input.planCode || '').toLowerCase();
 
@@ -208,11 +201,10 @@ export async function hasDurableWebsitePackageEntitlement(
          )
        LIMIT 1`
     )
-      .bind(input.websiteId, input.ownerId, planCode, cfPaymentId, cfPaymentId, platformPaymentId)
+      .bind(input.websiteId, input.ownerId, planCode, razorpayPaymentId, razorpayPaymentId, platformPaymentId)
       .first<{ id: number }>();
     return Boolean(row);
   } catch {
-    // Backward-compatible check on databases before migration 0030.
     const row = await env.DB.prepare(
       `SELECT le.id
        FROM tenant_lifetime_entitlements le
@@ -227,7 +219,7 @@ export async function hasDurableWebsitePackageEntitlement(
          )
        LIMIT 1`
     )
-      .bind(input.websiteId, input.ownerId, planCode, cfPaymentId, platformPaymentId)
+      .bind(input.websiteId, input.ownerId, planCode, razorpayPaymentId, platformPaymentId)
       .first<{ id: number }>();
     return Boolean(row);
   }
@@ -251,8 +243,8 @@ export async function provisionPaidWebsitePackage(
   }
 
   const planCode = String(input.planCode ?? input.referenceId ?? '').toLowerCase();
-  const cfPaymentId = normalizeCashfreePaymentId(input.cfPaymentId);
-  if (!cfPaymentId) throw new Error('Unsafe Cashfree payment ID; refusing to provision.');
+  const razorpayPaymentId = String(input.razorpayPaymentId || '').trim();
+  if (!razorpayPaymentId) throw new Error('Unsafe Razorpay payment ID; refusing to provision.');
 
   const platformPaymentId = Number(input.platformPaymentId || 0) || 0;
   if (!platformPaymentId) {
@@ -265,9 +257,9 @@ export async function provisionPaidWebsitePackage(
     planCode,
     entitlementType: 'one_time_purchase',
     source: input.source,
-    sourceReference: cfPaymentId,
+    sourceReference: razorpayPaymentId,
     paymentId: platformPaymentId,
-    paymentReference: cfPaymentId,
+    paymentReference: razorpayPaymentId,
   });
   if (!provision.ok || !provision.entitlementId) {
     throw new Error('Lifetime entitlement provisioning failed for this payment.');
@@ -277,7 +269,7 @@ export async function provisionPaidWebsitePackage(
     websiteId: input.websiteId,
     ownerId: input.ownerId,
     planCode,
-    cfPaymentId,
+    razorpayPaymentId,
     platformPaymentId,
   });
   if (!durable) {
@@ -332,14 +324,14 @@ export async function provisionPaidWebsitePackage(
  * unique idempotency key prevents a replayed webhook from minting a second row.
  * Historical duplicate rows keep the empty default key and are not rewritten.
  */
-export async function provisionRecurringCashfreeSubscription(
+export async function provisionRecurringSubscription(
   env: CloudflareEnv,
   input: {
     websiteId: string;
     ownerId: string;
     planCode: string;
     orderId: string;
-    cfPaymentId: string;
+    razorpayPaymentId: string;
     billingCycle?: string | null;
     baseAmountInr: number;
     gstAmountInr: number;
@@ -347,11 +339,11 @@ export async function provisionRecurringCashfreeSubscription(
   }
 ): Promise<{ subscriptionId: number | null }> {
   if (!env.DB) throw new Error('Database unavailable for subscription provisioning.');
-  const cfPaymentId = normalizeCashfreePaymentId(input.cfPaymentId);
-  if (!cfPaymentId) throw new Error('Unsafe Cashfree payment ID; refusing subscription provisioning.');
+  const razorpayPaymentId = String(input.razorpayPaymentId || '').trim();
+  if (!razorpayPaymentId) throw new Error('Unsafe Razorpay payment ID; refusing subscription provisioning.');
   const cycle = input.billingCycle === 'yearly' ? 'yearly' : 'monthly';
   const durationExpr = cycle === 'yearly' ? '+365 days' : '+30 days';
-  const idempotencyKey = `cf_sub:${input.orderId}:${cfPaymentId}`.slice(0, 240);
+  const idempotencyKey = `rzp_sub:${input.orderId}:${razorpayPaymentId}`.slice(0, 240);
 
   try {
     const result = await env.DB.prepare(
@@ -359,7 +351,7 @@ export async function provisionRecurringCashfreeSubscription(
         (website_id, owner_id, plan_code, billing_cycle, status, base_amount_inr, gst_amount_inr,
          total_amount_inr, setup_fee_inr, payment_gateway, gateway_subscription_id,
          idempotency_key, current_period_start, current_period_end, created_at, updated_at)
-       SELECT ?, ?, ?, ?, 'active', ?, ?, ?, 0, 'cashfree', ?, ?,
+       SELECT ?, ?, ?, ?, 'active', ?, ?, ?, 0, 'razorpay', ?, ?,
               datetime('now'), datetime('now', ?), datetime('now'), datetime('now')
        WHERE ? <> ''
          AND NOT EXISTS (
@@ -375,11 +367,11 @@ export async function provisionRecurringCashfreeSubscription(
         input.baseAmountInr,
         input.gstAmountInr,
         input.amountInr,
-        cfPaymentId,
+        razorpayPaymentId,
         idempotencyKey,
         durationExpr,
-        cfPaymentId,
-        cfPaymentId
+        razorpayPaymentId,
+        razorpayPaymentId
       )
       .run();
 
@@ -395,7 +387,7 @@ export async function provisionRecurringCashfreeSubscription(
       (website_id, owner_id, plan_code, billing_cycle, status, base_amount_inr, gst_amount_inr,
        total_amount_inr, setup_fee_inr, payment_gateway, gateway_subscription_id,
        current_period_start, current_period_end, created_at, updated_at)
-     SELECT ?, ?, ?, ?, 'active', ?, ?, ?, 0, 'cashfree', ?,
+     SELECT ?, ?, ?, ?, 'active', ?, ?, ?, 0, 'razorpay', ?,
             datetime('now'), datetime('now', ?), datetime('now'), datetime('now')
      WHERE ? <> ''
        AND NOT EXISTS (
@@ -411,17 +403,17 @@ export async function provisionRecurringCashfreeSubscription(
       input.baseAmountInr,
       input.gstAmountInr,
       input.amountInr,
-      cfPaymentId,
+      razorpayPaymentId,
       durationExpr,
-      cfPaymentId,
-      cfPaymentId
+      razorpayPaymentId,
+      razorpayPaymentId
     )
     .run();
 
   const existing = await env.DB.prepare(
     `SELECT id FROM tenant_subscriptions WHERE gateway_subscription_id = ? ORDER BY id DESC LIMIT 1`
   )
-    .bind(cfPaymentId)
+    .bind(razorpayPaymentId)
     .first<{ id: number }>();
   return { subscriptionId: existing ? Number(existing.id) : null };
 }

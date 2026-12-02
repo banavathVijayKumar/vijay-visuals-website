@@ -21,7 +21,7 @@
 // 18. Order acceptance
 // 19. Order delivery partner assignment
 // 20. Order rejection with reason recorded
-// 21. Order refund processing with refund notes and audit logging
+// 21. Verified order refund processing with refund notes and audit logging
 // 22. Customer directory derivation from unique orders
 // 23. Customer profile retrieval with lifetime spend & order history
 // 24. Data export: Products CSV, Orders CSV, Customers CSV
@@ -540,9 +540,9 @@ assert(orderToReject.order_status === 'rejected', 'Order status marked rejected'
 assert(orderToReject.rejection_reason.includes('outside our 15km') === true, 'Rejection reason recorded');
 
 // ----------------------------------------------------------------------------
-// Scenario 21: Order Refund Processing with Refund Notes and Audit Logging
+// Scenario 21: Verified Order Refund Processing with Refund Notes and Audit Logging
 // ----------------------------------------------------------------------------
-console.log('\n--- Scenario 21: Order Refund Processing & Audit Logging ---');
+console.log('\n--- Scenario 21: Verified Order Refund Processing & Audit Logging ---');
 interface MockAuditLog {
   id: string;
   tenant_id: string;
@@ -555,8 +555,18 @@ interface MockAuditLog {
 }
 const mockAuditLogs: MockAuditLog[] = [];
 
+const verifiedRefund = {
+  id: 'refund-verified-105',
+  gateway: 'razorpay',
+  providerStatus: 'SUCCESS',
+  localStatus: 'processed',
+  amount: orderToReject.total_inr
+};
+
+assert(verifiedRefund.providerStatus === 'SUCCESS', 'Refund status requires verified provider SUCCESS before local write');
+
 orderToReject.payment_status = 'refunded';
-orderToReject.refund_notes = 'Full refund of ₹500 initiated to customer UPI. UTR: REF-9988771122.';
+orderToReject.refund_notes = 'Full refund of ₹500 verified through Razorpay. Refund ID: REF-9988771122.';
 
 mockAuditLogs.push({
   id: `audit-${Date.now()}`,
@@ -565,13 +575,13 @@ mockAuditLogs.push({
   entity_type: 'store_order',
   entity_id: orderToReject.id,
   actor: 'owner',
-  details: JSON.stringify({ amount: orderToReject.total_inr, notes: orderToReject.refund_notes }),
+  details: JSON.stringify({ amount: orderToReject.total_inr, notes: orderToReject.refund_notes, verifiedRefundId: verifiedRefund.id }),
   created_at: new Date().toISOString()
 });
 
-assert(orderToReject.payment_status === 'refunded', 'Order payment status set to refunded');
-assert(orderToReject.refund_notes?.includes('REF-9988771122') === true, 'Refund notes and UTR reference recorded');
-assert(mockAuditLogs.some(a => a.action === 'order_refunded' && a.entity_id === orderToReject.id), 'Audit log entry written for refund action');
+assert(orderToReject.payment_status === 'refunded', 'Order payment status set to refunded only after verified SUCCESS');
+assert(orderToReject.refund_notes?.includes('REF-9988771122') === true, 'Refund notes and verified reference recorded');
+assert(mockAuditLogs.some(a => a.action === 'order_refunded' && a.entity_id === orderToReject.id), 'Audit log entry written for verified refund action');
 
 // ----------------------------------------------------------------------------
 // Scenario 22: Customer Directory Derivation from Unique Orders

@@ -3,6 +3,7 @@
 
 import type { PlatformPlanRecord } from '../types/platform';
 import { planCodeForTemplate } from '@/functions/api/_planTiers';
+import { GST_NOT_CHARGED_NOTE, GST_NO_INPUT_TAX_CREDIT_NOTE } from './gstConfig';
 
 export interface TemplatePriceView {
   code: string;
@@ -12,7 +13,8 @@ export interface TemplatePriceView {
   label: string;
 }
 
-export const TEMPLATE_TAX_NOTE = 'Applicable taxes will be confirmed before payment.';
+export const TEMPLATE_TAX_NOTE =
+  `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`;
 
 export const TEMPLATE_PURCHASE_INCLUSIONS = [
   'One-time website template purchase for one website.',
@@ -26,7 +28,7 @@ export const TEMPLATE_PURCHASE_INCLUSIONS = [
 export const TEMPLATE_PURCHASE_EXCLUSIONS = [
   'Domain registration/renewal fees, hosting beyond the included platform allowance, and third-party app or API charges.',
   'Merchant payment-gateway approval, gateway commissions, refunds, payouts and delivery charges.',
-  'Cashfree Live credentials or Live payments in Preview; only SANDBOX is usable for development testing.',
+  'Razorpay Live credentials or Live payments in Preview; only SANDBOX is usable for development testing.',
   'Unlimited storage, unlimited products, unlimited revisions, lifetime support, or guaranteed search rankings.',
   'Content creation, photography, logo design, marketing campaigns and ongoing business operations.',
 ] as const;
@@ -42,7 +44,7 @@ export const TEMPLATE_PURCHASE_DETAILS = [
   { label: 'Pages', value: 'Home, catalogue/services, gallery, contact and editable custom pages where supported by the selected template.' },
   { label: 'Edit capabilities', value: 'No-code brand, text, media, layout, catalogue, pricing, inventory, SEO, policies and publish controls.' },
   { label: 'Domain & hosting', value: 'Platform subdomain included; custom domain connection guided. Customer pays registrar and any separately quoted hosting overages.' },
-  { label: 'Payment gateway', value: 'Merchant online payments require the merchant’s own approved Cashfree setup or an approved marketplace settlement arrangement. COD is recorded only after actual collection.' },
+  { label: 'Payment gateway', value: 'Merchant online payments require the merchant’s own approved Razorpay setup or an approved marketplace settlement arrangement. COD is recorded only after actual collection.' },
   { label: 'Renewal', value: 'One-time base price. Renewal is not automatic; optional maintenance after the stated support period is quoted separately.' },
   { label: 'Support', value: 'Support covers template usage and delivery issues for the stated support period; business outcomes are not guaranteed.' },
 ] as const;

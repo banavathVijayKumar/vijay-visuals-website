@@ -6,6 +6,7 @@
 // ============================================================================
 
 import assert from 'node:assert';
+import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -14,14 +15,21 @@ import {
   hasDurableWebsitePackageEntitlement,
   isPaidOneTimeWebsitePackage,
   provisionPaidWebsitePackage,
-  provisionRecurringCashfreeSubscription,
-  resolveCashfreeWebhookFlowForOrder,
+  provisionRecurringSubscription,
+  resolveWebhookFlowForOrder,
 } from '../functions/api/payments/_websitePackageProvisioning';
 import {
   checkDurablePackageEntitlement,
   provisionLifetimeEntitlement,
 } from '../functions/api/_tenantAccess';
 import { deriveDisplayPackageStatus } from '../functions/api/customer/package-status';
+import {
+  buildPackageActivationIdempotencyKey,
+  sendPackageActivationEmail,
+} from '../functions/api/payments/_packageActivationEmail';
+import { onRequestPost as razorpayWebhook } from '../functions/api/webhooks/razorpay';
+import { onRequestPost as razorpayVerify } from '../functions/api/razorpay/verify';
+import { RAZORPAY_PREVIEW_BRANCH, RAZORPAY_PREVIEW_HOST } from '../functions/api/razorpay/_shared';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,7 +46,7 @@ async function it(desc: string, fn: () => Promise<void> | void): Promise<void> {
     passed++;
   } catch (err: any) {
     console.error(`  ✗ FAIL: ${desc}`);
-    console.error(`    ${err?.message || err}`);
+    console.error(`    ${err?.stack || err?.message || err}`);
     failed++;
   }
 }
@@ -110,7 +118,7 @@ function seedPaidPlatformPayment(
   websiteId: string,
   ownerId: string,
   orderId: string,
-  cfPaymentId: string,
+  razorpayPaymentId: string,
   billingCycle = 'one_time'
 ): number {
   db.prepare(
@@ -121,32 +129,94 @@ function seedPaidPlatformPayment(
      VALUES (?, ?, 'website_purchase', 'starter-website', 'Starter Website Package', ?,
              2999, 540, 3539, 'INR', ?, ?, 1, 'paid', datetime('now'), datetime('now'), datetime('now'))`
   )
-    .bind(websiteId, ownerId, billingCycle, `cf_${orderId}`, cfPaymentId)
+    .bind(websiteId, ownerId, billingCycle, `rzp_${orderId}`, razorpayPaymentId)
     .run();
   return Number(
     (db.prepare('SELECT id FROM platform_payments WHERE razorpay_order_id = ?')
-      .bind(`cf_${orderId}`)
+      .bind(`rzp_${orderId}`)
       .get() as any)?.id || 0
   );
 }
 
-function seedCashfreePayment(
-  orderId: string,
-  entityType: string,
+function seedCreatedPlatformPayment(
   websiteId: string,
   ownerId: string,
-  cfPaymentId: string
-): void {
+  orderId: string
+): number {
   db.prepare(
-    `INSERT INTO cashfree_payments
-      (order_id, cf_order_id, entity_type, reference_id, website_id, user_id,
-       base_amount_inr, gst_amount_inr, amount_inr, currency, environment, status,
-       cf_payment_id, notes_json, created_at, updated_at)
-     VALUES (?, ?, ?, 'starter-website', ?, ?, 2999, 540, 3539, 'INR', 'sandbox', 'PAID',
-             ?, '{}', datetime('now'), datetime('now'))`
+    `INSERT INTO platform_payments
+      (website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+       base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+       razorpay_order_id, signature_verified, status, notes_json, created_at, updated_at)
+     VALUES (?, ?, 'website_purchase', 'starter-website', 'Starter Website Package', 'one_time',
+             2999, 0, 540, 3539, 'INR', ?, 0, 'created', '{}', datetime('now'), datetime('now'))`
   )
-    .bind(orderId, `cforder_${orderId}`, entityType, websiteId, ownerId, cfPaymentId)
+    .bind(websiteId, ownerId, `rzp_${orderId}`)
     .run();
+  return Number(
+    (db.prepare('SELECT id FROM platform_payments WHERE razorpay_order_id = ?')
+      .bind(`rzp_${orderId}`)
+      .get() as any)?.id || 0
+  );
+}
+
+function seedUser(userId: string, email: string, fullName = 'Regression Customer'): void {
+  db.prepare(
+    `INSERT INTO vv_users
+      (id, auth_provider, auth_subject, email, full_name, role, status, created_at, updated_at)
+     VALUES (?, 'supabase', ?, ?, ?, 'customer', 'active', datetime('now'), datetime('now'))`
+  )
+    .bind(userId, userId, email, fullName)
+    .run();
+}
+
+const TEST_KEY_ID = 'rzp_test_local_mock_only';
+const TEST_KEY_SECRET = 'local_mock_key_secret_not_real';
+const TEST_WEBHOOK_SECRET = 'local_mock_webhook_secret_not_real';
+
+function hmacHex(secret: string, message: string): string {
+  return createHmac('sha256', secret).update(message).digest('hex');
+}
+
+function packageWebhookBody(eventId: string, orderKey: string, paymentId: string): string {
+  return JSON.stringify({
+    event: 'payment.captured',
+    payload: {
+      payment: {
+        entity: {
+          id: paymentId,
+          order_id: orderKey,
+          amount: 353900,
+          currency: 'INR',
+          status: 'captured',
+        },
+      },
+    },
+    event_id: eventId,
+  });
+}
+
+async function postPackageWebhook(
+  webhookEnv: any,
+  eventId: string,
+  orderKey: string,
+  paymentId: string
+): Promise<Response> {
+  const raw = packageWebhookBody(eventId, orderKey, paymentId);
+  return razorpayWebhook({
+    request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, raw),
+        'x-razorpay-event-id': eventId,
+      },
+      body: raw,
+    }),
+    env: webhookEnv,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  } as any);
 }
 
 console.log('--- WEBSITE PACKAGE ENTITLEMENT REGRESSIONS ---');
@@ -158,7 +228,6 @@ const WEBSITE = 'web_regression';
 
 seedWebsite(WEBSITE, OWNER, 'regression-site');
 const paymentId = seedPaidPlatformPayment(WEBSITE, OWNER, ORDER, CF_PAYMENT);
-seedCashfreePayment(ORDER, 'platform_package', WEBSITE, OWNER, CF_PAYMENT);
 
 await it('one-time website package classifies correctly even with a corrupted billing cycle', () => {
   assert.equal(
@@ -182,7 +251,7 @@ await it('one-time website package classifies correctly even with a corrupted bi
 });
 
 await it('webhook flow resolves from the persisted platform payment, never seller_order', async () => {
-  assert.equal(await resolveCashfreeWebhookFlowForOrder(env, ORDER), 'platform_subscription');
+  assert.equal(await resolveWebhookFlowForOrder(env, 'rzp_' + ORDER), 'platform_subscription');
 });
 
 await it('one verified payment creates exactly one durable lifetime entitlement and no subscription', async () => {
@@ -190,13 +259,13 @@ await it('one verified payment creates exactly one durable lifetime entitlement 
     websiteId: WEBSITE,
     ownerId: OWNER,
     orderId: ORDER,
-    cfPaymentId: CF_PAYMENT,
+    razorpayPaymentId: CF_PAYMENT,
     platformPaymentId: paymentId,
     planCode: 'starter-website',
     entityType: 'platform_package',
     purpose: 'website_purchase',
     billingCycle: 'one_time',
-    source: 'cashfree_webhook',
+    source: 'razorpay_webhook',
     publishWebsite: false,
   });
 
@@ -222,7 +291,7 @@ await it('one verified payment creates exactly one durable lifetime entitlement 
     .get() as any;
   assert.equal(entitlement.payment_reference, CF_PAYMENT);
   assert.equal(entitlement.source_reference, CF_PAYMENT);
-  assert.equal(entitlement.source, 'cashfree_webhook');
+  assert.equal(entitlement.source, 'razorpay_webhook');
   assert.equal(
     count('SELECT COUNT(*) AS c FROM platform_payment_entitlements WHERE payment_id = ?', paymentId),
     1
@@ -247,13 +316,13 @@ await it('duplicate webhook/verify replay reuses the same entitlement and publis
     websiteId: WEBSITE,
     ownerId: OWNER,
     orderId: ORDER,
-    cfPaymentId: CF_PAYMENT,
+    razorpayPaymentId: CF_PAYMENT,
     platformPaymentId: paymentId,
     planCode: 'starter-website',
     entityType: 'platform_package',
     purpose: 'website_purchase',
     billingCycle: 'one_time',
-    source: 'cashfree_checkout_verify',
+    source: 'razorpay_checkout_verify',
     publishWebsite: true,
   });
   assert.equal(replay.handled, true);
@@ -293,10 +362,10 @@ await it('duplicate webhook/verify replay reuses the same entitlement and publis
 
   assert.equal(
     await hasDurableWebsitePackageEntitlement(env, {
-      websiteId: WEBSITE,
-      ownerId: OWNER,
-      planCode: 'starter-website',
-      cfPaymentId: CF_PAYMENT,
+    websiteId: WEBSITE,
+    ownerId: OWNER,
+    planCode: 'starter-website',
+    razorpayPaymentId: CF_PAYMENT,
       platformPaymentId: paymentId,
     }),
     true
@@ -309,20 +378,19 @@ await it('failed provisioning never publishes the website', async () => {
   const failWebsite = 'web_regression_fail';
   seedWebsite(failWebsite, OWNER, 'regression-fail-site');
   seedPaidPlatformPayment(failWebsite, OWNER, failOrder, failPayment);
-  seedCashfreePayment(failOrder, 'platform_package', failWebsite, OWNER, failPayment);
 
   await assert.rejects(
     provisionPaidWebsitePackage(env, {
       websiteId: failWebsite,
       ownerId: OWNER,
       orderId: failOrder,
-      cfPaymentId: failPayment,
+      razorpayPaymentId: failPayment,
       platformPaymentId: 0,
       planCode: 'starter-website',
       entityType: 'platform_package',
       purpose: 'website_purchase',
       billingCycle: 'one_time',
-      source: 'cashfree_webhook',
+      source: 'razorpay_webhook',
       publishWebsite: true,
     }),
     /ledger row is required/
@@ -349,19 +417,19 @@ await it('duplicate webhook event recording is idempotent and keeps the platform
     eventId,
     eventType: 'PAYMENT_SUCCESS_WEBHOOK',
     orderId: ORDER,
-    cfPaymentId: CF_PAYMENT,
+    razorpayPaymentId: CF_PAYMENT,
     rawBody: '{"type":"PAYMENT_SUCCESS_WEBHOOK"}',
   };
-  const { insertCashfreeWebhookEvent, findCashfreeWebhookEvent } = await import(
+  const { insertWebhookEvent, findWebhookEvent } = await import(
     '../functions/api/payments/_websitePackageProvisioning'
   );
-  const first = await insertCashfreeWebhookEvent(env, {
+  const first = await insertWebhookEvent(env, {
     ...input,
-    flowType: await resolveCashfreeWebhookFlowForOrder(env, ORDER),
+    flowType: await resolveWebhookFlowForOrder(env, 'rzp_' + ORDER),
   });
   assert.equal(first.inserted, true);
   assert.equal(
-    await findCashfreeWebhookEvent(env, {
+    await findWebhookEvent(env, {
       eventId,
       eventType: input.eventType,
       paymentIdentity: CF_PAYMENT,
@@ -369,7 +437,7 @@ await it('duplicate webhook event recording is idempotent and keeps the platform
     true
   );
 
-  const second = await insertCashfreeWebhookEvent(env, {
+  const second = await insertWebhookEvent(env, {
     ...input,
     flowType: 'platform_subscription',
   });
@@ -417,7 +485,7 @@ await it('package status stays inactive with paid payment plus bogus subscriptio
     ownerId: OWNER,
     planCode: 'starter-website',
     entitlementType: 'one_time_purchase',
-    source: 'cashfree_checkout_verify',
+    source: 'razorpay_checkout_verify',
     sourceReference: pendingPaymentId,
     paymentId: pendingLedgerId,
     paymentReference: pendingPaymentId,
@@ -443,20 +511,19 @@ await it('storefront seller orders never enter the website entitlement path', as
   const storePayment = '1480204118562838019';
   const storeWebsite = 'web_regression_store';
   seedWebsite(storeWebsite, OWNER, 'regression-store-site');
-  seedCashfreePayment(storeOrder, 'storefront_order', storeWebsite, OWNER, storePayment);
 
-  assert.equal(await resolveCashfreeWebhookFlowForOrder(env, storeOrder), 'seller_order');
+  assert.equal(await resolveWebhookFlowForOrder(env, storeOrder), 'seller_order');
   const result = await provisionPaidWebsitePackage(env, {
     websiteId: storeWebsite,
     ownerId: OWNER,
     orderId: storeOrder,
-    cfPaymentId: storePayment,
+    razorpayPaymentId: storePayment,
     platformPaymentId: 0,
     planCode: 'starter-website',
     entityType: 'storefront_order',
     purpose: 'platform_subscription',
     billingCycle: 'monthly',
-    source: 'cashfree_webhook',
+    source: 'razorpay_webhook',
     publishWebsite: true,
   });
   assert.equal(result.handled, false);
@@ -473,13 +540,13 @@ await it('recurring subscriptions remain idempotent and never duplicate per paym
     ownerId: OWNER,
     planCode: 'business',
     orderId: 'vv_cf_regression_recurring',
-    cfPaymentId: recurringPayment,
+    razorpayPaymentId: recurringPayment,
     baseAmountInr: 1499,
     gstAmountInr: 270,
     amountInr: 1769,
   };
-  const first = await provisionRecurringCashfreeSubscription(env, input);
-  const second = await provisionRecurringCashfreeSubscription(env, input);
+  const first = await provisionRecurringSubscription(env, input);
+  const second = await provisionRecurringSubscription(env, input);
   assert.ok(first.subscriptionId);
   assert.equal(second.subscriptionId, first.subscriptionId);
   assert.equal(
@@ -492,8 +559,473 @@ await it('recurring subscriptions remain idempotent and never duplicate per paym
   const row = db.prepare('SELECT idempotency_key FROM tenant_subscriptions WHERE id = ?')
     .bind(first.subscriptionId)
     .get() as any;
-  assert.equal(row.idempotency_key, `cf_sub:${input.orderId}:${recurringPayment}`);
+  assert.equal(row.idempotency_key, `rzp_sub:${input.orderId}:${recurringPayment}`);
 });
+
+// ----------------------------------------------------------------------------
+// PACKAGE ACTIVATION EMAIL REGRESSIONS
+// No real provider, Supabase, OTP or payment request is made. Resend and
+// Supabase auth are mocked locally so the tests stay deterministic.
+// ----------------------------------------------------------------------------
+
+const originalFetch = globalThis.fetch;
+let resendMode: 'success' | 'failure' = 'success';
+let resendCalls = 0;
+let authUserId = '';
+
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : (input as Request).url;
+
+  if (url === 'https://api.resend.com/emails') {
+    resendCalls += 1;
+    if (resendMode === 'failure') {
+      return new Response(JSON.stringify({ message: 'mock resend failure' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ id: `resend_mock_${resendCalls}` }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+
+  if (url.includes('/auth/v1/user')) {
+    return new Response(
+      JSON.stringify({
+        id: authUserId,
+        email: `${authUserId}@example.invalid`,
+        email_confirmed_at: '2026-01-01T00:00:00.000Z',
+        user_metadata: { full_name: 'Regression Customer' },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }
+
+  if (url.includes('/rest/v1/profiles')) {
+    return new Response(
+      JSON.stringify([{ id: authUserId, role: 'customer', full_name: 'Regression Customer' }]),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }
+
+  throw new Error(`Unexpected fetch in package activation regression: ${url}`);
+}) as typeof fetch;
+
+const emailEnv: any = {
+  ...env,
+  RAZORPAY_KEY_ID: TEST_KEY_ID,
+  RAZORPAY_KEY_SECRET: TEST_KEY_SECRET,
+  RAZORPAY_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+  CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH,
+  APP_BASE_URL: `https://${RAZORPAY_PREVIEW_HOST}`,
+  RESEND_API_KEY: 'resend_mock_key_not_real',
+  VITE_SUPABASE_URL: 'https://mock-preview-supabase.invalid',
+  VITE_SUPABASE_ANON_KEY: 'mock_anon_key_not_real',
+};
+
+try {
+  seedUser(OWNER, 'owner_regression@example.invalid');
+
+  await it('package activation email sends exactly one message per payment', async () => {
+    resendMode = 'success';
+    resendCalls = 0;
+    const input = {
+      ownerId: OWNER,
+      websiteId: WEBSITE,
+      platformPaymentId: paymentId,
+      orderId: ORDER,
+      paymentId: CF_PAYMENT,
+      planCode: 'starter-website',
+      planName: 'Starter Website Package',
+      amountInr: 3539,
+      gstAmountInr: 540,
+      entitlementId: 1,
+      appBaseUrl: emailEnv.APP_BASE_URL,
+    };
+    const first = await sendPackageActivationEmail(emailEnv, input);
+    const second = await sendPackageActivationEmail(emailEnv, input);
+    assert.equal(first.status, 'sent');
+    assert.equal(second.status, 'sent');
+    assert.equal(resendCalls, 1, 'Only one provider delivery is attempted');
+    assert.equal(
+      count(
+        'SELECT COUNT(*) AS c FROM notification_logs WHERE idempotency_key = ?',
+        buildPackageActivationIdempotencyKey(input)
+      ),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM notification_logs
+         WHERE idempotency_key = ? AND delivery_status = 'sent'`,
+        buildPackageActivationIdempotencyKey(input)
+      ),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM vv_audit_log
+         WHERE action = 'package_activation_email_sent' AND entity_id = ?`,
+        String(paymentId)
+      ),
+      1
+    );
+  });
+
+  await it('concurrent activation email attempts are serialized by an atomic claim', async () => {
+    const raceUser = 'owner_email_race';
+    const raceWebsite = 'web_email_race';
+    const raceOrder = 'rzp_vv_email_race_order';
+    const racePayment = 'pay_email_race';
+    seedUser(raceUser, 'owner_email_race@example.invalid');
+    seedWebsite(raceWebsite, raceUser, 'email-race-site');
+    const raceLedgerId = seedPaidPlatformPayment(
+      raceWebsite,
+      raceUser,
+      'vv_email_race_order',
+      racePayment
+    );
+
+    resendMode = 'success';
+    resendCalls = 0;
+
+    const input = {
+      ownerId: raceUser,
+      websiteId: raceWebsite,
+      platformPaymentId: raceLedgerId,
+      orderId: raceOrder,
+      paymentId: racePayment,
+      planCode: 'starter-website',
+      planName: 'Starter Website Package',
+      amountInr: 3539,
+      gstAmountInr: 540,
+      entitlementId: null,
+      appBaseUrl: emailEnv.APP_BASE_URL,
+    };
+    const key = buildPackageActivationIdempotencyKey(input);
+
+    const [left, right] = await Promise.all([
+      sendPackageActivationEmail(emailEnv, input),
+      sendPackageActivationEmail(emailEnv, input),
+    ]);
+
+    assert.equal(resendCalls, 1, 'Exactly one concurrent attempt reaches the provider');
+    assert.equal(
+      [left.status, right.status].filter((status) => status === 'sent').length,
+      1,
+      'At least one concurrent attempt reports a successful send'
+    );
+    assert.equal(
+      [left.status, right.status].filter(
+        (status) => status === 'skipped' || status === 'sent'
+      ).length,
+      2,
+      'The losing concurrent attempt is never a provider failure'
+    );
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM email_delivery_claims WHERE idempotency_key = ?', key),
+      1,
+      'Only one durable delivery claim exists'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM email_delivery_claims
+         WHERE idempotency_key = ? AND status = 'sent'`,
+        key
+      ),
+      1,
+      'The winning delivery claim is recorded as sent'
+    );
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM notification_logs WHERE idempotency_key = ?', key),
+      1,
+      'Only one notification log row exists'
+    );
+  });
+
+  await it('concurrent distinct webhook events activate and email exactly once', async () => {
+    const raceUser = 'owner_webhook_race';
+    const raceWebsite = 'web_webhook_race';
+    const raceOrderKey = 'rzp_vv_webhook_race_order';
+    const racePayment = 'pay_webhook_race';
+    seedUser(raceUser, 'owner_webhook_race@example.invalid');
+    seedWebsite(raceWebsite, raceUser, 'webhook-race-site');
+    const raceLedgerId = seedCreatedPlatformPayment(
+      raceWebsite,
+      raceUser,
+      'vv_webhook_race_order'
+    );
+
+    resendMode = 'success';
+    resendCalls = 0;
+
+    const [left, right] = await Promise.all([
+      postPackageWebhook(emailEnv, 'evt_webhook_race_a', raceOrderKey, racePayment),
+      postPackageWebhook(emailEnv, 'evt_webhook_race_b', raceOrderKey, racePayment),
+    ]);
+    const leftBody = (await left.json()) as Record<string, any>;
+    const rightBody = (await right.json()) as Record<string, any>;
+
+    assert.equal(left.status, 200);
+    assert.equal(right.status, 200);
+    assert.equal(
+      [leftBody, rightBody].filter((body) => body.entitlementApplied === true).length,
+      1,
+      'Exactly one concurrent webhook applies the entitlement'
+    );
+    assert.equal(resendCalls, 1, 'Concurrent webhooks send exactly one activation email');
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements
+         WHERE website_id = ? AND status = 'active'`,
+        raceWebsite
+      ),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM vv_audit_log
+         WHERE action = 'package_activation_email_sent' AND entity_id = ?`,
+        String(raceLedgerId)
+      ),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM notification_logs
+         WHERE event_type = 'package_activation' AND idempotency_key LIKE ?`,
+        `package_activation:${raceLedgerId}:%`
+      ),
+      1
+    );
+  });
+
+  await it('email failure is audited separately and never reverses payment or entitlement', async () => {
+    const failUser = 'owner_email_fail';
+    const failWebsite = 'web_email_fail';
+    const failOrderKey = 'rzp_vv_email_fail_order';
+    const failPayment = 'pay_email_fail';
+    seedUser(failUser, 'owner_email_fail@example.invalid');
+    seedWebsite(failWebsite, failUser, 'email-fail-site');
+    const failLedgerId = seedCreatedPlatformPayment(failWebsite, failUser, 'vv_email_fail_order');
+
+    resendMode = 'failure';
+    resendCalls = 0;
+    const response = await postPackageWebhook(emailEnv, 'evt_email_fail', failOrderKey, failPayment);
+    const body = (await response.json()) as Record<string, any>;
+
+    assert.equal(response.status, 200);
+    assert.equal(body.entitlementApplied, true);
+    assert.equal(body.activationEmail, 'failed');
+    assert.equal(resendCalls, 1);
+    assert.equal(
+      (db.prepare('SELECT status FROM platform_payments WHERE razorpay_order_id = ?')
+        .bind(failOrderKey)
+        .get() as any)?.status,
+      'paid',
+      'Email failure must not undo the paid ledger transition'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements
+         WHERE website_id = ? AND owner_id = ? AND status = 'active'`,
+        failWebsite,
+        failUser
+      ),
+      1,
+      'Email failure must not undo the durable entitlement'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM notification_logs
+         WHERE event_type = 'package_activation' AND delivery_status = 'failed'`,
+      ),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM vv_audit_log
+         WHERE action = 'package_activation_email_failed' AND entity_id = ?`,
+        String(
+          (db.prepare('SELECT id FROM platform_payments WHERE razorpay_order_id = ?')
+            .bind(failOrderKey)
+            .get() as any)?.id
+        )
+      ),
+      1
+    );
+
+    // The SAME Razorpay event id must retry a failed activation email. No new
+    // event id is required, and the stable idempotency key updates the same log
+    // row without duplicating the ledger or the durable entitlement.
+    resendMode = 'success';
+    const retry = await postPackageWebhook(
+      emailEnv,
+      'evt_email_fail',
+      failOrderKey,
+      failPayment
+    );
+    const retryBody = (await retry.json()) as Record<string, any>;
+    assert.equal(retry.status, 200);
+    assert.equal(retryBody.duplicate, true);
+    assert.equal(retryBody.activationEmail, 'sent');
+    assert.equal(resendCalls, 2, 'One failed attempt plus one successful retry');
+    assert.equal(
+      (db.prepare('SELECT status FROM platform_payments WHERE razorpay_order_id = ?')
+        .bind(failOrderKey)
+        .get() as any)?.status,
+      'paid'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements
+         WHERE website_id = ? AND owner_id = ? AND status = 'active'`,
+        failWebsite,
+        failUser
+      ),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM notification_logs
+         WHERE event_type = 'package_activation'
+           AND idempotency_key = ? AND delivery_status = 'sent'`,
+        buildPackageActivationIdempotencyKey({
+          platformPaymentId: failLedgerId,
+          orderId: failOrderKey,
+          paymentId: failPayment,
+        })
+      ),
+      1,
+      'A retry reuses the same notification row and marks it sent'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM notification_logs
+         WHERE event_type = 'package_activation' AND idempotency_key = ?`,
+        buildPackageActivationIdempotencyKey({
+          platformPaymentId: failLedgerId,
+          orderId: failOrderKey,
+          paymentId: failPayment,
+        })
+      ),
+      1,
+      'A retry never creates a second notification row'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM vv_audit_log
+         WHERE action = 'package_activation_email_sent' AND entity_id = ?`,
+        String(failLedgerId)
+      ),
+      1
+    );
+
+    // Once the same-event retry succeeds, any later distinct event stays
+    // idempotent and never resends the successful email.
+    const afterSuccess = await postPackageWebhook(
+      emailEnv,
+      'evt_email_fail_other',
+      failOrderKey,
+      failPayment
+    );
+    const afterSuccessBody = (await afterSuccess.json()) as Record<string, any>;
+    assert.equal(afterSuccess.status, 200);
+    assert.equal(afterSuccessBody.duplicate, true);
+    assert.equal(afterSuccessBody.activationEmail, 'sent');
+    assert.equal(resendCalls, 2, 'A later distinct event does not resend a successful email');
+  });
+
+  await it('verify/webhook race sends no email on verify and exactly one on webhook', async () => {
+    const okUser = 'owner_email_ok';
+    const okWebsite = 'web_email_ok';
+    const okOrderKey = 'rzp_vv_email_ok_order';
+    const okPayment = 'pay_email_ok';
+    seedUser(okUser, 'owner_email_ok@example.invalid');
+    seedWebsite(okWebsite, okUser, 'email-ok-site');
+    const okLedgerId = seedCreatedPlatformPayment(okWebsite, okUser, 'vv_email_ok_order');
+
+    resendMode = 'success';
+    resendCalls = 0;
+    authUserId = okUser;
+
+    const verifyResponse = await razorpayVerify({
+      request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: 'Bearer mock_preview_session',
+        },
+        body: JSON.stringify({
+          razorpay_order_id: okOrderKey,
+          razorpay_payment_id: okPayment,
+          razorpay_signature: hmacHex(TEST_KEY_SECRET, `${okOrderKey}|${okPayment}`),
+        }),
+      }),
+      env: emailEnv,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    } as any);
+    const verifyBody = (await verifyResponse.json()) as Record<string, any>;
+    assert.equal(verifyResponse.status, 200);
+    assert.equal(verifyBody.entitlement, 'unchanged');
+    assert.equal(resendCalls, 0, 'Verify must never send the activation email');
+    assert.equal(
+      (db.prepare('SELECT status FROM platform_payments WHERE razorpay_order_id = ?')
+        .bind(okOrderKey)
+        .get() as any)?.status,
+      'created',
+      'Verify must never mark the order PAID'
+    );
+
+    const webhookResponse = await postPackageWebhook(emailEnv, 'evt_email_ok_1', okOrderKey, okPayment);
+    const webhookBody = (await webhookResponse.json()) as Record<string, any>;
+    assert.equal(webhookResponse.status, 200);
+    assert.equal(webhookBody.entitlementApplied, true);
+    assert.equal(webhookBody.activationEmail, 'sent');
+    assert.equal(resendCalls, 1, 'Webhook sends exactly one activation email');
+    assert.equal(
+      (db.prepare('SELECT status FROM platform_payments WHERE razorpay_order_id = ?')
+        .bind(okOrderKey)
+        .get() as any)?.status,
+      'paid'
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements
+         WHERE website_id = ? AND status = 'active'`,
+        okWebsite
+      ),
+      1
+    );
+
+    const duplicateEvent = await postPackageWebhook(emailEnv, 'evt_email_ok_1', okOrderKey, okPayment);
+    const duplicateEventBody = (await duplicateEvent.json()) as Record<string, any>;
+    assert.equal(duplicateEventBody.duplicate, true);
+    assert.equal(resendCalls, 1, 'Duplicate event id does not resend the email');
+
+    const duplicatePayment = await postPackageWebhook(emailEnv, 'evt_email_ok_2', okOrderKey, okPayment);
+    const duplicatePaymentBody = (await duplicatePayment.json()) as Record<string, any>;
+    assert.equal(duplicatePaymentBody.duplicate, true);
+    assert.equal(resendCalls, 1, 'Same payment under a new event id does not resend the email');
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM notification_logs
+         WHERE event_type = 'package_activation' AND idempotency_key LIKE ?`,
+        `package_activation:${String(okLedgerId)}:%`
+      ),
+      1
+    );
+  });
+} finally {
+  globalThis.fetch = originalFetch;
+}
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exitCode = 1;

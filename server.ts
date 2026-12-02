@@ -51,15 +51,19 @@ import { createLocationsRouter, resolveGoogleMapsApiKey } from './src/routes/loc
 import { createDomainsRouter, getCloudflareSaasStatus } from './src/routes/domains.ts';
 import { createApiRateLimiter } from './src/middleware/rateLimit.ts';
 
+// Local dev only: Vite injects an inline React preamble that the strict
+// production CSP would block. Production-built HTML uses an external module
+// script, so keep the production policy unchanged.
+const IS_LOCAL_DEV = process.env.NODE_ENV !== 'production';
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://sdk.cashfree.com https://maps.googleapis.com https://maps.gstatic.com",
+  `script-src 'self'${IS_LOCAL_DEV ? " 'unsafe-inline'" : ''} https://checkout.razorpay.com https://maps.googleapis.com https://maps.gstatic.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://sdk.cashfree.com https://api.cashfree.com https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
+  "connect-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://sdk.cashfree.com https://maps.google.com",
+  "frame-src 'self' https://checkout.razorpay.com https://maps.google.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -207,14 +211,11 @@ async function assertTenantOwnerOrAdmin(req: AuthRequest, tenantId: number) {
 
 // ---------- HEALTH & EXTERNAL INTEGRATIONS STATUS ----------
 app.get('/api/health', (_req, res) => {
-  const cashfreeMode = (process.env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
   res.json({
     ok: true,
     integrations: {
       postgresql: Boolean(process.env.SQL_HOST && process.env.SQL_DB_NAME),
       geminiAi: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
-      cashfreeGateway: Boolean(process.env.CASHFREE_CLIENT_ID && process.env.CASHFREE_CLIENT_SECRET),
-      cashfreeMode,
       whatsappCloudApi: Boolean(process.env.WHATSAPP_CLOUD_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
       smtpEmail: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER),
       smsProvider: Boolean(process.env.SMS_PROVIDER_API_KEY),
@@ -288,11 +289,8 @@ app.patch('/api/me', requireAuth, async (req: AuthRequest, res) => {
 app.get('/api/plans', async (_req, res) => {
   try {
     const rows = await db.select().from(platformPlans).orderBy(platformPlans.id);
-    // Cashfree-only: sanitize stale legacy gateway names in customer-facing copy.
     const plans = rows.map((row) => ({
       ...row,
-      featuresJson: (row.featuresJson || '[]').replace(/Razorpay/gi, 'Cashfree'),
-      thirdPartyDisclosure: (row.thirdPartyDisclosure || '').replace(/Razorpay/gi, 'Cashfree'),
     }));
     res.json({ plans });
   } catch (error) {
@@ -624,7 +622,10 @@ app.post('/api/tenants', requireAuth, async (req: AuthRequest, res) => {
     }
 
     if (dbUser.role === 'customer') {
-      await db.update(users).set({ role: 'business_owner', updatedAt: new Date() }).where(eq(users.id, dbUser.id));
+      // Role remains 'customer' in the users table. Supabase profiles.role is
+      // authoritative for business_owner/staff/delivery_partner; this table
+      // mirror only ever stores customer/admin for D1 vv_users compatibility.
+      // Tenant ownership is established via ownerUserId on the tenants row.
     }
 
     // Create default starter workflows & starter coupon for the new tenant
@@ -1488,7 +1489,7 @@ app.patch('/api/delivery/orders/:id/status', requireAuth, async (req: AuthReques
 
     const RESTRICTED_FULFILLMENT_STATUSES = ['ready_for_pickup', 'out_for_delivery', 'delivered'];
     if (
-      existing.paymentMethod === 'cashfree_online' &&
+      existing.paymentMethod === 'razorpay_online' &&
       existing.paymentStatus !== 'paid' &&
       RESTRICTED_FULFILLMENT_STATUSES.includes(status)
     ) {
@@ -1872,12 +1873,12 @@ app.get('/api/admin/overview', requireAuth, async (req: AuthRequest, res) => {
 
 app.patch('/api/admin/users/:id/role', requireAuth, async (req: AuthRequest, res) => {
   try {
-    if (req.dbUser!.role !== 'super_admin') {
+    if (req.dbUser!.role !== 'admin') {
       return res.status(403).json({ error: 'Super Admin access required.' });
     }
     const id = Number(req.params.id);
     const role = String(req.body?.role || '');
-    if (!['super_admin', 'business_owner', 'staff', 'delivery_partner', 'customer'].includes(role)) {
+    if (!['customer', 'admin'].includes(role)) {
       return res.status(400).json({ error: 'Invalid role.' });
     }
     const [updated] = await db.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id)).returning();
@@ -1892,7 +1893,7 @@ app.patch('/api/admin/users/:id/role', requireAuth, async (req: AuthRequest, res
 
 app.patch('/api/admin/tickets/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
-    if (req.dbUser!.role !== 'super_admin') {
+    if (req.dbUser!.role !== 'admin') {
       return res.status(403).json({ error: 'Super Admin access required.' });
     }
     const id = Number(req.params.id);

@@ -18,7 +18,7 @@ import { VijayVisualsLogo } from '../VijayVisualsLogo';
 const EMAIL_DELIVERY_UNAVAILABLE_MESSAGE =
   'Email verification is temporarily unavailable. Your account has not been created. Please try again later.';
 
-export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'forgot' | 'reset_password';
+export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'forgot' | 'reset_password';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -54,6 +54,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpCooldown, setOtpCooldown] = useState<number>(0);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
+  // SMS OTP cooldown for phone verification step
+  const [smsOtpCooldown, setSmsOtpCooldown] = useState<number>(0);
+
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
@@ -61,6 +64,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setInfo(null);
     setOtpDigits(['', '', '', '', '', '']);
     setOtpCooldown(0);
+    setSmsOtpCooldown(0);
     // Reopening or changing the initial mode must restore, never clear, the cooldown.
     const restoredAt = loadPasswordResetRequestTimestamp();
     const restoredBlockUntil = loadPasswordResetHourlyBlock();
@@ -130,7 +134,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Auto-focus first input when entering OTP verification screen
   useEffect(() => {
-    if (mode === 'verify_otp') {
+    if (mode === 'verify_otp' || mode === 'verify_phone') {
       setTimeout(() => {
         otpInputsRef.current[0]?.focus();
       }, 100);
@@ -224,6 +228,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       otpInputsRef.current[0]?.focus();
     } catch (err: any) {
       setError(err?.message || 'Failed to resend verification code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendSmsOtp = async () => {
+    if (smsOtpCooldown > 0 || busy) return;
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+
+    try {
+      const res = await fetch('/api/auth/sms/resend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: phone.trim(),
+          email: email.trim().toLowerCase(),
+          purpose: 'registration',
+        }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        cooldownSeconds?: number;
+      };
+
+      if (!res.ok || !data.ok) {
+        setError(data.error || 'Failed to resend SMS verification code. Please try again.');
+        return;
+      }
+
+      setOtpDigits(['', '', '', '', '', '']);
+      setSmsOtpCooldown(data.cooldownSeconds || 60);
+      setInfo(`A fresh 6-digit SMS code has been dispatched to ${phone}.`);
+      otpInputsRef.current[0]?.focus();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to resend SMS verification code.');
     } finally {
       setBusy(false);
     }
@@ -390,9 +433,70 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
-        // OTP verified and the Supabase identity was provisioned server-side
-        // with a confirmed email. Only a password sign-in is needed here; a
-        // browser signUp would send another confirmation/rate-limited email.
+        // Email OTP verified. Now require SMS OTP verification before creating the account.
+        const smsRes = await fetch('/api/auth/sms/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: phone.trim(),
+            fullName: fullName.trim(),
+            email: email.trim().toLowerCase(),
+            purpose: 'registration',
+          }),
+        });
+
+        const smsData = (await smsRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          cooldownSeconds?: number;
+          message?: string;
+        };
+
+        if (!smsRes.ok || !smsData.ok) {
+          setError(
+            smsData.error || 'Failed to dispatch SMS verification code. Please try again.'
+          );
+          return;
+        }
+
+        setMode('verify_phone');
+        setSmsOtpCooldown(smsData.cooldownSeconds || 60);
+        setOtpDigits(['', '', '', '', '', '']);
+        setInfo(`A 6-digit verification code has been sent to ${phone}. Please enter it to complete your account.`);
+        return;
+      }
+
+      // 6. Verify SMS OTP for phone verification, then complete account creation
+      if (mode === 'verify_phone') {
+        const enteredOtp = otpDigits.join('');
+        if (enteredOtp.length !== 6) {
+          setError('Please enter all 6 digits of your SMS verification code.');
+          return;
+        }
+
+        const smsVerifyRes = await fetch('/api/auth/sms/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: phone.trim(),
+            otp: enteredOtp,
+            purpose: 'registration',
+          }),
+        });
+
+        const smsVerifyData = (await smsVerifyRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+        };
+
+        if (!smsVerifyRes.ok || !smsVerifyData.ok) {
+          setError(
+            smsVerifyData.error || 'Invalid SMS verification code. Please check and try again.'
+          );
+          return;
+        }
+
+        // SMS OTP verified. Now create the Supabase account and sign in.
         const client = await initSupabaseClient();
         if (!client) {
           throw new Error('Account service is unavailable. Please try again later.');
@@ -415,7 +519,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         // Server-verified role only. A client-selected default is a preference,
         // never a grant; privileged roles are assigned server-side after review.
-        const role: UserRole = verifyData.profile?.role === 'shop_owner' ? 'shop_owner' : 'customer';
+        const role: UserRole = 'customer';
         const profile: UserProfile = {
           id: supabaseUserId,
           email: email.trim().toLowerCase(),
@@ -489,7 +593,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const heading =
     mode === 'verify_otp'
       ? 'Verify Your Email'
-      : mode === 'register'
+      : mode === 'verify_phone'
+        ? 'Verify Your Mobile'
+        : mode === 'register'
         ? 'Create Your Account'
         : mode === 'forgot'
           ? 'Recover Your Password'
@@ -590,6 +696,75 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={handleResendOtp}
+                      disabled={busy}
+                      className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Resend Code
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <button
+                disabled={busy || otpDigits.join('').length !== 6}
+                type="submit"
+                className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+              >
+                {busy ? 'Verifying Code…' : 'Verify & Complete Account'}
+              </button>
+            </div>
+          ) : mode === 'verify_phone' ? (
+            <div className="space-y-4 py-2">
+              <div className="text-center">
+                <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
+                  <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
+                </div>
+                <p className="text-xs text-[#CCCCCC] leading-relaxed">
+                  Enter the 6-digit verification code dispatched to your mobile:
+                </p>
+                <p className="text-xs font-bold text-white mt-0.5">{phone}</p>
+              </div>
+
+              {/* 6 Distinct OTP Input Cells */}
+              <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
+                {otpDigits.map((digit, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      otpInputsRef.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={1}
+                    value={digit}
+                    onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                    onPaste={handleOtpPaste}
+                    className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
+                    required
+                  />
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] pt-1">
+                <button
+                  type="button"
+                  onClick={() => switchMode('verify_otp')}
+                  className="flex items-center gap-1 text-[#868698] hover:text-white"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back
+                </button>
+
+                <div>
+                  {smsOtpCooldown > 0 ? (
+                    <span className="text-[#868698]">
+                      Resend in <strong className="text-[#DFBA5A]">{smsOtpCooldown}s</strong>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleResendSmsOtp}
                       disabled={busy}
                       className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
                     >

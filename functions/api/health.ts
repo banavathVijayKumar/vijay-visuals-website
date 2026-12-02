@@ -7,7 +7,6 @@
 import { PagesContext, handleOptions, jsonResponse } from './_shared';
 import { resolveSupabaseBootstrap } from './_previewSupabase';
 import { isGmailOAuthConfigured } from './_gmailOAuth';
-import { getTrimmedEnvVar } from './payments/_cashfree';
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -26,15 +25,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
   }
 
-  const clientId = getTrimmedEnvVar(env, 'CASHFREE_CLIENT_ID');
-  const clientSecret = getTrimmedEnvVar(env, 'CASHFREE_CLIENT_SECRET');
-  const cashfreeConfigured = Boolean(clientId && clientSecret);
-  const cashfreeMode = !cashfreeConfigured
-    ? 'not_configured'
-    : (getTrimmedEnvVar(env, 'CASHFREE_ENV') || 'sandbox').toLowerCase() === 'production'
-      ? 'production'
-      : 'sandbox';
-
   const supabaseBootstrap = resolveSupabaseBootstrap(env);
   const hasSupabaseAuth = Boolean(supabaseBootstrap.url && supabaseBootstrap.anonKey);
   const hasGeminiKey = Boolean(env.GEMINI_API_KEY || env.GOOGLE_API_KEY);
@@ -50,9 +40,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     status: 'online',
     runtime: 'cloudflare-pages-edge',
     platform: 'VIJAY VISUALS Multi-Tenant Platform',
-    paymentGateway: 'Cashfree Payments',
-    hasCashfreeConfig: cashfreeConfigured,
-    cashfreeMode,
+    paymentGateway: 'Razorpay Payments',
+    hasRazorpayConfig: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
     aiProvider: env.AI_PROVIDER || 'gemini',
     hasGeminiKey,
     hasClaudeKey,
@@ -71,8 +60,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       cloudflareD1: dbReachable,
       gemini: hasGeminiKey,
       geminiAi: hasGeminiKey,
-      cashfree: cashfreeConfigured,
-      cashfreeGateway: cashfreeConfigured,
       googleMaps: Boolean(env.GOOGLE_MAPS_API_KEY || env.VITE_GOOGLE_MAPS_API_KEY),
       whatsapp: hasWhatsApp,
       whatsappCloudApi: hasWhatsApp,

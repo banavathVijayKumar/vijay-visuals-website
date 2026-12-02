@@ -118,7 +118,7 @@ await test('UI decommissions fake refunds and adds real return decisions', () =>
   const modal = read('src/components/OwnerOrderDetailModal.tsx');
   assert.match(modal, /Approve Return/);
   assert.match(modal, /Reject Return/);
-  assert.match(modal, /Refunds require a verified Cashfree refund flow/);
+  assert.match(modal, /Refunds require a verified original payment-provider refund flow/);
   assert.doesNotMatch(modal, /action: 'refund'/);
   assert.doesNotMatch(modal, /Payment marked refunded/);
 

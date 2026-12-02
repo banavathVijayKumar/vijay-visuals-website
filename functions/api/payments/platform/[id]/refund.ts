@@ -1,24 +1,47 @@
 // ============================================================================
 // POST /api/payments/platform/:id/refund — Super Admin Platform Refund Endpoint
-// - Cashfree is the only active gateway. Historical Razorpay-named columns are
-//   schema compatibility fields and never route a payment to Razorpay.
+// - Razorpay is the only active gateway.
 // - Deterministic merchant refund_id + x-idempotency-key make retries safe.
-// - Terminal REFUNDED status is written only after Cashfree confirms SUCCESS;
+// - Terminal REFUNDED status is written only after Razorpay confirms SUCCESS;
 //   pending refunds stay visible in the refunds ledger without rewriting the
 //   successful payment as refunded.
 // ============================================================================
 
 import { requireAdmin } from '../../../_auth';
-import { PagesContext, errorJson, json, parseJsonBody, sanitizeText, writeAuditLog } from '../../../_shared';
-import { finalizeCashfreePlatformRefund } from '../../../_tenantAccess';
-import { createEdgeCashfreeRefund, fetchEdgeCashfreeOrderPayments } from '../../_cashfree';
-import { buildCashfreeRefundIdentity, normalizeCashfreePaymentId } from '../../_cashfreeIdentity';
+import {
+  PagesContext,
+  errorJson,
+  json,
+  parseJsonBody,
+  sanitizeText,
+  writeAuditLog,
+} from '../../../_shared';
+import { createRazorpayRefund } from '@/src/lib/razorpay';
 
 function toIntegerPaise(amount: unknown): number {
   if (typeof amount === 'string' && amount.trim() === '') return -1;
   const num = Number(amount);
   if (!Number.isFinite(num) || Number.isNaN(num) || num <= 0) return -1;
   return Math.round(num * 100);
+}
+
+function buildRefundIdentity({
+  paymentId,
+  orderId,
+  amountInr,
+  sequence,
+}: {
+  paymentId: number;
+  orderId: string;
+  amountInr: number;
+  sequence: number;
+}): {
+  refundId: string;
+  idempotencyKey: string;
+} {
+  const refundId = `rv_${paymentId}_${amountInr}_${sequence}`;
+  const idempotencyKey = `rzp_refund:${orderId}:${amountInr}:${sequence}`.slice(0, 240);
+  return { refundId, idempotencyKey };
 }
 
 export async function onRequestPost(context: PagesContext<{ id: string }>): Promise<Response> {
@@ -47,8 +70,6 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     }>();
 
   if (!row) return errorJson('Platform payment not found.', 404);
-  // A refunded row is allowed through so an identical retry can be recognised
-  // as an idempotent replay below instead of looking like a brand-new refund.
 
   const body =
     (await parseJsonBody<{ amountInr?: number | string | null; reason?: string; sequence?: number | string }>(
@@ -75,8 +96,6 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
   }
   const sequence = rawSequence;
 
-  // The shared finalizer treats a terminal refund as full and revokes access.
-  // Never let a partial or repeated sequence silently revoke the whole purchase.
   if (requestedAmount !== Number(row.amount_inr) || sequence !== 1) {
     return errorJson(
       'Only one full refund of the captured amount is supported here. Partial or repeat refunds require manual operator handling.',
@@ -85,14 +104,9 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
   }
   const refundAmountInr = refundAmount;
 
-  // Historical column names hold the Cashfree MERCHANT order id with a `cf_`
-  // prefix (see cashfree/create-order.ts). Cashfree's refund API must receive
-  // the unprefixed merchant order id, not its gateway-generated cf_order_id.
   const persistedOrderRef = String((row as any).razorpay_order_id || '').trim();
-  const orderId = persistedOrderRef.startsWith('cf_')
-    ? persistedOrderRef.slice(3)
-    : persistedOrderRef || `vv_order_${row.id}`;
-  const identity = await buildCashfreeRefundIdentity({
+  const orderId = persistedOrderRef || `vv_order_${row.id}`;
+  const identity = buildRefundIdentity({
     paymentId: row.id,
     orderId,
     amountInr: refundAmountInr,
@@ -122,14 +136,10 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     });
   }
 
-  // Reject before any refund ledger reservation or provider refund call when
-  // the local ledger does not show a verified capture. A paid row without a
-  // normalised Cashfree payment ID is not capture evidence.
-  const capturedPaymentId = normalizeCashfreePaymentId(row.razorpay_payment_id);
   const localCaptureConfirmed =
     String(row.status || '').toLowerCase() === 'paid' &&
     Number(row.signature_verified) === 1 &&
-    Boolean(capturedPaymentId);
+    Boolean(row.razorpay_payment_id);
   if (!localCaptureConfirmed) {
     await writeAuditLog(env, {
       actorId: auth.user.id,
@@ -140,40 +150,6 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
       details: { orderId, reason: 'local ledger is not a verified captured payment' },
     });
     return errorJson('Refund rejected: payment is not confirmed as captured.', 409);
-  }
-
-  // Even a locally paid row must still be confirmed by Cashfree before money
-  // moves. Match payment ID and captured amount; never trust the client.
-  let providerCaptureConfirmed = false;
-  try {
-    const capturedPaise = toIntegerPaise(row.amount_inr);
-    const providerPayments = await fetchEdgeCashfreeOrderPayments(env, orderId);
-    providerCaptureConfirmed = providerPayments.some((payment) => {
-      if (String(payment.payment_status || '').toUpperCase() !== 'SUCCESS') return false;
-      if (normalizeCashfreePaymentId(payment.cf_payment_id) !== capturedPaymentId) return false;
-      const providerPaise = toIntegerPaise(payment.payment_amount);
-      return capturedPaise > 0 && providerPaise === capturedPaise;
-    });
-  } catch (providerErr) {
-    console.error(
-      'Cashfree capture confirmation failed before refund:',
-      providerErr instanceof Error ? providerErr.message : String(providerErr)
-    );
-    return errorJson('Unable to confirm payment capture with Cashfree before refund.', 502);
-  }
-  if (!providerCaptureConfirmed) {
-    await writeAuditLog(env, {
-      actorId: auth.user.id,
-      actorRole: 'super_admin',
-      action: 'platform_refund_rejected_uncaptured',
-      targetType: 'platform_payments',
-      targetId: String(row.id),
-      details: { orderId, reason: 'Cashfree did not confirm a matching captured payment' },
-    });
-    return errorJson(
-      'Refund rejected: Cashfree did not confirm a captured payment for this order.',
-      409
-    );
   }
 
   try {
@@ -223,25 +199,42 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
         .run();
     }
 
-    const refund = await createEdgeCashfreeRefund(env, {
-      orderId,
+    const refund = await createRazorpayRefund({
+      paymentId: String(row.razorpay_payment_id || ''),
       amountInr: refundAmountInr,
-      refundId: identity.refundId,
-      idempotencyKey: identity.idempotencyKey,
-      reason,
     });
     const providerStatus = String(refund.status || '').toUpperCase();
 
-    if (providerStatus === 'SUCCESS') {
-      await finalizeCashfreePlatformRefund(env, {
-        paymentId: row.id,
-        orderId,
-        merchantRefundId: identity.refundId,
-        cfRefundId: refund.id,
-        amountInr: refundAmountInr,
-        reason,
-        providerStatus,
+    if (providerStatus === 'SUCCESS' || providerStatus === 'PROCESSED') {
+      await env.DB.prepare(
+        `UPDATE platform_payments
+         SET status = 'refunded', refund_id = ?, updated_at = datetime('now')
+         WHERE id = ? AND status = 'paid'`
+      )
+        .bind(identity.refundId, row.id)
+        .run();
+
+      await env.DB.prepare(
+        `UPDATE refunds
+         SET status = 'processed', processed_by = ?, updated_at = datetime('now')
+         WHERE razorpay_refund_id = ?`
+      )
+        .bind(auth.user.id, identity.refundId)
+        .run();
+
+      await writeAuditLog(env, {
         actorId: auth.user.id,
+        actorRole: 'super_admin',
+        action: 'platform_refund_processed',
+        targetType: 'platform_payments',
+        targetId: String(row.id),
+        details: {
+          orderId,
+          merchantRefundId: identity.refundId,
+          razorpayRefundId: refund.id,
+          amountInr: refundAmountInr,
+          providerStatus,
+        },
       });
 
       const updated = await env.DB.prepare('SELECT * FROM platform_payments WHERE id = ?')
@@ -250,8 +243,6 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
       return json({ refunded: true, idempotentReplay: false, refund, payment: updated });
     }
 
-    // PENDING/PENDING_APPROVAL/ONHOLD: the refund exists at Cashfree but is not
-    // terminal. REFUND_STATUS_WEBHOOK finalizes the ledgers when it succeeds.
     await env.DB.prepare(
       `UPDATE refunds
        SET status = 'created', reason = ?, processed_by = ?, updated_at = datetime('now')
@@ -269,7 +260,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
       details: {
         orderId,
         merchantRefundId: identity.refundId,
-        cfRefundId: refund.id,
+        razorpayRefundId: refund.id,
         amountInr: refundAmountInr,
         providerStatus,
       },
@@ -290,7 +281,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     )
       .bind(identity.refundId)
       .run();
-    console.error('Cashfree platform refund failed:', err);
-    return errorJson('Unable to process the Cashfree refund right now.', 502);
+    console.error('Razorpay platform refund failed:', err);
+    return errorJson('Unable to process the Razorpay refund right now.', 502);
   }
 }

@@ -23,8 +23,7 @@ import {
   toDbOrderStatus,
 } from '../delivery/_deliveryStatus';
 import { hasDurableOwnerApproval } from '../delivery/_riderState';
-import { createEdgeCashfreeRefund } from '../payments/_cashfree';
-import { buildCashfreeRefundIdentity } from '../payments/_cashfreeIdentity';
+import { createRazorpayRefund } from '../../../../src/lib/razorpay.ts';
 
 interface CouponRow {
   id: number;
@@ -309,13 +308,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     const requestedPaymentMethod = sanitizeText(body.paymentMethod, 30).toLowerCase();
-    if (!isGuestCheckout && ['cashfree_online', 'online', 'cashfree', 'razorpay_online'].includes(requestedPaymentMethod)) {
-      // This legacy management endpoint has no Cashfree session broker. The
-      // active storefront checkout is /api/orders, which creates and verifies
-      // Cashfree orders server-side. Fail closed before touching inventory
-      // instead of labelling a pending order with a retired/online gateway.
+    if (!isGuestCheckout && ['online', 'razorpay_online'].includes(requestedPaymentMethod)) {
+      // Storefront online checkout is disabled unless an approved seller-owned
+      // gateway is configured; this endpoint supports only cod and upi_manual.
       return errorJson(
-        'Online checkout must use the Cashfree storefront checkout at POST /api/orders. This endpoint supports only cod and upi_manual.',
+        'Online checkout is not available on this endpoint (supports only cod and upi_manual).',
         400
       );
     }
@@ -627,12 +624,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (order.payment_status === 'paid' || nextOrderStatus === 'return_requested') {
       const gatewayOrderId = String(order.gateway_order_id || '').trim();
       const refundAmount = Number(order.total_inr);
-      const identity = await buildCashfreeRefundIdentity({
-        paymentId: order.id,
-        orderId: gatewayOrderId || `store_order_${order.id}`,
-        amountInr: refundAmount,
-        sequence: 1,
-      });
+      const refundIdStr = `rv_${order.id}_${refundAmount}_1`;
+      const idempotencyKey = `rzp_refund:${gatewayOrderId || `store_order_${order.id}`}:${refundAmount}:1`.slice(0, 240);
+      const identity = { refundId: refundIdStr, idempotencyKey };
       const existing = await env.DB.prepare(
         'SELECT id, status, amount_inr FROM refunds WHERE razorpay_refund_id = ? LIMIT 1'
       )
@@ -653,12 +647,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         refundId = Number(refRes.meta?.last_row_id || 0) || null;
         if (refundId && gatewayOrderId && Number.isInteger(refundAmount) && refundAmount > 0) {
           try {
-            const result = await createEdgeCashfreeRefund(env, {
-              orderId: gatewayOrderId,
+            const result = await createRazorpayRefund({
+              paymentId: gatewayOrderId,
               amountInr: refundAmount,
-              refundId: identity.refundId,
-              idempotencyKey: identity.idempotencyKey,
-              reason,
             });
             providerRefund = { id: result.id, status: result.status, amount: result.amount };
             refundStatus = String(result.status || 'PENDING').toLowerCase();
@@ -677,6 +668,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
                 .run();
               refundStatus = 'processed';
             }
+            // 'created' is allowed by the existing refunds status CHECK. A pending
+            // provider refund must remain pending locally: the signed SUCCESS
+            // webhook is the only path that marks the row processed/refunded.
+            if (String(result.status || 'PENDING').toUpperCase() === 'PENDING' && refundId) {
+              await env.DB.prepare(
+                `UPDATE refunds SET status = 'created', updated_at = datetime('now') WHERE id = ?`
+              )
+                .bind(refundId)
+                .run();
+              refundStatus = 'created';
+            }
           } catch (err) {
             refundStatus = 'failed';
             await env.DB.prepare(
@@ -685,7 +687,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             )
               .bind(identity.refundId)
               .run();
-            console.error('Storefront Cashfree refund request failed:', err instanceof Error ? err.message : String(err));
+            console.error('Storefront Razorpay refund request failed:', err instanceof Error ? err.message : String(err));
           }
         } else {
           refundStatus = 'requested_manual_review';
@@ -696,6 +698,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json({
       updated: true,
       orderId: order.id,
+      storeOrderId: order.id,
       orderNumber: order.order_number,
       orderStatus: nextOrderStatus,
       refundId,

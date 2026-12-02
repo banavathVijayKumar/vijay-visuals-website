@@ -19,6 +19,10 @@ import { dispatchLifecycleNotification } from './_lifecycleNotifications';
 import { redactPiiText } from './_pii';
 import { resolveTenantPublicUrl } from './_tenantUrl';
 import {
+  SELLER_OWNED_CHECKOUT_ENABLED,
+  getSellerOwnedGatewayAuthorization,
+} from './payments/_sellerGateway';
+import {
   PagesContext,
   checkRateLimit,  rateLimitResponse,
   getClientIp,
@@ -34,12 +38,12 @@ import {
   mapOrderRowToUi,
   parseProductMeta,
 } from './_tenantAccess';
+import { getTenantGstConfig } from './_gst';
 import {
-  createEdgeCashfreeOrder,
-  getEdgeCashfreeStatus,
-  getSafeCashfreeNotifyUrl,
-  resolveSafeReturnUrl,
-} from './payments/_cashfree';
+  GST_NOT_CHARGED_NOTE,
+  GST_NO_INPUT_TAX_CREDIT_NOTE,
+  resolveEffectiveGstPercent,
+} from '../../src/lib/gstConfig';
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -79,9 +83,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'This storefront is not currently accepting orders.' }, 404);
   }
 
+  // Tenant/seller tax status is read only for this website. Platform status is
+  // never applied to store orders, and product rates never charge when the
+  // seller is NOT_REGISTERED.
+  const tenantGst = await getTenantGstConfig(env, pub.website_id);
+
   const customerName = sanitizeText(body.customerName, 120);
   const customerPhone = sanitizeText(body.customerPhone, 30);
   const customerEmail = sanitizeText(body.customerEmail, 160).toLowerCase();
+  const rawMethod = String(body.paymentMethod || 'cod').toLowerCase();
+  const dbPaymentMethod: 'cod' | 'upi_manual' | 'razorpay_online' =
+    rawMethod === 'upi_reference' || rawMethod === 'upi_manual'
+      ? 'upi_manual'
+      : rawMethod === 'online' || rawMethod === 'razorpay_online'
+        ? 'razorpay_online'
+        : 'cod';
   const streetAddress = sanitizeText(body.shippingAddress, 320);
   const city = sanitizeText(body.city, 80);
   const state = sanitizeText(body.state, 80);
@@ -101,7 +117,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!customerName || customerName.length < 2) {
     return jsonResponse({ error: 'Customer full name is required.' }, 400);
   }
-  if (!customerPhone || customerPhone.replace(/\D/g, '').length < 8) {
+  if (dbPaymentMethod !== 'razorpay_online' && (!customerPhone || customerPhone.replace(/\D/g, '').length < 8)) {
     return jsonResponse({ error: 'A valid phone number is required for order delivery.' }, 400);
   }
   if (!streetAddress || streetAddress.length < 5) {
@@ -118,28 +134,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     parsedWebsite = pub.website_json ? JSON.parse(pub.website_json) : {};
   } catch {}
 
-  const rawMethod = String(body.paymentMethod || 'cod').toLowerCase();
-  const dbPaymentMethod: 'cod' | 'upi_manual' | 'cashfree_online' =
-    rawMethod === 'upi_reference' || rawMethod === 'upi_manual'
-      ? 'upi_manual'
-      : rawMethod === 'cashfree_online' || rawMethod === 'online' || rawMethod === 'cashfree' || rawMethod === 'razorpay_online'
-        ? 'cashfree_online'
-        : 'cod';
+  if (dbPaymentMethod === 'razorpay_online' && (!customerEmail || !customerPhone)) {
+    return jsonResponse(
+      {
+        error: 'Valid customer email and phone are required for online payment.',
+        code: 'CUSTOMER_CONTACT_REQUIRED',
+      },
+      422
+    );
+  }
 
   if (dbPaymentMethod === 'cod' && parsedWebsite.codEnabled === false) {
     return jsonResponse(
       { error: 'Cash on Delivery is not enabled for this store.' },
       400
     );
-  }
-  if (dbPaymentMethod === 'cashfree_online') {
-    const cfStatus = getEdgeCashfreeStatus(env);
-    if (!cfStatus.configured) {
-      return jsonResponse(
-        { error: 'Online Cashfree payment gateway is not configured on the server. Please select Cash on Delivery or UPI.' },
-        503
-      );
-    }
   }
 
   const paymentReference = sanitizeText(body.paymentReference, 100);
@@ -188,30 +197,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         return jsonResponse({ error: 'Invalid item quantity.' }, 400);
       }
 
-      // Safe Sandbox Test Product bypass: preview/local hosts only. A crafted
-      // request on the public production host must not create a ₹1 test order.
+      // Legacy sandbox test item (product 999999) is rejected.
       if (productId === 999999) {
-        const cfStatus = getEdgeCashfreeStatus(env);
-        const requestHost = String(new URL(request.url).hostname || '').toLowerCase().replace(/\.$/, '');
-        const isPreviewHost =
-          requestHost === 'localhost' ||
-          requestHost === '127.0.0.1' ||
-          (requestHost.endsWith('.vijay-visuals-site.pages.dev') &&
-            requestHost !== 'vijay-visuals-site.pages.dev');
-        if (cfStatus.mode === 'sandbox' && isPreviewHost) {
-          const unitPrice = 1;
-          const lineTotal = unitPrice * quantity;
-          subtotal += lineTotal;
-          orderLines.push({
-            productId: 999999,
-            name: '[SANDBOX TEST] Cashfree Test Item — ₹1',
-            variant: variant || 'Test Standard (₹1)',
-            quantity,
-            unitPrice,
-            lineTotal,
-          });
-          continue;
-        }
+        return jsonResponse({ error: 'Sandbox test items are disabled for storefront orders.' }, 403);
       }
 
       const prod = await env.DB.prepare(
@@ -246,8 +234,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           ? meta.wholesalePrice
           : Number(prod.price_inr);
       const lineTotal = unitPrice * quantity;
-      const gstPercent = Math.max(0, Math.min(28, Number(prod.gst_percent || 0)));
-      gstSubtotal += Math.round((lineTotal * gstPercent) / 100);
+      const effectiveProductGstPercent = resolveEffectiveGstPercent(
+        tenantGst.registrationStatus,
+        prod.gst_percent
+      );
+      gstSubtotal += Math.round((lineTotal * effectiveProductGstPercent) / 100);
       subtotal += lineTotal;
       orderLines.push({
         productId: prod.id,
@@ -299,63 +290,49 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     orderLinesForCompensation = orderLines.slice();
     compensationWebsiteId = pub.website_id;
     const hasSandboxItem = orderLines.some((l) => l.productId === 999999);
-    const cfStatus = getEdgeCashfreeStatus(env);
-    const isSandboxTestOrder = hasSandboxItem || cfStatus.mode === 'sandbox';
+    // Sandbox storefront mode is always off.
+    const isSandboxTestOrder = hasSandboxItem || false;
     const effectiveDeliveryFee = hasSandboxItem ? 0 : deliveryFee;
     const taxableSubtotal = Math.max(0, subtotal - discount);
     // Apply the same line-item GST rates after a proportional discount.
     const gstAmountInr =
       subtotal > 0 ? Math.round((gstSubtotal * taxableSubtotal) / subtotal) : 0;
     const total = taxableSubtotal + gstAmountInr + effectiveDeliveryFee;
+    const gstCharged =
+      tenantGst.registrationStatus === 'REGISTERED' && gstAmountInr > 0;
+    const taxSnapshot = {
+      registrationStatus: tenantGst.registrationStatus,
+      taxRegistrationId: gstCharged ? tenantGst.taxRegistrationId : '',
+      gstPercent:
+        gstCharged && subtotal > 0 ? Math.max(0, Math.min(28, Math.round((gstSubtotal * 100) / subtotal))) : 0,
+      gstAmountInr: gstCharged ? gstAmountInr : 0,
+      gstCharged,
+      documentType:
+        gstCharged && tenantGst.taxRegistrationId ? 'tax_invoice' : 'commercial_invoice',
+      taxNote: gstCharged
+        ? 'GST charged at the seller-configured rate.'
+        : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
+      noInputTaxCredit: !gstCharged || !tenantGst.taxRegistrationId,
+      capturedAt: new Date().toISOString(),
+    };
     const orderNumber = isSandboxTestOrder
       ? `TEST-ORD-${Date.now().toString().slice(-6)}-${randomHex(2).toUpperCase()}`
       : `VV-${Date.now().toString().slice(-6)}-${randomHex(2).toUpperCase()}`;
 
-    // 3. Cashfree order is created before any stock is reserved. A gateway
-    // failure must never consume inventory. Stock, order and payment ledger
-    // writes are committed together in step 5.
+    // 3/4. Seller-owned gateway adapter is intentionally NOT implemented here.
+    // The seller-owned gate above rejects online storefront checkout before this point, so
+    // no platform-global credential, fake split, payout or settlement is used
+    // for storefront proceeds. A separately approved seller-owned provider
+    // adapter must be added before this branch may ever be re-enabled.
 
-    // 4. Create Cashfree Order if online payment selected
-    let cfSessionId: string | null = null;
-    let cfOrderId: string = '';
-    let cfMode: 'sandbox' | 'production' = 'sandbox';
-
-    if (dbPaymentMethod === 'cashfree_online') {
-      cfOrderId = isSandboxTestOrder
-        ? `test_vv_store_${orderNumber}_${randomHex(2)}`
-        : `vv_store_${orderNumber}_${randomHex(2)}`;
-      const returnUrl = resolveSafeReturnUrl(
-        `/site/${pub.public_slug}?order_id=${encodeURIComponent(cfOrderId)}`,
-        `/site/${pub.public_slug}`,
-        request,
-        env
-      );
-      const notifyUrl = getSafeCashfreeNotifyUrl(request, env);
-
-      const cfRes = await createEdgeCashfreeOrder(env, {
-        orderId: cfOrderId,
-        amountInr: total,
-        currency: 'INR',
-        customerDetails: {
-          customerId: customerUserId || `cust_${Date.now().toString(36)}`,
-          customerName: isSandboxTestOrder ? `[SANDBOX TEST] ${customerName}` : customerName,
-          customerEmail: customerEmail || 'vk66278@gmail.com',
-          customerPhone: customerPhone || '9381362201',
-        },
-        orderMeta: { returnUrl, notifyUrl },
-        request,
-        orderNote: isSandboxTestOrder
-          ? `[SANDBOX TEST ORDER] Cashfree PG Sandbox Test (₹${total})`
-          : `Store Order #${orderNumber} (${pub.public_slug || 'Store'})`,
-        orderTags: {
-          website_id: pub.website_id,
-          order_number: orderNumber,
-          is_sandbox_test: isSandboxTestOrder ? 'true' : 'false',
-        },
-      });
-
-      cfSessionId = cfRes.paymentSessionId;
-      cfMode = cfRes.mode;
+    if (dbPaymentMethod === 'razorpay_online' && !SELLER_OWNED_CHECKOUT_ENABLED) {
+      const auth = await getSellerOwnedGatewayAuthorization(env, pub.website_id, pub.owner_id);
+      if (!auth.authorized) {
+        return jsonResponse(
+          { error: 'Seller-owned payment gateway is not ready for storefront checkout.', code: 'SELLER_GATEWAY_NOT_READY' },
+          503
+        );
+      }
     }
 
     // 5. Atomically reserve stock, insert the order and its payment ledger row.
@@ -381,8 +358,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         `INSERT INTO store_orders
          (order_number, website_id, owner_id, customer_user_id, customer_name, customer_phone, customer_email,
           shipping_address, items_json, subtotal_inr, discount_inr, gst_inr, shipping_inr, total_inr,
-          coupon_code, payment_method, payment_status, gateway_order_id, gateway_payment_id, order_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 'placed')`
+          coupon_code, payment_method, payment_status, gateway_order_id, gateway_payment_id, order_status,
+           tax_snapshot_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 'placed', ?)`
       )
         .bind(
           orderNumber,
@@ -401,52 +379,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           total,
           appliedCode,
           dbPaymentMethod,
-          cfOrderId,
-          paymentReference
+          '',
+          paymentReference,
+          JSON.stringify(taxSnapshot)
         )
     );
 
-    const hasPaymentLedger = dbPaymentMethod === 'cashfree_online' && Boolean(cfOrderId && cfSessionId);
-    if (hasPaymentLedger) {
-      statements.push(
-        env.DB.prepare(
-          `INSERT INTO cashfree_payments (
-            order_id, cf_order_id, payment_session_id, entity_type, reference_id,
-            website_id, user_id, user_email, user_phone, base_amount_inr,
-            gst_amount_inr, amount_inr, currency, environment, status,
-            notes_json, raw_response_json, created_at, updated_at
-          ) VALUES (
-            ?, NULL, ?, 'storefront_order', ?,
-            ?, ?, ?, ?, ?,
-            ?, ?, 'INR', ?, 'CREATED',
-            ?, '{}', datetime('now'), datetime('now')
-          )`
-        )
-          .bind(
-            cfOrderId,
-            cfSessionId,
-            orderNumber,
-            pub.website_id,
-            customerUserId || 'guest',
-            customerEmail,
-            customerPhone,
-            taxableSubtotal,
-            gstAmountInr,
-            total,
-            cfMode,
-            JSON.stringify({
-              orderNumber,
-              websiteId: pub.website_id,
-              isSandboxTest: isSandboxTestOrder,
-              deliveryFee: effectiveDeliveryFee,
-              subtotal,
-              discount,
-              gstAmountInr,
-            })
-          )
-      );
-    }
-
+    // No legacy online payment ledger row is created for storefront orders. Platform-global
+    // merchant accounts must not appear in storefront collection records.
     compensationOrderNumber = orderNumber;
     compensationCustomerId = customerUserId || '';
     stockReservationAttempted = true;
@@ -570,9 +510,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         order: createdRow
           ? mapOrderRowToUi(createdRow, Number(pub.rowid || 0))
           : null,
-        paymentSessionId: cfSessionId,
-        cfOrderId: cfOrderId || null,
-        cashfreeEnvironment: cfMode,
       },
       201
     );

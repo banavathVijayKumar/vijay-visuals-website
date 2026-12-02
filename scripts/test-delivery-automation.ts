@@ -108,7 +108,7 @@ function insertOrder(id: number, orderNumber: string, total: number, status = 'c
        payment_method, payment_status, order_status)
      VALUES (?, ?, 'site-1', 'owner-1', 'customer-1', 'Test Customer',
        '9000000000', 'customer@local.invalid', 'Test Address', '[]',
-       ?, 0, 0, 0, ?, 'cashfree_online', 'paid', ?)`
+        ?, 0, 0, 0, ?, 'razorpay_online', 'paid', ?)`
   ).run(id, orderNumber, total, total, status);
 }
 

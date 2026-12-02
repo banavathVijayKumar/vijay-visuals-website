@@ -113,7 +113,6 @@ const DEMO_STOREFRONTS: Readonly<Record<string, DemoStorefrontData>> = {
       deliveryCommissionPct: 0,
       codEnabled: false,
       upiId: '',
-      cashfreeOnlineReady: false,
     },
     products: [
       demoProduct(-1011, -101, 'Signature', 'Banarasi Silhouette', 'Handloom-inspired ceremonial drape sample', 18900, '/demo-store-fashion.jpg', '4.9'),
@@ -185,7 +184,6 @@ const DEMO_STOREFRONTS: Readonly<Record<string, DemoStorefrontData>> = {
       deliveryCommissionPct: 0,
       codEnabled: false,
       upiId: '',
-      cashfreeOnlineReady: false,
     },
     products: [
       demoProduct(-1021, -102, 'Audio', 'Studio Monitor Pair', 'Reference monitor sample', 42900, '/demo-store-electronics.jpg', '4.9'),
@@ -257,7 +255,6 @@ const DEMO_STOREFRONTS: Readonly<Record<string, DemoStorefrontData>> = {
       deliveryCommissionPct: 0,
       codEnabled: false,
       upiId: '',
-      cashfreeOnlineReady: false,
     },
     products: [
       demoProduct(-1031, -103, 'Signature', 'Dum Biryani Sample', 'Slow-cooked biryani sample', 649, '/demo-store-dining.jpg', '4.9'),

@@ -212,9 +212,10 @@ check(
 
 const ordersSource = readFileSync('functions/api/orders.ts', 'utf8');
 check(
-  'P0-4 stock reservation uses atomic D1 batch after gateway creation',
+  'P0-4 stock reservation uses atomic D1 batch after seller gateway fail-closed guard',
   ordersSource.includes('await batch.call(db, statements)') &&
-    ordersSource.indexOf('createEdgeCashfreeOrder') < ordersSource.indexOf('await batch.call(db, statements)')
+    ordersSource.indexOf('SELLER_GATEWAY_NOT_READY') < ordersSource.indexOf('await batch.call(db, statements)') &&
+    !ordersSource.includes('createEdgeCashfreeOrder')
 );
 
 console.log(`\nTOTAL passed=${passed} failed=${failed}`);

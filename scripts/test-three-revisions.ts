@@ -217,7 +217,7 @@ await test('dashboard tabs are derived from server-verified eligibility', () => 
 
 await test('source guards prevent hidden-tab and notification-wiring regressions', () => {
   const hub = read('src/components/DashboardsHub.tsx');
-  assert.match(hub, /getAllowedDashboardTabs\(profile\?\.role, ownedTenants\.length, deliveryEligible\)/);
+  assert.match(hub, /getAllowedDashboardTabs\(profile\?\.role, ownerWorkspaceTenants\.length, deliveryEligible\)/);
   for (const tab of ['owner', 'delivery', 'customer', 'super_admin']) {
     assert.match(hub, new RegExp(`canViewTab\\('${tab}'\\)`));
   }

@@ -70,12 +70,12 @@ export async function ensurePlatformSeeded() {
         storageGb: 25,
         featuresJson: JSON.stringify([
           'E-commerce storefront with categories, variants, configured coupons and low-stock counts in dashboards',
-          'Cart, wishlist, COD/UPI & Cashfree checkout where configured, with basic order records',
+          'Cart, wishlist, COD/UPI & Razorpay checkout where configured, with basic order records',
           'Wholesale B2B pricing tiers, customer reviews and sales reports where enabled',
           'Includes Business Website SEO and custom domain connection for a customer-owned domain; GST invoices, automated stock alerts, refund workflows and custom fulfilment are not included by default',
         ]),
         thirdPartyDisclosure:
-          'Cashfree transaction MDR, custom domain registration/renewal, courier shipping charges, and WhatsApp/SMS API conversation fees apply directly from third-party providers.',
+          'Razorpay transaction MDR, custom domain registration/renewal, courier shipping charges, and WhatsApp/SMS API conversation fees apply directly from third-party providers.',
       },
       {
         code: 'addon-premium-template',
@@ -249,7 +249,7 @@ export async function ensurePlatformSeeded() {
           'Owner and customer dashboards; delivery-partner workflows require separate configuration',
         ]),
         thirdPartyDisclosure:
-          'Custom domain registration, third-party payment gateway MDR fees (Cashfree), WhatsApp Business API messaging charges, and external SMTP/cloud hosting fees are billed separately by their respective providers and are never promised free forever.',
+          'Custom domain registration, third-party payment gateway MDR fees (Razorpay), WhatsApp Business API messaging charges, and external SMTP/cloud hosting fees are billed separately by their respective providers and are never promised free forever.',
       },
       {
         code: 'website-plus-pwa',
@@ -317,7 +317,7 @@ export async function ensurePlatformSeeded() {
         featuresJson: JSON.stringify([
           'Bespoke UX architecture & custom ERP / POS integrations',
           'Dedicated multi-branch inventory & wholesale B2B pricing tiers',
-          'Custom WhatsApp Business Cloud API & Cashfree webhook deployment',
+          'Custom WhatsApp Business Cloud API & Razorpay webhook deployment',
           'Priority engineering SLA with Vijay Visuals',
         ]),
         thirdPartyDisclosure:

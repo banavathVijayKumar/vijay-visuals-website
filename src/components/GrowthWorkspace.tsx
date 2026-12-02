@@ -14,6 +14,12 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { DomainLang } from '../lib/domainI18n';
+import { formatRecordedAmountInr } from '../lib/paymentDisplay';
+import {
+  normalizeProposalForLegacyView,
+  parseLegacyProposalItems,
+  type LegacyProposalRecord,
+} from '../lib/proposalDisplay';
 import { TenantRecord } from '../types/platform';
 import { DomainManagementCenter } from './DomainManagementCenter';
 import { ProposalManager } from './ProposalManager';
@@ -64,23 +70,7 @@ interface SeoChecklistItem {
   recommendation: string;
 }
 
-interface ProposalRecord {
-  id: number;
-  proposalNumber: string;
-  customerName: string;
-  customerEmail: string;
-  businessName: string;
-  billingPeriod: string;
-  itemsJson: string;
-  oneTimeSubtotalInr: number;
-  recurringSubtotalInr: number;
-  gstInr: number;
-  grandTotalInr: number;
-  status: string;
-  lockedAt: string | null;
-  acceptedAt: string | null;
-  createdAt: string;
-}
+type ProposalRecord = LegacyProposalRecord;
 
 interface SubscriberRecord {
   id: number;
@@ -143,6 +133,8 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
   const [exporting, setExporting] = useState(false);
 
   const loadDomains = useCallback(async () => {
+    setDomains([]);
+    setDnsTarget('vijay-visuals-site.pages.dev');
     try {
       const res = await apiFetch<{ domains: TenantDomainRecord[]; dnsTarget: string }>(
         `/api/owner/tenants/${tenant.id}/domains`
@@ -155,6 +147,20 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
   }, [tenant.id, onNotify]);
 
   const loadSeo = useCallback(async () => {
+    setSeoSettings({
+      canonicalUrl: '',
+      robotsDirectives: 'index, follow',
+      googleSiteVerification: '',
+      ga4MeasurementId: '',
+      cityAreaKeywords: '',
+      googleMapsUrl: '',
+      gbpProfileUrl: '',
+      localBusinessType: 'LocalBusiness',
+    });
+    setSeoAudit(null);
+    setSitemapUrl('');
+    setRobotsUrl('');
+    setGscNotice('');
     try {
       const res = await apiFetch<{
         seo: typeof seoSettings & { lastAuditScore: number };
@@ -183,12 +189,14 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
   }, [tenant.id, onNotify]);
 
   const loadProposalsAndSubscribers = useCallback(async () => {
+    setProposalsList([]);
+    setSubscribers([]);
     try {
       const [propRes, subRes] = await Promise.all([
         apiFetch<{ proposals: ProposalRecord[] }>('/api/proposals'),
         apiFetch<{ subscribers: SubscriberRecord[] }>(`/api/owner/tenants/${tenant.id}/subscribers`),
       ]);
-      setProposalsList(propRes.proposals || []);
+      setProposalsList((propRes.proposals || []).map(normalizeProposalForLegacyView));
       setSubscribers(subRes.subscribers || []);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to load proposals and subscribers.');
@@ -561,10 +569,7 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
           ) : (
             <div className="space-y-3">
               {proposalsList.map((prop) => {
-                let items: Array<{ name: string; lineTotalInr: number; cycleLabel: string }> = [];
-                try {
-                  items = JSON.parse(prop.itemsJson || '[]');
-                } catch {}
+                const items = parseLegacyProposalItems(prop.itemsJson);
                 return (
                   <div key={prop.id} className="rounded-lg border border-[#1F1F2D] bg-[#09090D] p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -578,10 +583,10 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
                         </p>
                       </div>
                       <div className="text-right font-mono-tabular">
-                        <p className="text-sm font-bold text-white">₹{prop.grandTotalInr.toLocaleString('en-IN')}</p>
+                        <p className="text-sm font-bold text-white">{formatRecordedAmountInr(prop.grandTotalInr)}</p>
                         <p className="text-[10px] text-[#8E8EA2]">
-                          One-Time ₹{prop.oneTimeSubtotalInr.toLocaleString('en-IN')} + Recurring ₹
-                          {prop.recurringSubtotalInr.toLocaleString('en-IN')} base · Applicable taxes will be confirmed before payment.
+                          One-Time {formatRecordedAmountInr(prop.oneTimeSubtotalInr)} + Recurring{' '}
+                          {formatRecordedAmountInr(prop.recurringSubtotalInr)} base · Applicable taxes will be confirmed before payment.
                         </p>
                       </div>
                     </div>
@@ -591,7 +596,7 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
                           <span className="text-[#C8C8D8]">
                             {it.name} <span className="text-[#7E7E92]">({it.cycleLabel})</span>
                           </span>
-                          <span className="font-mono-tabular text-white">₹{it.lineTotalInr.toLocaleString('en-IN')}</span>
+                          <span className="font-mono-tabular text-white">{formatRecordedAmountInr(it.lineTotalInr)}</span>
                         </div>
                       ))}
                     </div>
@@ -684,7 +689,7 @@ export const GrowthWorkspace: React.FC<GrowthWorkspaceProps> = ({ tenant, active
             <ul className="space-y-1.5 text-[#B8B8C8]">
               <li>• <strong>Domain Registration & Annual Renewal:</strong> Paid directly to your registrar (Cloudflare, GoDaddy, Namecheap) in your own ownership.</li>
               <li>• <strong>Hosting & SSL/HTTPS:</strong> Cloudflare Pages edge hosting & SSL; enterprise custom server hosting billed per actual usage.</li>
-              <li>• <strong>Payment Gateway MDR:</strong> Standard Cashfree / UPI / Card transaction charges deducted directly by the gateway.</li>
+              <li>• <strong>Payment Gateway MDR:</strong> Standard Razorpay / UPI / Card transaction charges deducted directly by the gateway.</li>
               <li>• <strong>AI Credits, Storage & Messaging:</strong> Gemini AI credit top-ups, extra R2 storage, and Meta WhatsApp Business API / SMS charges are metered transparently.</li>
             </ul>
           </div>

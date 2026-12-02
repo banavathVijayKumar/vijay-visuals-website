@@ -6,12 +6,15 @@
 
 import { PagesContext, handleOptions, jsonResponse } from './_shared';
 import { isTemplatePlanCode } from './_planTiers';
+import { getPlatformGstConfig } from './_gst';
+import { GST_NOT_CHARGED_NOTE, resolveEffectiveGstPercent } from '../../src/lib/gstConfig';
 
-export const PLAN_TAX_NOTE = 'Applicable taxes will be confirmed before payment.';
+export const PLAN_TAX_NOTE =
+  `${GST_NOT_CHARGED_NOTE} Applicable taxes will be confirmed before payment.`;
 
 /** Backwards-compatible list for older callers; new code should use the shared helper. */
 export const ALLOWED_WEBSITE_PACKAGE_CODES = [
-  'free-start',
+  'starter-preview',
   'starter-website',
   'business-website',
   'ecommerce-website',
@@ -47,6 +50,28 @@ export const DEFAULT_PLANS = [
       'Upgrade options for custom domain connection and merchant payments are shown after package selection',
     ]),
     thirdPartyDisclosure: `Free hosting provided on VIJAY VISUALS Cloudflare Pages infrastructure. Custom domain connection and direct merchant payment gateway require upgrading to a paid package. ${PLAN_TAX_NOTE} Total for this package is ₹0.`,
+  },
+  {
+    id: 7,
+    code: 'starter-preview',
+    name: 'Starter Preview Package',
+    category: 'website',
+    billingCycle: 'one_time',
+    priceInr: 50,
+    includesPwa: false,
+    active: true,
+    featuresJson: JSON.stringify([
+      'Select one available Basic Template',
+      'Add business name and logo',
+      'Set brand colours',
+      'Create one Home Page draft',
+      'Add up to 3 products/services',
+      'Add contact and WhatsApp details',
+      'Mobile and desktop preview',
+      'One minor revision',
+      'Customer dashboard access to the preview draft',
+    ]),
+    thirdPartyDisclosure: `Preview package — not a complete published website. Custom domain, full e-commerce checkout, payment gateway integration for your own store, unlimited pages or revisions, and full custom website development are not included. ${PLAN_TAX_NOTE}`,
   },
   {
     id: 1,
@@ -98,11 +123,11 @@ export const DEFAULT_PLANS = [
     active: true,
     featuresJson: JSON.stringify([
       'E-commerce storefront with categories, product variants, configured coupons and low-stock counts in dashboards',
-      'Cart, wishlist, COD/UPI & Cashfree checkout where configured, with basic order records',
+      'Cart, wishlist, COD/UPI checkout where configured, with basic order records',
       'Wholesale B2B pricing tiers, customer reviews and sales reports where enabled',
       'Includes Business Website SEO and custom domain connection for a customer-owned domain; domain registration/renewal, hosting, automated stock alerts, GST invoices, refund workflows and custom fulfilment are not included by default',
     ]),
-    thirdPartyDisclosure: `Cashfree transaction MDR, custom domain registration/renewal, courier shipping charges, and WhatsApp/SMS API conversation fees apply directly from third-party providers. ${PLAN_TAX_NOTE}`,
+    thirdPartyDisclosure: `Payment gateway fees, custom domain registration/renewal, courier shipping charges, and WhatsApp/SMS API conversation fees apply directly from third-party providers. ${PLAN_TAX_NOTE}`,
   },
   {
     id: 4,
@@ -152,7 +177,7 @@ export const DEFAULT_PLANS = [
       'Custom-development discovery and written scope review; not automatic software',
       'ERP / POS integration, dedicated AI engines and high-volume automation require a separately approved proposal',
       'Multi-branch routing and wholesale B2B tiers are quoted after requirements review',
-      'WhatsApp Business Cloud API and Cashfree webhook deployment require verified credentials and separate approval',
+      'WhatsApp Business Cloud API deployment require verified credentials and separate approval',
     ]),
     thirdPartyDisclosure: `Cloud hosting overages, dedicated API services, and custom developer credentials apply separately. Priority engineering SLA is included only when accepted in writing. ${PLAN_TAX_NOTE}`,
   },
@@ -172,6 +197,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const url = new URL(request.url);
   const planType = (url.searchParams.get('type') || 'website').toLowerCase();
+  const platformGst = await getPlatformGstConfig(env);
 
   if (env.DB) {
     try {
@@ -190,7 +216,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         // Default: strictly website purchase packages
         query = `SELECT rowid as id, code, name, monthly_price_inr, yearly_price_inr, setup_fee_inr, gst_percent, features_json, is_active
                  FROM subscription_plans
-                 WHERE is_active = 1 AND (code IN ('free-start', 'starter-website', 'business-website', 'ecommerce-website', 'website-only', 'website-plus-pwa', 'custom-dev-enterprise') OR code LIKE 'tpl-%')
+                 WHERE is_active = 1 AND (code IN ('starter-preview', 'starter-website', 'business-website', 'ecommerce-website', 'website-only', 'website-plus-pwa', 'custom-dev-enterprise') OR code LIKE 'tpl-%')
                  ORDER BY monthly_price_inr ASC`;
       }
 
@@ -210,6 +236,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         const plans = res.results.map((r) => {
           const isSaas = (LEGACY_SAAS_PLAN_CODES as readonly string[]).includes(r.code);
           const templatePlan = isTemplatePlanCode(r.code);
+          const rawFeatures = String(r.features_json || '[]');
+          const cleanFeaturesJson = rawFeatures;
           return {
             id: r.id || 1,
             code: r.code,
@@ -218,14 +246,31 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             billingCycle: isSaas ? 'monthly' : 'one_time',
             priceInr: Number(r.monthly_price_inr || 0),
             setupFeeInr: Number(r.setup_fee_inr || 0),
-            gstPercent: Math.max(0, Math.min(28, Math.round(Number(r.gst_percent || 0)))),
+            gstPercent: resolveEffectiveGstPercent(
+              platformGst.registrationStatus,
+              platformGst.taxRatePercent
+            ),
+            gstRegistrationStatus: platformGst.registrationStatus,
             includesPwa: r.code === 'website-plus-pwa' || r.code.includes('pwa'),
             active: Boolean(r.is_active),
-            featuresJson: (r.features_json || '[]').replace(/Razorpay/gi, 'Cashfree'),
-            thirdPartyDisclosure: `Third-party domain, Cashfree gateway MDR, WhatsApp Cloud API, and external courier fees are billed separately by their providers. ${PLAN_TAX_NOTE}`,
+            featuresJson: cleanFeaturesJson,
+            thirdPartyDisclosure: `Third-party domain, payment gateway fees, WhatsApp Cloud API, and external courier fees are billed separately by their providers. ${PLAN_TAX_NOTE}`,
           };
         });
-        return jsonResponse({ plans });
+        return jsonResponse({
+          plans,
+          gst: {
+            registrationStatus: platformGst.registrationStatus,
+            taxRatePercent: resolveEffectiveGstPercent(
+              platformGst.registrationStatus,
+              platformGst.taxRatePercent
+            ),
+            taxNote:
+              platformGst.registrationStatus === 'NOT_REGISTERED'
+                ? GST_NOT_CHARGED_NOTE
+                : 'GST is charged only at the explicit configured rate.',
+          },
+        });
       }
     } catch {
       // Fallback to transparent default catalog before migration 0003
@@ -234,6 +279,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   if (planType === 'saas') {
     return jsonResponse({
+      gst: {
+        registrationStatus: platformGst.registrationStatus,
+        taxRatePercent: resolveEffectiveGstPercent(
+          platformGst.registrationStatus,
+          platformGst.taxRatePercent
+        ),
+        taxNote:
+          platformGst.registrationStatus === 'NOT_REGISTERED'
+            ? GST_NOT_CHARGED_NOTE
+            : 'GST is charged only at the explicit configured rate.',
+      },
       plans: [
         {
           id: 101,
@@ -251,5 +307,18 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     });
   }
 
-  return jsonResponse({ plans: DEFAULT_PLANS });
+  return jsonResponse({
+    gst: {
+      registrationStatus: platformGst.registrationStatus,
+      taxRatePercent: resolveEffectiveGstPercent(
+        platformGst.registrationStatus,
+        platformGst.taxRatePercent
+      ),
+      taxNote:
+        platformGst.registrationStatus === 'NOT_REGISTERED'
+          ? GST_NOT_CHARGED_NOTE
+          : 'GST is charged only at the explicit configured rate.',
+    },
+    plans: DEFAULT_PLANS,
+  });
 }

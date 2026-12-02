@@ -7,28 +7,36 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   BadgeCheck,
   BarChart3,
   Building2,
+  CheckCircle2,
   CircleDollarSign,
   ClipboardList,
   Coins,
   CreditCard,
+  Database,
   Globe2,
   LockKeyhole,
+  Mail,
   Package,
+  Phone,
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Sliders,
   Store,
   Users,
   WalletCards,
+  WifiOff,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { canAccessBusinessOwnerDashboard } from '../lib/dashboardAccess';
 import { useAuth } from '../hooks/useAuth';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { OwnerTemplatePricing } from './OwnerTemplatePricing';
+import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 
 const OWNER_EMAIL = 'vk66278@gmail.com';
 
@@ -93,7 +101,7 @@ interface OwnerDashboardData {
     previousMonthUsers: number;
   };
   finance: {
-    cashfree: {
+    payments: {
       successful: number;
       failed: number;
       refunded: number;
@@ -151,12 +159,20 @@ interface OwnerDashboardData {
     auditLogTotal: number;
     backupStatus: Record<string, number>;
     criticalSettings: Record<string, boolean>;
+    systemHealth: {
+      overallStatus: 'healthy' | 'degraded' | 'outage';
+      subsystems: Array<{ name: string; status: 'healthy' | 'degraded' | 'down'; detail: string; lastChecked: string }>;
+      openIncidents: Array<{ incidentId: string; title: string; severity: string; status: string; detectedAt: string }>;
+      recentFailures: Array<{ endpoint: string; provider: string; count: number }>;
+    };
   };
 }
 
 type ModuleKey =
   | 'overview'
   | 'finance'
+  | 'reseller_earnings'
+  | 'commission_settings'
   | 'customers'
   | 'websites'
   | 'ecommerce'
@@ -167,6 +183,8 @@ type ModuleKey =
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
   { key: 'finance', label: 'Financial Management', icon: WalletCards },
+  { key: 'reseller_earnings', label: 'Domain & Hosting Earnings', icon: Globe2 },
+  { key: 'commission_settings', label: 'Commission Settings', icon: Sliders },
   { key: 'customers', label: 'Customers', icon: Users },
   { key: 'websites', label: 'Websites', icon: Globe2 },
   { key: 'ecommerce', label: 'E-Commerce', icon: ShoppingBag },
@@ -316,6 +334,7 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
       setData(response);
     } catch (err: any) {
       const message = String(err?.message || 'Unable to load the Owner dashboard.');
+      setData(null);
       setError(message);
       onNotify(message, 'error');
     } finally {
@@ -453,7 +472,7 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
               </div>
               <Panel
                 title="Revenue trajectory by payment mode"
-                subtitle={`Configured Cashfree mode: ${data.paymentEnvironment.configuredLabel}. Sandbox test payments are never included in Live revenue.`}
+                subtitle={`Recorded payment environment: ${data.paymentEnvironment.configuredLabel}. Sandbox test payments are never included in Live revenue.`}
               >
                 <div className="space-y-6">
                   {PAYMENT_ENVIRONMENT_KEYS.map((key) => (
@@ -472,8 +491,8 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
           {module === 'finance' ? (
             <div className="space-y-6">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                <StatCard label="Cashfree paid (all modes)" value={data.finance.cashfree.successful} icon={CreditCard} accent />
-                <StatCard label="Failed" value={data.finance.cashfree.failed} icon={Activity} />
+                <StatCard label="Historical successful payments (all modes)" value={data.finance.payments.successful} icon={CreditCard} accent />
+                <StatCard label="Failed" value={data.finance.payments.failed} icon={Activity} />
                 <StatCard label="Refunds" value={data.finance.refunds.count} icon={Coins} />
                 <StatCard label="Live net (est.)" value={formatMoney(data.finance.profitAndLoss.netProfit)} icon={CircleDollarSign} accent />
                 <StatCard label="Expenses" value={formatMoney(data.finance.expenses.amount)} icon={WalletCards} />
@@ -483,18 +502,18 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
               </div>
               <Panel
                 title="Payment environment"
-                subtitle={`Configured Cashfree mode: ${data.paymentEnvironment.configuredLabel}. Revenue totals are separated by mode.`}
+                subtitle={`Recorded payment environment: ${data.paymentEnvironment.configuredLabel}. Revenue totals are separated by mode.`}
               >
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  <StatCard label="Live revenue" value={formatMoney(data.finance.cashfree.totalRevenue)} icon={CircleDollarSign} accent />
-                  <StatCard label="Sandbox (test) revenue" value={formatMoney(data.finance.cashfree.sandboxRevenue)} icon={CreditCard} />
-                  <StatCard label="Unknown revenue" value={formatMoney(data.finance.cashfree.unknownRevenue)} icon={Activity} />
+                  <StatCard label="Live revenue" value={formatMoney(data.finance.payments.totalRevenue)} icon={CircleDollarSign} accent />
+                  <StatCard label="Sandbox (test) revenue" value={formatMoney(data.finance.payments.sandboxRevenue)} icon={CreditCard} />
+                  <StatCard label="Unclassified payment revenue" value={formatMoney(data.finance.payments.unknownRevenue)} icon={Activity} />
                 </div>
                 <p className="mt-4 text-xs text-[#8E8EA2]">
                   Sandbox test payments and Unknown-mode records are never counted as Live revenue or Live net (est.).
                 </p>
               </Panel>
-              <Panel title="Cashfree records" subtitle="Aggregate-safe fields only; no customer or bank details">
+              <Panel title="Historical payment records" subtitle="Aggregate-safe fields only; no customer or bank details">
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[680px] text-left text-xs">
                     <thead className="text-[#77778A]">
@@ -666,7 +685,92 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                   </div>
                 </div>
               </Panel>
+              <Panel title="System health & incident status" subtitle="Real-time platform health, outage detection, and incident tracking">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-3 px-3 py-2 rounded-lg border bg-[#101019]">
+                    <span className={`w-2.5 h-2.5 rounded-full ${data.security.systemHealth.overallStatus === 'healthy' ? 'bg-emerald-500' : data.security.systemHealth.overallStatus === 'degraded' ? 'bg-amber-500' : 'bg-rose-500'}`} />
+                    <span className="text-sm font-semibold text-white">Overall: {data.security.systemHealth.overallStatus.charAt(0).toUpperCase() + data.security.systemHealth.overallStatus.slice(1)}</span>
+                    <span className="ml-auto text-xs text-[#8E8EA2]">{data.security.systemHealth.subsystems.length} subsystems checked</span>
+                  </div>
+                  <div className="grid gap-2">
+                    {data.security.systemHealth.subsystems.map((sub) => {
+                      const statusColor = sub.status === 'healthy' ? 'text-emerald-300 bg-emerald-300/10' : sub.status === 'degraded' ? 'text-amber-300 bg-amber-300/10' : 'text-rose-300 bg-rose-300/10';
+                      const statusIcon = sub.status === 'healthy' ? <CheckCircle2 className="w-4 h-4" /> : sub.status === 'degraded' ? <AlertCircle className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />;
+                      return (
+                        <div key={sub.name} className="rounded-lg border border-[#20202E] bg-[#101019] px-3 py-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              {statusIcon}
+                              <span className="text-xs font-semibold text-white capitalize">{sub.name.replace(/_/g, ' ')}</span>
+                            </div>
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded ${statusColor}`}>{sub.status}</span>
+                          </div>
+                          <div className="mt-1 text-xs text-[#8E8EA2]">{sub.detail}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {data.security.systemHealth.openIncidents.length > 0 && (
+                    <div className="rounded-lg border border-[#20202E] bg-[#101019] p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <AlertCircle className="w-4 h-4 text-rose-400" />
+                        <span className="text-sm font-semibold text-rose-300">Open incidents ({data.security.systemHealth.openIncidents.length})</span>
+                      </div>
+                      <div className="space-y-2">
+                        {data.security.systemHealth.openIncidents.map((inc) => (
+                          <div key={inc.incidentId} className="rounded border border-rose-400/20 bg-rose-400/5 px-3 py-2">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs font-semibold text-white">{inc.title}</span>
+                              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${inc.severity === 'critical' ? 'bg-rose-500/20 text-rose-300' : inc.severity === 'high' ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-500/20 text-slate-300'}`}>{inc.severity}</span>
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-[#8E8EA2]">
+                              <span>{inc.status}</span>
+                              <span>•</span>
+                              <span>{new Date(inc.detectedAt).toLocaleString()}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {data.security.systemHealth.recentFailures.length > 0 && (
+                    <div className="rounded-lg border border-[#20202E] bg-[#101019] p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <Activity className="w-4 h-4 text-amber-400" />
+                        <span className="text-sm font-semibold text-amber-300">Recent API failures (last 60 min)</span>
+                      </div>
+                      <div className="space-y-2">
+                        {data.security.systemHealth.recentFailures.map((f) => (
+                          <div key={`${f.endpoint}-${f.provider}`} className="flex items-center justify-between text-xs text-[#8E8EA2]">
+                            <span>{f.endpoint}</span>
+                            <span className="flex gap-2">
+                              <span>{f.provider}</span>
+                              <span className="font-mono-tabular">{f.count}x</span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {data.security.systemHealth.openIncidents.length === 0 && data.security.systemHealth.recentFailures.length === 0 && data.security.systemHealth.subsystems.every((s) => s.status === 'healthy') && (
+                    <div className="rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-4">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        <span className="text-sm text-emerald-300">All systems healthy. No open incidents or recent failures.</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Panel>
             </div>
+          ) : null}
+
+          {module === 'reseller_earnings' ? (
+            <OwnerResellerEarningsPanel mode="earnings" onNotify={onNotify} />
+          ) : null}
+
+          {module === 'commission_settings' ? (
+            <OwnerResellerEarningsPanel mode="settings" onNotify={onNotify} />
           ) : null}
         </>
       )}

@@ -5,7 +5,7 @@
 
 **Branch / audited HEAD commit / audited Preview deployment:** `preview/vijay-visuals-p0-safe-2026-11-26` / `16bac20080bd7326daa3152ecd96d8a4bdf10fbe` / `6b5d3e96-0acd-45b1-83d2-5de3194d5157`  
 **Preview URL:** https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev/  
-**Current working tree:** local uncommitted Preview-only changes exist after the audited commit. No new commit, push, merge or deployment was made. The audited Preview deployment is unchanged.
+**Current state:** after Vijay's explicit Preview-only authorization, all Preview changes were committed, pushed and deployed to this same Preview project. Final Preview commit `61640241e6491d1e76748c7e7e9e6fede5762e1b`; Preview deployment `f883961f-0934-446d-972c-17853dc0a39d`. Production remains untouched. See section 10.
 
 An **authenticated Cashfree Dashboard session was inspected read-only** for KYC/VCIP/Live evidence. No login, OTP, key generation, webhook change, payment, refund, payout, settlement, RiskShield activation, Production infrastructure access, commit, push, merge, migration or deployment was performed. No secret value, password, OTP, token, API key, private key, full bank/card detail or sensitive document was requested, displayed, logged or stored.
 
@@ -211,4 +211,26 @@ Sections 1–8 remain the authoritative read-only Cashfree dashboard audit. Afte
 
 `npm.cmd run lint` and `npm.cmd run build` both pass after the final edits (build has only the known non-blocking Vite config/chunk warnings). The 28-file local D1 migration test passes and includes `0027`/`0028` on in-memory SQLite only.
 
-The complete task-by-task classification, all verified test results and the exact blocker list are in `reports/final-vijay-visuals-implementation-completion.md`. No new Production, commit, push, merge or deploy action was taken.
+The complete task-by-task classification, all verified test results and the exact blocker list are in `reports/final-vijay-visuals-implementation-completion.md`. No new Production, commit, push, merge or deploy action was taken at that point.
+
+---
+
+## 10. Authorized Preview commit, push, deploy and verification — 2026-11-28
+
+Vijay subsequently gave explicit **Preview-only** commit/push/deploy authorization. The audited Cashfree findings above are unchanged and remain the launch gate.
+
+| Item | Verified result |
+|---|---|
+| Branch | `preview/vijay-visuals-p0-safe-2026-11-26`; remote = local = `61640241e6491d1e76748c7e7e9e6fede5762e1b` |
+| Commits | `02e2a0a` feature/hardening, `4cf4205` edge routing, `6164024` policy SPA-shell fix |
+| Cloudflare Pages | Existing project `vijay-visuals-site`, **Preview** environment only |
+| Deployment ID | `f883961f-0934-446d-972c-17853dc0a39d` |
+| Preview URL | https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev/ (deployment URL: https://f883961f.vijay-visuals-site.pages.dev/) |
+| Preview D1 | `vijay-visuals-preview`: migrations `0027` and `0028` applied; `migrations list --remote` → no migrations to apply; both new tables verified |
+| Routing fix | Pre-existing edge allowlist defect caused 404 on policy routes and 308 on several no-slash SPA routes; fixed in Preview and regression-guarded |
+| Smoke tests | 14/14 routes HTTP 200; policy placeholders, auth gates, builder custom-page nav, marketplace, `/api/health`, `/api/payments/config` verified in browser/HTTP; no console errors on rendered pages |
+| Tests after fix | `lint` PASS, `build` PASS, `test:support-policy` 6/6, `test:preview` 9/9, SEO 20/20 |
+| Not tested on Preview | Real OTP, published-storefront checkout, live/sandbox order mutation, authenticated dashboard data, service CRUD, real device/Lighthouse/axe, load test |
+| Production | **Not deployed, not merged, not touched.** All section 1 blockers remain; verdict stays **PRODUCTION NOT READY**. |
+
+The deployment used only Sandbox-mode configuration (`/api/payments/config` reported `mode: sandbox`). No Cashfree Live key, webhook, Easy Split, RiskShield, refund, payout, settlement, DNS/TLS, secret or Production setting was changed.

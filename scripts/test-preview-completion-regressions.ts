@@ -107,8 +107,25 @@ await test('Super Admin role changes update the authoritative identity before mi
   );
 
   const overview = read('functions/api/admin/overview.ts');
-  assert.match(overview, /u\.role === 'admin' \|\| u\.role === 'super_admin'/);
-  assert.match(overview, /delivery_partner', 'customer'\]/);
+  assert.match(overview, /u\.role === 'admin' \? 'admin' : 'customer'/);
+  assert.match(overview, /role: u\.role === 'admin'/);
+});
+
+await test('marketplace canonical role aliases cannot grant extra admin access', () => {
+  const marketplaceAuth = read('functions/api/marketplace/_auth.ts');
+  assert.match(marketplaceAuth, /super_admin: 'admin'/);
+  assert.match(marketplaceAuth, /business_owner: 'shop_owner'/);
+  assert.match(marketplaceAuth, /delivery_partner: 'delivery_boy'/);
+  assert.doesNotMatch(marketplaceAuth, /\['admin', 'shop_owner', 'delivery_boy', 'customer'\]/);
+  assert.match(marketplaceAuth, /role: marketplaceRole/);
+  assert.doesNotMatch(marketplaceAuth, /role: supabaseProfile\.role/);
+
+  for (const file of [
+    'functions/api/marketplace/admin/plans.ts',
+    'functions/api/marketplace/admin/services.ts',
+  ]) {
+    assert.match(read(file), /user\.role !== 'admin'/);
+  }
 });
 
 await test('admin role UI reports failures and refreshes the authoritative list', () => {
@@ -189,22 +206,21 @@ await test('licensed tenant PWA manifest prefers tenant-owned icon assets', () =
   assert.match(source, /purpose: 'maskable'/);
 });
 
-await test('live status and help-center copy no longer claim Razorpay', () => {
+await test('live status and help-center copy reflect Razorpay-only architecture', () => {
   const health = read('server.ts');
-  assert.match(health, /cashfreeGateway: Boolean\(process\.env\.CASHFREE_CLIENT_ID/);
-  assert.match(health, /cashfreeMode,/);
-  assert.doesNotMatch(health, /razorpayGateway:/);
-  assert.doesNotMatch(health, /razorpayMode:/);
+  assert.doesNotMatch(health, /cashfreeGateway:/);
+  assert.doesNotMatch(health, /cashfreeMode:/);
 
   const businessOs = read('src/routes/businessOs.ts');
-  assert.match(businessOs, /Cashfree Payment Gateway \(\$\{cashfreeMode\}\)/);
+  assert.doesNotMatch(businessOs, /Cashfree/);
   assert.match(businessOs, /seller settlements remain pending activation until separately verified/);
   assert.doesNotMatch(businessOs, /getRazorpayStatus/);
 
   const ecosystem = read('src/routes/ecosystem.ts');
   assert.doesNotMatch(ecosystem, /razorpay: getRazorpayStatus\(\)/);
-  assert.match(ecosystem, /gateway: 'cashfree'/);
-  assert.match(ecosystem, /sellerSettlementStatus: 'pending_activation'/);
+  assert.match(ecosystem, /gateway: 'razorpay'/);
+  assert.doesNotMatch(ecosystem, /cashfree:\s*\{/);
+  assert.match(ecosystem, /isRazorpayRetired\(\)/);
 });
 
 await test('saved section order is rendered by the public storefront', () => {
@@ -279,6 +295,62 @@ await test('logo studio styling is persisted and rendered instead of discarded',
   assert.match(storefront, /cfg\?\.letterSpacing === 'luxury'/);
   assert.match(storefront, /<StorefrontLogo tenant=\{tenant\} variant="compact" \/>/);
   assert.match(storefront, /<StorefrontLogo tenant=\{tenant\} variant="hero" \/>/);
+});
+
+await test('D1 vv_users.role mirror accepts only customer/admin', () => {
+  const roleEndpoint = read('functions/api/admin/users/[id]/role.ts');
+  const mappingBlock = roleEndpoint.match(/const D1_ROLE_BY_UI_ROLE: Record<string, string> = \{[\s\S]*?\};/)?.[0];
+  assert.ok(mappingBlock, 'D1_ROLE_BY_UI_ROLE mapping block must exist');
+
+  // super_admin -> admin is the only privileged D1 mapping
+  assert.match(mappingBlock, /super_admin:\s*'admin'/);
+  // business_owner collapses to customer in D1 mirror
+  assert.match(mappingBlock, /business_owner:\s*'customer'/);
+  // staff collapses to customer in D1 mirror
+  assert.match(mappingBlock, /staff:\s*'customer'/);
+  // delivery_partner collapses to customer in D1 mirror
+  assert.match(mappingBlock, /delivery_partner:\s*'customer'/);
+  // customer stays customer
+  assert.match(mappingBlock, /customer:\s*'customer'/);
+});
+
+await test('Tenant upgrade flow does not write business_owner into user role', () => {
+  const serverSource = read('server.ts');
+  const tenantCreateBlock = serverSource.match(/app\.post\('\/api\/tenants'[\s\S]*?res\.status\(201\)\.json\(\{ tenant: created \}\);/)?.[0];
+  assert.ok(tenantCreateBlock, 'Tenant creation endpoint must exist');
+  // Must NOT write business_owner to the users table role column
+  assert.doesNotMatch(tenantCreateBlock, /\.set\(\{ role:\s*'business_owner'/);
+  // Tenant ownership is established via ownerUserId
+  assert.match(tenantCreateBlock, /ownerUserId:\s*dbUser\.id/);
+});
+
+await test('Role change endpoint preserves Supabase-authoritative ordering', () => {
+  const roleEndpoint = read('functions/api/admin/users/[id]/role.ts');
+  assert.ok(
+    roleEndpoint.indexOf('updateSupabaseProfileRole(env, authSubject, supabaseRole)') <
+      roleEndpoint.indexOf('UPDATE vv_users SET role'),
+    'Supabase identity update must precede D1 mirror write'
+  );
+  assert.match(roleEndpoint, /if \(!identityUpdate\.ok\)/);
+  assert.match(roleEndpoint, /D1_ROLE_BY_UI_ROLE\[role\]/);
+});
+
+await test('No production code writes unsupported roles to vv_users', () => {
+  const d1WriteFiles = [
+    'functions/api/_auth.ts',
+    'functions/api/auth/otp/verify.ts',
+    'functions/api/admin/users/[id]/role.ts',
+    'functions/api/marketplace/_auth.ts',
+  ];
+  for (const file of d1WriteFiles) {
+    const content = read(file);
+    // No INSERT or UPDATE on vv_users should write business_owner/staff/delivery_partner to role
+    assert.doesNotMatch(
+      content,
+      /vv_users[\s\S]{0,200}role[\s\S]{0,200}('business_owner'|'staff'|'delivery_partner')/,
+      `${file} must not write unsupported roles to vv_users.role`
+    );
+  }
 });
 
 console.log(`\n${passed}/${passed} Preview completion regression checks passed.`);

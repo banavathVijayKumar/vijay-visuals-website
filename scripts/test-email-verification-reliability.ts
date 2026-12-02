@@ -101,7 +101,6 @@ function makeEnv(d1: D1Database): CloudflareEnv {
     VITE_SUPABASE_URL: 'https://synthetic-preview.supabase.co',
     VITE_SUPABASE_ANON_KEY: 'synthetic-anon-key-for-offline-tests',
     SUPABASE_SERVICE_ROLE_KEY: `sb_secret_${'x'.repeat(60)}`,
-    CASHFREE_ENV: 'sandbox',
   } as CloudflareEnv;
 }
 
@@ -137,22 +136,41 @@ function getContext(env: CloudflareEnv): PagesContext {
 type ResendMode = 'ok' | 'provider_reject';
 let resendMode: ResendMode = 'ok';
 let lastResendPayload: any = null;
-let supabaseUsers: Array<{ id: string; email: string }> = [];
+interface MockSupabaseUser {
+  id: string;
+  email: string;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  new_email?: string | null;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+  identities?: Array<{ email?: string; identity_data?: Record<string, unknown> }>;
+}
+
+let supabaseUsers: MockSupabaseUser[] = [];
+let supabaseProfiles = new Map<string, string>();
 const providerCalls = {
   resend: 0,
   supabaseList: 0,
   supabaseCreate: 0,
   supabaseUpdate: 0,
+  supabaseProfileReads: 0,
 };
 
-function resetProviders(mode: ResendMode = 'ok', existingUsers: Array<{ id: string; email: string }> = []) {
+function resetProviders(
+  mode: ResendMode = 'ok',
+  existingUsers: MockSupabaseUser[] = [],
+  profileRoles: Record<string, string> = {}
+) {
   resendMode = mode;
   lastResendPayload = null;
   supabaseUsers = existingUsers.map((user) => ({ ...user }));
+  supabaseProfiles = new Map(Object.entries(profileRoles));
   providerCalls.resend = 0;
   providerCalls.supabaseList = 0;
   providerCalls.supabaseCreate = 0;
   providerCalls.supabaseUpdate = 0;
+  providerCalls.supabaseProfileReads = 0;
 }
 
 const originalFetch = globalThis.fetch;
@@ -175,6 +193,16 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
       );
     }
     return new Response(JSON.stringify({ id: 'local-mock-resend-message' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (url.includes('/rest/v1/profiles')) {
+    providerCalls.supabaseProfileReads++;
+    const id = decodeURIComponent(url.match(/id=eq\.([^&]+)/)?.[1] || '');
+    const role = supabaseProfiles.get(id);
+    return new Response(JSON.stringify(role ? [{ id, role }] : []), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -246,6 +274,10 @@ function otpRow(db: DatabaseSync, email: string): any {
 
 function userCount(db: DatabaseSync): number {
   return Number((db.prepare('SELECT COUNT(*) AS count FROM vv_users').get() as any).count);
+}
+
+function countRows(db: DatabaseSync, sql: string): number {
+  return Number((db.prepare(sql).get() as any).n || 0);
 }
 
 async function sendRegistrationOtp(email: string, ip: string) {
@@ -467,6 +499,133 @@ await it('an existing Supabase email is updated, not duplicated', async () => {
   assert.equal(payload.profile.id, '00000000-0000-4000-8000-000000000001');
   assert.equal(providerCalls.supabaseCreate, 0);
   assert.equal(providerCalls.supabaseUpdate, 1);
+  assert.equal(userCount(db), 1);
+});
+
+await it('a confirmed Supabase identity is rejected end-to-end without password or D1 linkage', async () => {
+  resetProviders('ok', [
+    {
+      id: '00000000-0000-4000-8000-000000000002',
+      email: 'confirmed-duplicate@example.invalid',
+      email_confirmed_at: '2026-01-01T00:00:00Z',
+    },
+  ]);
+  const { db, env } = await sendRegistrationOtp('confirmed-duplicate@example.invalid', '10.8.1.1');
+  const verify = await verifyOtp(
+    verifyContext(env, 'confirmed-duplicate@example.invalid', capturedOtp(), '10.8.1.2')
+  );
+  const payload = await bodyPayload(verify);
+
+  assert.equal(verify.status, 409);
+  assert.equal(payload.code, 'ACCOUNT_ALREADY_EXISTS');
+  assert.equal(providerCalls.supabaseCreate, 0);
+  assert.equal(providerCalls.supabaseUpdate, 0);
+  assert.equal(userCount(db), 0);
+  assert.ok(otpRow(db, 'confirmed-duplicate@example.invalid')?.consumed_at);
+});
+
+await it('an authoritative privileged profile role blocks registration OTP overwrite', async () => {
+  resetProviders(
+    'ok',
+    [{ id: 'profile-privileged-uid', email: 'profile-privileged@example.invalid' }],
+    { 'profile-privileged-uid': 'super_admin' }
+  );
+  const { db, env } = await sendRegistrationOtp('profile-privileged@example.invalid', '10.8.2.1');
+  const verify = await verifyOtp(
+    verifyContext(env, 'profile-privileged@example.invalid', capturedOtp(), '10.8.2.2')
+  );
+  const payload = await bodyPayload(verify);
+
+  assert.equal(verify.status, 409);
+  assert.equal(payload.code, 'ACCOUNT_ALREADY_EXISTS');
+  assert.equal(providerCalls.supabaseProfileReads, 1);
+  assert.equal(providerCalls.supabaseCreate, 0);
+  assert.equal(providerCalls.supabaseUpdate, 0);
+  assert.equal(userCount(db), 0);
+});
+
+await it('a privileged D1 row is never relinked to a new Supabase identity', async () => {
+  resetProviders('ok');
+  const { db, env } = await sendRegistrationOtp('d1-admin@example.invalid', '10.8.3.1');
+  db.prepare(
+    `INSERT INTO vv_users (id, auth_provider, auth_subject, email, full_name, role, status)
+     VALUES (?, 'supabase', ?, ?, ?, 'admin', 'active')`
+  ).run('legacy-admin-id', 'legacy-admin-subject', 'd1-admin@example.invalid', 'Legacy Admin');
+
+  const verify = await verifyOtp(
+    verifyContext(env, 'd1-admin@example.invalid', capturedOtp(), '10.8.3.2')
+  );
+  const payload = await bodyPayload(verify);
+  const row = db.prepare('SELECT id, auth_subject, role FROM vv_users WHERE id = ?').get('legacy-admin-id') as any;
+
+  assert.equal(verify.status, 409);
+  assert.equal(payload.code, 'IDENTITY_CONFLICT');
+  assert.equal(providerCalls.supabaseCreate, 0);
+  assert.equal(row.auth_subject, 'legacy-admin-subject');
+  assert.equal(row.role, 'admin');
+});
+
+await it('ambiguous D1 email rows fail closed without attaching to either identity', async () => {
+  resetProviders('ok');
+  const { db, env } = await sendRegistrationOtp('ambiguous-d1@example.invalid', '10.8.4.1');
+  for (const suffix of ['a', 'b']) {
+    db.prepare(
+      `INSERT INTO vv_users (id, auth_provider, auth_subject, email, full_name, role, status)
+       VALUES (?, 'supabase', ?, ?, ?, 'customer', 'active')`
+    ).run(`ambiguous-${suffix}`, `subject-${suffix}`, 'ambiguous-d1@example.invalid', 'Ambiguous');
+  }
+
+  const verify = await verifyOtp(
+    verifyContext(env, 'ambiguous-d1@example.invalid', capturedOtp(), '10.8.4.2')
+  );
+  const payload = await bodyPayload(verify);
+
+  assert.equal(verify.status, 409);
+  assert.equal(payload.code, 'IDENTITY_CONFLICT');
+  assert.equal(providerCalls.supabaseCreate, 0);
+  assert.equal(
+    countRows(db, "SELECT COUNT(*) AS n FROM vv_users WHERE email = 'ambiguous-d1@example.invalid'"),
+    2
+  );
+});
+
+await it('concurrent verification claims one OTP and provisions exactly one identity', async () => {
+  resetProviders('ok');
+  const { db, env } = await sendRegistrationOtp('concurrent@example.invalid', '10.8.5.1');
+  const otp = capturedOtp();
+  const responses = await Promise.all([
+    verifyOtp(verifyContext(env, 'concurrent@example.invalid', otp, '10.8.5.2')),
+    verifyOtp(verifyContext(env, 'concurrent@example.invalid', otp, '10.8.5.3')),
+  ]);
+  const statuses = responses.map((response) => response.status).sort();
+
+  assert.deepEqual(statuses, [200, 409]);
+  assert.equal(providerCalls.supabaseCreate, 1);
+  assert.equal(userCount(db), 1);
+});
+
+await it('client-supplied purpose and role cannot convert registration into a privileged flow', async () => {
+  resetProviders('ok');
+  const { db, env } = await sendRegistrationOtp('override@example.invalid', '10.8.6.1');
+  const verify = await verifyOtp(
+    postContext(
+      env,
+      {
+        email: 'override@example.invalid',
+        otp: capturedOtp(),
+        password: 'SyntheticPass123!',
+        purpose: 'recovery',
+        requestedRole: 'shop_owner',
+        metadata: { role: 'super_admin' },
+      },
+      '10.8.6.2'
+    )
+  );
+  const payload = await bodyPayload(verify);
+
+  assert.equal(verify.status, 200);
+  assert.equal(payload.purpose, 'registration');
+  assert.equal(payload.profile.role, 'customer');
   assert.equal(userCount(db), 1);
 });
 

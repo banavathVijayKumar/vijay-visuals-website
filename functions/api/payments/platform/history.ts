@@ -18,6 +18,14 @@ function publicPaymentNotes(raw: unknown): Record<string, unknown> {
       'buyerName',
       'buyerEmail',
       'buyerPhone',
+      'gstRegistrationStatus',
+      'gstPercent',
+      'gstAmountInr',
+      'gstin',
+      'gstCharged',
+      'taxDocumentType',
+      'taxNote',
+      'noInputTaxCredit',
     ];
     const safe: Record<string, unknown> = {};
     for (const key of allowed) {
@@ -29,9 +37,9 @@ function publicPaymentNotes(raw: unknown): Record<string, unknown> {
   }
 }
 
-function publicPaymentRow(row: Record<string, any>): Record<string, unknown> {
+export function publicPaymentRow(row: Record<string, any>): Record<string, unknown> {
   const storedOrder = String(row.razorpay_order_id || '');
-  const cashfreeOrderId = storedOrder.startsWith('cf_') ? storedOrder.slice(3) : storedOrder;
+  const gatewayOrderId = storedOrder.startsWith('cf_') ? storedOrder.slice(3) : storedOrder;
   // Legacy Razorpay-named columns are schema compatibility fields. They are
   // never emitted as gateway labels or provider secrets in customer/admin APIs.
   const {
@@ -41,10 +49,22 @@ function publicPaymentRow(row: Record<string, any>): Record<string, unknown> {
     razorpay_mode: legacyMode,
     ...rest
   } = row;
+  const amountInr =
+    row.amount_inr === null || row.amount_inr === undefined || row.amount_inr === ''
+      ? null
+      : Number(row.amount_inr);
+
   return {
     ...rest,
-    cashfreeOrderId,
-    cashfreePaymentId: String(row.razorpay_payment_id || ''),
+    // D1 columns are snake_case; keep them for compatibility and emit the
+    // camelCase fields the dashboard types actually consume.
+    amountInr: typeof amountInr === 'number' && Number.isFinite(amountInr) ? amountInr : null,
+    planName: String(row.plan_name || ''),
+    receiptNumber: String(row.receipt || ''),
+    createdAt: String(row.created_at || ''),
+    signatureVerified: Number(row.signature_verified) === 1,
+    gatewayOrderId,
+    gatewayPaymentId: String(row.razorpay_payment_id || ''),
     gatewayMode: String(legacyMode || '').toLowerCase() === 'live' ? 'production' : 'sandbox',
     refundStatus: String(row.refund_id || '') ? 'refunded' : null,
     notes: publicPaymentNotes(notesJson),

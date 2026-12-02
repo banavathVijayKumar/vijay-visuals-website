@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -10,14 +10,24 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { BUSINESS_CATEGORIES, CONTACT_INFO, getI18n, type Lang } from '../data/content';
+import {
+  BUSINESS_CATEGORIES,
+  CONTACT_INFO,
+  formatMoneyFromInr,
+  getI18n,
+  INDICATIVE_FX_DISCLOSURE,
+  type CurrencyCode,
+  type Lang,
+} from '../data/content';
 import { categoryForTemplate } from '../data/demoBuilder';
 import { getDemoStorefront } from '../data/demo';
 import { PackagePurchaseGuide } from './PackagePurchaseGuide';
-import { getProposedTemplatePrice, formatInr } from '../lib/customerPricing';
+import { RazorpayTestCheckout } from './RazorpayTestCheckout';
+import { getProposedTemplatePrice, formatInr, templatePriceTier, TEMPLATE_TIER_BASIC_PRICE, TEMPLATE_TIER_STANDARD_PRICE, TEMPLATE_TIER_PROFESSIONAL_PRICE, TEMPLATE_TIER_PREMIUM_PRICE, TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE } from '../lib/customerPricing';
 import { DEMO_STORE_TEMPLATE_MAP } from '../lib/templateTransfer';
 import { TEMPLATE_CLAIM_DISCLOSURE, TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
+import { apiFetch } from '../lib/api';
 import {
   TEMPLATE_PURCHASE_DETAILS,
   TEMPLATE_PURCHASE_EXCLUSIONS,
@@ -32,8 +42,14 @@ import type { PlatformPlanRecord } from '../types/platform';
 interface TemplateMarketplaceProps {
   plans: PlatformPlanRecord[];
   lang?: Lang;
+  /** Display-only preference. INR remains the authoritative checkout currency. */
+  currency?: CurrencyCode;
+  fxRates?: Record<string, number> | null;
+  fxSource?: string | null;
   onUseTemplate: (templateId: string) => void;
   onOpenStorefront: (slug: string) => void;
+  onOpenCineBharat?: () => void;
+  onOpenCineBharatDemo?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -47,6 +63,15 @@ for (const [slug, templateId] of Object.entries(DEMO_STORE_TEMPLATE_MAP)) {
 }
 
 const templateThumbnail = (template: BusinessTemplate): string => getTemplateVisual(template.id).hero;
+
+function templatePlanCode(templateId: string): string {
+  const normalized = String(templateId || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return normalized ? `tpl-${normalized}` : '';
+}
 
 interface CustomerPriceDisplay {
   label: string;
@@ -89,27 +114,76 @@ function customerPriceDisplay(templateId: string, server: TemplatePriceView): Cu
   };
 }
 
+/** Small, clearly labeled secondary amount. Never used for checkout or API payloads. */
+function IndicativeAmount({
+  amountInr,
+  currency,
+  fxRates,
+  fxSource,
+}: {
+  amountInr: number;
+  currency: CurrencyCode;
+  fxRates: Record<string, number> | null;
+  fxSource?: string | null;
+}) {
+  const rate = fxRates?.[currency];
+  if (currency === 'INR' || !rate || rate <= 0 || !Number.isFinite(amountInr)) return null;
+  return (
+    <p className="mt-0.5 text-[9px] leading-relaxed text-[#8E8EA2]">
+      {formatMoneyFromInr(amountInr, currency, fxRates)} · {INDICATIVE_FX_DISCLOSURE} · via {fxSource || 'live FX'}
+    </p>
+  );
+}
+
 export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   plans,
   lang = 'en',
+  currency = 'INR',
+  fxRates = null,
+  fxSource = null,
   onUseTemplate,
   onOpenStorefront,
+  onOpenCineBharat,
+  onOpenCineBharatDemo,
   onNotify,
 }) => {
   const t = getI18n(lang);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
+  const [tier, setTier] = useState<string | null>(null);
   const [sort, setSort] = useState<SortMode>('featured');
   const [demoOnly, setDemoOnly] = useState(false);
   const [detailTemplateId, setDetailTemplateId] = useState<string | null>(null);
   const [purchaseTemplateId, setPurchaseTemplateId] = useState<string | null>(null);
   const [preferredTemplateId, setPreferredTemplateId] = useState<string | null>(null);
+  const [ownedTemplatePlanCodes, setOwnedTemplatePlanCodes] = useState<Set<string>>(new Set());
+  const [ownedTemplatesLoaded, setOwnedTemplatesLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ ok: boolean; ownedPlanCodes: string[]; count: number }>(
+      '/api/customer/template-purchases',
+      { method: 'GET' }
+    )
+      .then((data) => {
+        if (!active || !data.ok) return;
+        setOwnedTemplatePlanCodes(new Set(data.ownedPlanCodes || []));
+        setOwnedTemplatesLoaded(true);
+      })
+      .catch(() => {
+        setOwnedTemplatesLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredTemplates = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const rows = TEMPLATES_DATA.filter((template) => {
       const broadCategory = categoryForTemplate(template.id);
       if (category !== 'all' && broadCategory !== category) return false;
+      if (tier && templatePriceTier(template.id) !== tier) return false;
       if (demoOnly && !DEMO_BY_TEMPLATE.has(template.id)) return false;
       if (!needle) return true;
       return (
@@ -161,7 +235,8 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   };
 
   const handleUseTemplate = (template: BusinessTemplate) => {
-    if (detailPrice && !detailPrice.active && detailPrice.configured) {
+    const price = describeTemplatePrice(plans, template.id);
+    if (price && !price.active && price.configured) {
       onNotify('Owner pricing is configured but this template is not active yet.');
       return;
     }
@@ -197,7 +272,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 Preview-safe purchase guidance
               </div>
               <p className="mt-2 max-w-xs leading-relaxed">
-                No template price is written, activated or charged from this page. Cashfree is the
+                No template price is written, activated or charged from this page. Razorpay is the
                 only intended platform gateway; success is shown only after server verification.
               </p>
             </div>
@@ -285,6 +360,47 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
         <div className="mb-5">
           <PhotoAttribution />
         </div>
+
+        {/* Standalone Flagship Portal Product — CineBharat (₹8,999 One-Time) */}
+        <div className="mb-8 rounded-2xl border border-[#D4AF37]/45 bg-gradient-to-br from-[#161013] via-[#101018] to-[#0D0D14] p-6 shadow-xl">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[11px] font-semibold text-[#F5E2AC]">
+                <Sparkles className="w-3.5 h-3.5" /> Standalone Flagship Cinema & Entertainment Portal
+              </span>
+              <h2 className="text-xl sm:text-2xl font-serif font-bold text-white">
+                CineBharat – Premium Movie & Entertainment Portal
+              </h2>
+              <p className="text-xs sm:text-sm text-[#B8B8C8] leading-relaxed">
+                Complete Movie Database, 0–10 Reviews & Moderation, Source-Cited Box Office Tracker, Verified OTT Calendar,
+                8-Category News CMS, 9 Regional Languages, 10-Step Guided Wizard & 7-Role Admin RBAC.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
+              <div className="text-left lg:text-right">
+                <div className="text-2xl font-bold text-[#F5E2AC]">₹8,999 One-Time</div>
+                <div className="text-[11px] text-[#9E9EB5]">Standalone Portal SKU · Owner-managed GST & approval</div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenCineBharatDemo?.()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#D4AF37]/50 text-xs font-semibold text-[#F5E2AC] hover:bg-[#1E1A12]"
+                >
+                  <Eye className="w-3.5 h-3.5" /> View Live Demo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenCineBharat?.()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
+                >
+                  Details & Purchase <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div className="mb-5 flex items-center justify-between text-xs text-[#8E8EA2]">
           <span>Showing {filteredTemplates.length} of {TEMPLATES_DATA.length} templates</span>
           <span>Demo availability is shown per template</span>
@@ -335,7 +451,45 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                             <span className="rounded border border-[#D4AF37]/70 bg-[#08080A]/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
                               SAMPLE
                             </span>
-                          </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2" aria-label="Template price tiers">
+            <button
+              type="button"
+              onClick={() => setTier(null)}
+              className={`rounded-full border px-3 py-1.5 text-[11px] ${
+                tier === null
+                  ? 'border-[#D4AF37] bg-[#D4AF37] text-[#08080A] font-semibold'
+                  : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
+              }`}
+            >
+              All Tiers
+            </button>
+            {[
+              { id: 'basic', label: 'Basic', price: TEMPLATE_TIER_BASIC_PRICE, color: '#10B981' },
+              { id: 'standard', label: 'Standard', price: TEMPLATE_TIER_STANDARD_PRICE, color: '#3B82F6' },
+              { id: 'professional', label: 'Professional', price: TEMPLATE_TIER_PROFESSIONAL_PRICE, color: '#8B5CF6' },
+              { id: 'premium', label: 'Premium', price: TEMPLATE_TIER_PREMIUM_PRICE, color: '#F59E0B' },
+              { id: 'advanced-ecommerce', label: 'Adv. E-Commerce', price: TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE, color: '#EF4444' },
+            ].map((t) => {
+              const count = TEMPLATES_DATA.filter((template) => templatePriceTier(template.id) === t.id).length;
+              if (count === 0) return null;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTier(t.id)}
+                  className={`rounded-full border px-3 py-1.5 text-[11px] ${
+                    tier === t.id
+                      ? `border-[#D4AF37] bg-[#D4AF37] text-[#08080A] font-semibold`
+                      : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
+                  }`}
+                >
+                  {t.label} (₹{t.price}) · {count}
+                </button>
+              );
+            })}
+          </div>
                           <p className="mt-0.5 truncate text-[9px] text-[#E8E8F2]">{visual.headline}</p>
                           <span className="mt-1 inline-block rounded bg-black/65 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2]">
                             Sample business · demo only
@@ -350,6 +504,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                         />
                         {template.badge || template.category}
                       </span>
+                      {templatePriceTier(template.id) && (
+                        <span
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D4AF37]/40 bg-[#08080A]/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#D4AF37]"
+                        >
+                          ₹{getProposedTemplatePrice(template.id)?.priceInr} one-time
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="flex flex-1 flex-col gap-3 p-4">
@@ -376,6 +537,12 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                           {display.label}
                         </span>
                       </div>
+                      <IndicativeAmount
+                        amountInr={getProposedTemplatePrice(template.id)?.priceInr || price.priceInr || 0}
+                        currency={currency}
+                        fxRates={fxRates}
+                        fxSource={fxSource}
+                      />
                       <p className="text-[10px] leading-relaxed text-[#858599]">SKU {getProposedTemplatePrice(template.id)?.sku}</p>
                       <p className={`text-[10px] leading-relaxed ${display.conflict ? 'text-amber-300' : 'text-[#8E8EA2]'}`}>
                         {display.note}
@@ -399,16 +566,27 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                         <button
                           type="button"
                           onClick={() => {
+                            const planCode = templatePlanCode(template.id);
+                            if (ownedTemplatePlanCodes.has(planCode)) {
+                              onNotify('You already own this template. It is available in your dashboard.');
+                              return;
+                            }
                             if (display.purchasable) openPurchase(template.id);
                             else setDetailTemplateId(template.id);
                           }}
                           className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11px] font-bold ${
-                            display.purchasable
-                              ? 'bg-gold-gradient text-[#08080A]'
-                              : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                            ownedTemplatePlanCodes.has(templatePlanCode(template.id))
+                              ? 'border border-[#2B2B3C] bg-[#101018] text-[#8E8EA2] cursor-not-allowed opacity-60'
+                              : display.purchasable
+                                ? 'bg-gold-gradient text-[#08080A]'
+                                : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
                           }`}
                         >
-                          {display.purchasable ? (
+                          {ownedTemplatePlanCodes.has(templatePlanCode(template.id)) ? (
+                            <>
+                              Already Owned
+                            </>
+                          ) : display.purchasable ? (
                             <>
                               Buy / Customize
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -440,6 +618,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
       <PackagePurchaseGuide
         plans={plans}
         lang={lang}
+        currency={currency}
+        fxRates={fxRates}
+        fxSource={fxSource}
         preferredTemplateId={preferredTemplateId}
         onUseTemplate={(templateId) => handleUseTemplate(TEMPLATES_DATA.find((item) => item.id === templateId) || TEMPLATES_DATA[0])}
         onNotify={onNotify}
@@ -512,6 +693,12 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <DetailCard title="One-time price">
                 <p className="text-lg font-bold text-[#ECC86A]">{detailDisplay?.label}</p>
+                <IndicativeAmount
+                  amountInr={getProposedTemplatePrice(detailTemplate.id)?.priceInr || detailPrice.priceInr || 0}
+                  currency={currency}
+                  fxRates={fxRates}
+                  fxSource={fxSource}
+                />
                 <p className="mt-1 text-[10px] text-[#8E8EA2]">
                   SKU: {getProposedTemplatePrice(detailTemplate.id)?.sku || detailPrice.code}
                 </p>
@@ -571,6 +758,12 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  const planCode = templatePlanCode(detailTemplate.id);
+                  if (ownedTemplatePlanCodes.has(planCode)) {
+                    onNotify('You already own this template. It is available in your dashboard.');
+                    setDetailTemplateId(null);
+                    return;
+                  }
                   if (detailDisplay?.purchasable) {
                     openPurchase(detailTemplate.id);
                     setDetailTemplateId(null);
@@ -582,17 +775,16 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   onNotify('Activation request prepared. No purchase, price or charge was created.');
                 }}
                 className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-xs font-bold ${
-                  detailDisplay?.purchasable
-                    ? 'bg-gold-gradient text-[#08080A]'
-                    : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                  ownedTemplatePlanCodes.has(templatePlanCode(detailTemplate.id))
+                    ? 'border border-[#2B2B3C] bg-[#101018] text-[#8E8EA2] cursor-not-allowed opacity-60'
+                    : detailDisplay?.purchasable
+                      ? 'bg-gold-gradient text-[#08080A]'
+                      : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
                 }`}
               >
-                {detailDisplay?.purchasable ? (
-                  <CreditCard className="w-3.5 h-3.5" />
-                ) : (
-                  <AlertCircle className="w-3.5 h-3.5" />
-                )}
-                {detailDisplay?.purchasable
+                {ownedTemplatePlanCodes.has(templatePlanCode(detailTemplate.id)) ? (
+                  'Already Owned'
+                ) : detailDisplay?.purchasable
                   ? 'Buy Template / Customize This Design'
                   : 'Request Activation / Owner Review'}
               </button>
@@ -653,13 +845,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8E8EA2]">Applicable configured tax</dt>
                   <dd className="text-right text-white">
-                    {purchaseDisplay.purchasable ? 'Shown by the server Cashfree order' : 'Not available until activation'}
+                    {purchaseDisplay.purchasable ? 'Shown by the server Razorpay order' : 'Not available until activation'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#8E8EA2]">Final payable amount</dt>
                   <dd className="text-right font-semibold text-[#ECC86A]">
-                    {purchaseDisplay.purchasable ? 'Shown before Cashfree payment' : 'No payment available yet'}
+                    {purchaseDisplay.purchasable ? 'Shown before Razorpay Test order' : 'No payment available yet'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3">
@@ -676,9 +868,30 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 </div>
               </dl>
               <p className="mt-3 text-[10px] leading-relaxed text-[#858599]">
-                Cashfree is the only intended platform gateway. Success is shown only after genuine
-                server-side verification. Razorpay is not used.
+                Razorpay is the only intended platform gateway for Production payments. Preview
+                platform checkout offers Razorpay Test Mode only; no new Razorpay platform
+                checkout is offered in this build. Success is shown only after genuine server-side
+                verification.
               </p>
+            </div>
+
+            <div className="mt-4">
+              <RazorpayTestCheckout
+                planCode={purchaseServerPrice.code}
+                itemName={purchaseTemplate.name}
+                purpose="website_purchase"
+                disabled={!purchaseDisplay.purchasable}
+                disabledReason={
+                  purchaseServerPrice.active
+                    ? 'This template price conflicts with the Owner-approved schedule. Owner review is required.'
+                    : `Template SKU ${purchaseServerPrice.code} is not active in the server catalogue yet.`
+                }
+                onVerified={() =>
+                  onNotify(
+                    'Razorpay Test signature verified. Template entitlement remains pending until the verified server webhook; do not pay again.'
+                  )
+                }
+              />
             </div>
 
             <div className="mt-5 grid gap-4 md:grid-cols-2">
@@ -704,8 +917,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
             <div className="mt-6 rounded-lg border border-amber-500/30 bg-amber-950/15 p-4 text-[11px] leading-relaxed text-[#D8C7A5]">
               This is not a hosted, published, fully developed website by itself. Domain, hosting,
               gateway, custom development and ongoing maintenance are separate unless explicitly
-              included in an approved package or proposal. Cashfree is the only intended platform
-              gateway and success is shown only after server verification.
+              included in an approved package or proposal. Preview checkout uses Razorpay Test Mode
+              only; Razorpay remains for historical records and customer-owned storefront gateways.
+              Success is shown only after server verification.
             </div>
 
             <div className="mt-6 flex flex-col gap-2 border-t border-[#20202E] pt-4 sm:flex-row">
@@ -895,6 +1109,7 @@ const SampleWebsitePreview: React.FC<{
           alt={`${templateName} category-specific hero sample`}
           width={1200}
           height={675}
+          loading="lazy"
           decoding="async"
           className="absolute inset-0 h-full w-full object-cover opacity-90"
         />
@@ -907,6 +1122,7 @@ const SampleWebsitePreview: React.FC<{
               alt={`Sample logo for ${templateName}`}
               width={48}
               height={48}
+              loading="lazy"
               decoding="async"
               className="h-11 w-11 shrink-0 rounded-lg border border-white/25 bg-black/50 object-cover"
             />

@@ -105,7 +105,6 @@ function makeEnv(d1: D1Database, configured: boolean): CloudflareEnv {
     DB: d1,
     SUPABASE_URL: 'https://supabase.invalid',
     SUPABASE_ANON_KEY: 'anon-local-test-key',
-    CASHFREE_ENV: 'sandbox',
     PLATFORM_ENQUIRY_TENANT_SLUG: 'wa-shop',
     ...(configured
       ? {

@@ -8,7 +8,6 @@
 // ============================================================================
 
 import assert from 'node:assert';
-import { createHmac } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -42,7 +41,6 @@ import {
   onRequestGet as platformNotificationsGet,
   onRequestPost as platformNotifications,
 } from '../functions/api/platform/notifications';
-import { onRequestPost as cashfreeWebhook } from '../functions/api/webhooks/cashfree';
 import { onRequest as tenantMiddleware } from '../functions/_middleware';
 import { CloudflareEnv, D1Database, PagesContext } from '../functions/api/_shared';
 import { buildPublicTrackingResponse } from '../src/lib/publicTracking';
@@ -1296,92 +1294,6 @@ async function runWhiteLabelTests(): Promise<void> {
     assert.equal(body.logs.length, 1);
     assert.equal(JSON.stringify(body).includes('482913'), false);
     assert.match(body.logs[0].message_preview, /redacted/i);
-  });
-
-  await it('signed Cashfree store-order webhook uses the validated URL and tenant receipts only', async () => {
-    const { d1, db } = createD1();
-    seedPublication(db, { websiteId: 'web-cf', slug: 'cf-store', businessName: 'Tenant A' });
-    seedVerifiedDomain(db, 'web-cf', 'shop.tenant-a.test');
-    db.prepare(
-      `INSERT INTO store_orders
-        (order_number, website_id, owner_id, customer_name, customer_email, customer_phone,
-         total_inr, payment_status, gateway_order_id)
-       VALUES ('CF-1001', 'web-cf', 'auth-owner', 'Asha Rao', 'asha@example.invalid',
-         '9876543210', 199, 'pending', 'cf_order_store_1001')`
-    ).run();
-    const secret = 'local-webhook-secret';
-    const env = coreEnv(d1, {
-      CASHFREE_WEBHOOK_SECRET: secret,
-      CASHFREE_CLIENT_ID: 'local-cashfree-client-id',
-      CASHFREE_CLIENT_SECRET: 'local-cashfree-client-secret',
-      RESEND_API_KEY: 'local-resend-key',
-      RESEND_VERIFIED_SENDER_DOMAINS: 'shop.tenant-a.test',
-      WHATSAPP_CLOUD_API_TOKEN: 'local-wa-token',
-      WHATSAPP_PHONE_NUMBER_ID: 'local-phone-id',
-      WHATSAPP_PAYMENT_TEMPLATE_NAME: 'payment_confirmed',
-      WHATSAPP_PAYMENT_TEMPLATE_LANGUAGE: 'en',
-    });
-
-    const payload = {
-      type: 'PAYMENT_SUCCESS_WEBHOOK',
-      data: {
-        order: { order_id: 'cf_order_store_1001', order_amount: 199, order_currency: 'INR' },
-        payment: {
-          cf_payment_id: 90001,
-          payment_status: 'SUCCESS',
-          payment_amount: 199,
-          payment_currency: 'INR',
-          payment_time: '2026-11-25T10:00:00Z',
-        },
-        customer_details: {
-          customer_name: 'Asha Rao',
-          customer_email: 'asha@example.invalid',
-          customer_phone: '9876543210',
-        },
-      },
-    };
-    const rawBody = JSON.stringify(payload);
-    const timestamp = String(Date.now());
-    const signature = createHmac('sha256', secret).update(`${timestamp}${rawBody}`).digest('base64');
-    resendPayload = null;
-    whatsappPayload = null;
-
-    const response = await cashfreeWebhook({
-      request: new Request('https://preview.example.test/api/webhooks/cashfree', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-webhook-signature': signature,
-          'x-webhook-timestamp': timestamp,
-        },
-        body: rawBody,
-      }),
-      env,
-      params: {},
-      next: async () => new Response(null, { status: 204 }),
-    });
-    assert.equal(response.status, 200);
-    const paid = db.prepare(
-      "SELECT payment_status, gateway_payment_id FROM store_orders WHERE order_number = 'CF-1001'"
-    ).get() as any;
-    assert.equal(paid.payment_status, 'paid');
-    assert.equal(paid.gateway_payment_id, '90001');
-
-    assert.ok(resendPayload);
-    assert.equal(resendPayload.from, 'Tenant A <notifications@shop.tenant-a.test>');
-    assert.equal(String(resendPayload.html).includes('https://shop.tenant-a.test/site/cf-store'), true);
-    assert.equal(String(resendPayload.html).includes('VIJAY VISUALS'), false);
-    assert.ok(whatsappPayload);
-    assert.equal(
-      JSON.stringify(whatsappPayload.body).includes('https://shop.tenant-a.test/site/cf-store'),
-      true
-    );
-    assert.equal(JSON.stringify(whatsappPayload.body).includes('VIJAY VISUALS'), false);
-    const emailLog = db.prepare(
-      "SELECT message_preview, error_detail FROM notification_logs WHERE event_type = 'payment_confirmed' ORDER BY id DESC LIMIT 1"
-    ).get() as any;
-    assert.ok(emailLog);
-    assert.equal(String(emailLog.message_preview).includes('VIJAY VISUALS'), false);
   });
 }
 

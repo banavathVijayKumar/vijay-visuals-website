@@ -101,7 +101,7 @@ db.prepare(
      shipping_inr, total_inr, payment_method, payment_status, order_status)
    VALUES (10, 'VV-POD-10', 'site-1', 'owner-1', 'customer-1', 'Customer Name', '9000000000',
      'customer@local.invalid', 'Address', '[]', 1000, 0, 0, 0, 1000,
-     'cashfree_online', 'paid', 'out_for_delivery')`
+      'razorpay_online', 'paid', 'out_for_delivery')`
 ).run();
 db.prepare(
   `INSERT INTO delivery_assignments

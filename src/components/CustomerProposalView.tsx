@@ -2,7 +2,7 @@
 // VIJAY VISUALS — CUSTOMER ONLINE PROPOSAL VIEW (/proposal/:token)
 // Allows customers to view their bespoke digital proposal, interact with
 // their future website preview, download the luxury A4 PDF, compare packages,
-// and approve with direct Cashfree payment handoff.
+// and approve the customer proposal.
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
@@ -24,7 +24,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { initiateCashfreeStorefrontCheckout } from '../lib/cashfreeClient';
+
 import { printOrDownloadProposalPdf, ProposalRecord } from '../lib/proposalPdfGenerator';
 import { BusinessFuturePreview } from './BusinessFuturePreview';
 
@@ -81,50 +81,11 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
     if (token) loadProposal();
   }, [token]);
 
-  const handlePaymentCheckout = async (targetProposal?: any) => {
-    const p = targetProposal || proposal;
-    if (!p || paying) return;
-
-    const proposalExpired = Boolean(
-      p.isExpired ||
-      (p.expires_at && new Date(p.expires_at).getTime() < Date.now())
-    );
-    if (proposalExpired) {
-      onNotify('This proposal has expired. Please contact Vijay Visuals to renew.');
-      return;
-    }
-
+  const handlePaymentCheckout = async () => {
+    if (paying) return;
     setPaying(true);
-    try {
-      const checkoutRes = await apiFetch<{
-        paymentSessionId: string;
-        orderId: string;
-        environment: 'sandbox' | 'production';
-        amountInr: number;
-      }>(`/api/proposals/${p.id}/checkout`, {
-        method: 'POST',
-        body: JSON.stringify({ token }),
-      });
-
-      if (checkoutRes.paymentSessionId && checkoutRes.orderId) {
-        await initiateCashfreeStorefrontCheckout({
-          paymentSessionId: checkoutRes.paymentSessionId,
-          orderId: checkoutRes.orderId,
-          environment: checkoutRes.environment,
-          onSuccess: () => {
-            onNotify('Payment authorized and verified! Onboarding kickoff initiated.');
-            loadProposal();
-          },
-          onError: (payErr) => {
-            onNotify(`Payment notice: ${payErr.message}`);
-          },
-        });
-      }
-    } catch (checkErr: any) {
-      onNotify(`Payment checkout notice: ${checkErr.message}`);
-    } finally {
-      setPaying(false);
-    }
+    onNotify('Online payments are temporarily unavailable. Please contact Vijay Visuals for payment options.');
+    setPaying(false);
   };
 
   const handleApprove = async () => {
@@ -157,10 +118,10 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
 
       setProposal(res.proposal);
       setApproveModalOpen(false);
-      onNotify(`Proposal approved for the ${selectedTier} Package! Launching Cashfree Checkout...`);
+      onNotify(`Proposal approved for the ${selectedTier} Package. Online payments are temporarily unavailable.`);
 
-      // Initiate Cashfree checkout handoff
-      await handlePaymentCheckout(res.proposal);
+      // Online payment is currently disabled.
+      await handlePaymentCheckout();
     } catch (err: any) {
       onNotify(err?.message || 'Failed to approve proposal.');
     } finally {
@@ -415,7 +376,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                 onClick={() => handlePaymentCheckout()}
                 className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold shrink-0 transition-colors disabled:opacity-50"
               >
-                {paying ? 'Launching Cashfree...' : 'Pay via Cashfree'}
+                {paying ? 'Payment unavailable' : 'Online Payment Unavailable'}
               </button>
             </div>
           ) : isDeclined ? (
@@ -492,7 +453,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                     { name: '2. Mobile Responsive Architecture', individualValueInr: 800, whatItDoes: 'Fluid adaptation across smartphones, tablets, and desktops', customerBenefit: 'Fluid, responsive browsing across iOS and Android' },
                     { name: '3. Product Catalog and Categories', individualValueInr: 1000, whatItDoes: 'Organized product showcase with prices, variants, photos, descriptions', customerBenefit: 'Clear offerings and menu pricing' },
                     { name: '4. Shopping Cart and Checkout', individualValueInr: 1000, whatItDoes: 'Real-time item additions, instant quantity updates, promo coupons', customerBenefit: 'Minimizes abandoned carts and purchase friction' },
-                    { name: '5. Cashfree Payment Integration', individualValueInr: 1000, whatItDoes: 'UPI (GPay/PhonePe/Paytm), Dynamic QR, Cards, Net Banking', customerBenefit: 'Direct, secure bank settlements with server-side verification' },
+                    { name: '5. Online Payment Integration (activation pending)', individualValueInr: 1000, whatItDoes: 'UPI (GPay/PhonePe/Paytm), Dynamic QR, Cards, Net Banking', customerBenefit: 'Direct, secure bank settlements with server-side verification' },
                     { name: '6. Business Owner Dashboard (Self-Editing)', individualValueInr: 1000, whatItDoes: 'Self-editing portal to edit products, prices, banners, orders', customerBenefit: 'Complete operational independence — zero developer fees' },
                     { name: '7. WhatsApp Integration', individualValueInr: 400, whatItDoes: 'Click-to-chat WhatsApp inquiry & instant order alerts', customerBenefit: 'Direct personal customer relationship' },
                     { name: '8. Basic SEO Setup', individualValueInr: 500, whatItDoes: 'Search-friendly meta tags, sitemap.xml, local city targeting', customerBenefit: 'Helps local customers find you on Google' },
@@ -561,7 +522,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                     <div>✓ Custom Premium Website Design</div>
                     <div>✓ All 9 Core Features Included</div>
                     <div>✓ Product Catalog & Shopping Cart</div>
-                    <div>✓ Cashfree PG (UPI / QR / Cards)</div>
+                    <div>✓ Online payment activation pending</div>
                     <div>✓ Self-Editing Business Dashboard</div>
                     <div>✓ 30 Days Free Support</div>
                     <div className="text-[11px] text-amber-300 pt-1 font-semibold">Delivery timeline quoted after scope review</div>
@@ -674,7 +635,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#B0B0C4] pt-2 border-t border-[#222234]">
                   <div>✓ Responsive design where supported</div>
-                  <div>✓ Cashfree checkout where configured</div>
+                  <div>✓ Online payment activation subject to gateway approval</div>
                   <div>✓ Core website features listed in the written scope</div>
                   <div>✓ Business Owner Dashboard (self-editing)</div>
                   <div>✓ Product catalogue and cart where configured</div>
@@ -708,7 +669,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                     onClick={() => handlePaymentCheckout()}
                     className="w-full mt-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition-colors disabled:opacity-50"
                   >
-                    {paying ? 'Launching Cashfree...' : `Pay via Cashfree (₹${totalPayable.toLocaleString('en-IN')} quoted amount)`}
+                    {paying ? 'Payment unavailable' : `Online Payment Unavailable (₹${totalPayable.toLocaleString('en-IN')} quoted amount)`}
                   </button>
                 ) : isDeclined ? (
                   <div className="w-full mt-4 py-2.5 px-3 rounded-lg bg-red-950/40 border border-red-500/40 text-red-300 text-xs text-center font-medium">
@@ -845,7 +806,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                   <div className="p-3 rounded-lg border border-amber-400 bg-amber-950/30 flex items-center justify-between">
                     <div>
                       <span className="block text-xs font-bold text-amber-300">STARTER BUSINESS PACKAGE</span>
-                      <span className="block text-[10px] text-[#8E8EA2]">Includes all 9 features, dashboard & Cashfree PG</span>
+                      <span className="block text-[10px] text-[#8E8EA2]">Includes all 9 features, dashboard & online payment activation pending</span>
                     </div>
                     <span className="text-sm font-extrabold text-white">₹{devFee.toLocaleString('en-IN')}</span>
                   </div>

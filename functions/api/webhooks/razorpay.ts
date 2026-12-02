@@ -1,0 +1,434 @@
+// ============================================================================
+// POST /api/webhooks/razorpay — Preview-only Razorpay webhook processor
+// - Verifies HMAC SHA-256 on the EXACT raw body with RAZORPAY_WEBHOOK_SECRET.
+// - Strict event-id idempotency + payment-id entitlement guard.
+// - Only a verified webhook may move a ledger row to PAID / failed / refunded.
+// - Production is blocked before any secret is read or any database call is made.
+// ============================================================================
+
+import { CINEBHARAT_PLAN_CODE } from '../_planTiers';
+import type { PagesContext } from '../_shared';
+import { errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
+import { provisionCineBharatAfterPaidPayment, type ProvisionCineBharatResult } from '../cinebharat/_core';
+import {
+  hasDurableWebsitePackageEntitlement,
+  isPaidOneTimeWebsitePackage,
+  provisionPaidWebsitePackage,
+} from '../payments/_websitePackageProvisioning';
+import {
+  sendPackageActivationEmail,
+  type PackageActivationEmailResult,
+} from '../payments/_packageActivationEmail';
+import {
+  getRazorpayPreviewStatus,
+  isRazorpayRequest,
+  isRazorpayPreviewRequest,
+  verifyRazorpayWebhookSignature,
+} from '../razorpay/_shared';
+
+interface LedgerRow {
+  id: number;
+  owner_id?: string;
+  plan_code?: string;
+  website_id?: string | null;
+  billing_cycle?: string;
+  purpose?: string;
+  plan_name?: string;
+  status: string;
+  razorpay_payment_id: string | null;
+  amount_inr?: number;
+  gst_amount_inr?: number;
+  currency?: string;
+}
+
+function changesOf(result: unknown): number {
+  const changes = (result as { meta?: { changes?: number } } | undefined)?.meta?.changes;
+  return Number.isFinite(changes) ? Number(changes) : 1;
+}
+
+/**
+ * Retries the package activation email for an already-paid, already-entitled
+ * one-time package. Safe for duplicate event ids and concurrent deliveries
+ * because the email service enforces a database-level atomic send claim.
+ * Never grants an entitlement and never reverses payment state.
+ */
+async function retryActivationEmailForPaidPackage(
+  context: PagesContext,
+  ledger: LedgerRow,
+  eventType: string,
+  orderId: string,
+  paymentId: string
+): Promise<PackageActivationEmailResult | null> {
+  const isCreditEvent = eventType === 'payment.captured' || eventType === 'order.paid';
+  if (!isCreditEvent) return null;
+  if (ledger.status !== 'paid' || ledger.razorpay_payment_id !== paymentId) return null;
+  if (!ledger.owner_id || !ledger.website_id || !orderId || !paymentId) return null;
+
+  const oneTimePackage = isPaidOneTimeWebsitePackage({
+    entityType: 'platform_package',
+    purpose: ledger.purpose,
+    billingCycle: ledger.billing_cycle,
+    planCode: ledger.plan_code,
+  });
+  if (!oneTimePackage) return null;
+
+  const hasEntitlement = await hasDurableWebsitePackageEntitlement(context.env, {
+    websiteId: ledger.website_id,
+    ownerId: ledger.owner_id,
+    planCode: ledger.plan_code || '',
+    razorpayPaymentId: paymentId,
+    platformPaymentId: ledger.id,
+  });
+  if (!hasEntitlement) return null;
+
+  const appBaseUrl =
+    String(context.env.APP_BASE_URL || '').trim() ||
+    new URL(context.request.url).origin;
+  return sendPackageActivationEmail(context.env, {
+    ownerId: ledger.owner_id,
+    websiteId: ledger.website_id,
+    platformPaymentId: ledger.id,
+    orderId,
+    paymentId,
+    planCode: ledger.plan_code || '',
+    planName: ledger.plan_name || ledger.plan_code || 'Vijay Visuals Package',
+    amountInr: Number(ledger.amount_inr || 0),
+    gstAmountInr: Number(ledger.gst_amount_inr || 0),
+    appBaseUrl,
+  });
+}
+
+export async function onRequestPost(context: PagesContext): Promise<Response> {
+  if (!isRazorpayRequest(context.env, context.request)) {
+    return errorJson('Razorpay webhook is unavailable on this host.', 410);
+  }
+
+  const status = getRazorpayPreviewStatus(context.env);
+  if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
+    return json({ status: 'test_key_blocked', message: 'Test keys are blocked in Production.' }, 410);
+  }
+  if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
+    return json({ status: 'setup_required', message: status.message }, 503);
+  }
+  if (!context.env.DB) {
+    return errorJson('Database binding is not configured.', 503);
+  }
+
+  const signatureHeader = (context.request.headers.get('x-razorpay-signature') || '').trim();
+  if (!signatureHeader) {
+    return errorJson('Missing x-razorpay-signature header.', 401);
+  }
+
+  const rawBody = await context.request.text();
+  const signatureValid = await verifyRazorpayWebhookSignature(
+    context.env,
+    rawBody,
+    signatureHeader
+  );
+  if (!signatureValid) {
+    return errorJson('Invalid Razorpay webhook signature.', 401);
+  }
+
+  let event: Record<string, unknown>;
+  try {
+    event = JSON.parse(rawBody) as Record<string, unknown>;
+  } catch {
+    return errorJson('Invalid Razorpay webhook JSON payload.', 400);
+  }
+
+  const eventType = sanitizeText(String(event.event || 'unknown'), 80) || 'unknown';
+  const paymentEntity = (event?.payload as Record<string, unknown> | undefined)?.payment as
+    | Record<string, unknown>
+    | undefined;
+  const paymentDetails = paymentEntity?.entity as Record<string, unknown> | undefined;
+  const orderEntity = ((event?.payload as Record<string, unknown> | undefined)?.order as
+    | Record<string, unknown>
+    | undefined)?.entity as Record<string, unknown> | undefined;
+  const orderId = sanitizeText(String(paymentDetails?.order_id || orderEntity?.id || ''), 120);
+  const paymentId = sanitizeText(String(paymentDetails?.id || ''), 120);
+  const headerEventId = (context.request.headers.get('x-razorpay-event-id') || '').trim();
+  const eventId = sanitizeText(
+    headerEventId || `${eventType}:${paymentId || orderId || 'unknown'}`,
+    200
+  );
+
+  const ledger = orderId
+    ? await context.env.DB.prepare(
+        `SELECT id, owner_id, website_id, purpose, plan_code, plan_name,
+                billing_cycle, status, razorpay_payment_id, amount_inr,
+                gst_amount_inr, currency
+         FROM platform_payments
+         WHERE razorpay_order_id = ? LIMIT 1`
+      )
+        .bind(orderId)
+        .first<LedgerRow>()
+    : null;
+
+  const isCreditEvent = eventType === 'payment.captured' || eventType === 'order.paid';
+
+  const existingEvent = await context.env.DB.prepare(
+    'SELECT event_id FROM payment_webhook_events WHERE event_id = ? LIMIT 1'
+  )
+    .bind(eventId)
+    .first<{ event_id: string }>();
+  if (existingEvent) {
+    // The same event id is a duplicate for entitlement purposes, but a failed
+    // activation email must still be retryable. The email service owns the
+    // atomic claim, so concurrent duplicates cannot send twice.
+    const activationEmail =
+      ledger && isCreditEvent
+        ? await retryActivationEmailForPaidPackage(context, ledger, eventType, orderId, paymentId)
+        : null;
+    return json({
+      ok: true,
+      duplicate: true,
+      eventId,
+      eventType,
+      reason: 'event_already_processed',
+      ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
+    });
+  }
+
+  // A different event id for the same already-paid payment must not grant the
+  // package twice. It may still retry a failed activation email, because the
+  // email helper is idempotent and never reverses entitlement/payment state.
+  // Only capture events enter this branch; refunds and failures must still reach
+  // their own ledger transitions below.
+  if (isCreditEvent && ledger?.status === 'paid' && ledger.razorpay_payment_id === paymentId) {
+    const activationEmail = await retryActivationEmailForPaidPackage(
+      context,
+      ledger,
+      eventType,
+      orderId,
+      paymentId
+    );
+    return json({
+      ok: true,
+      duplicate: true,
+      eventId,
+      eventType,
+      reason: 'payment_already_entitled',
+      ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
+    });
+  }
+
+  const insert = await context.env.DB.prepare(
+    `INSERT OR IGNORE INTO payment_webhook_events (
+      event_id, provider, event_type, flow_type, reference_id,
+      signature_verified, payload_json, processed_at
+    ) VALUES (
+      ?, 'razorpay', ?, 'platform_subscription', ?,
+      1, ?, datetime('now')
+    )`
+  )
+    .bind(
+      eventId,
+      eventType,
+      orderId,
+      JSON.stringify({ eventType, orderId, paymentId })
+    )
+    .run();
+  if (changesOf(insert) === 0) {
+    return json({ ok: true, duplicate: true, eventId, eventType, reason: 'event_already_processed' });
+  }
+
+  let entitlementApplied = false;
+  let cinebharatInstall: ProvisionCineBharatResult | null = null;
+  let activationEmail: PackageActivationEmailResult | null = null;
+  if ((eventType === 'payment.captured' || eventType === 'order.paid') && orderId && paymentId && ledger) {
+    const providerAmount = Number(paymentDetails?.amount ?? orderEntity?.amount ?? NaN);
+    const providerCurrency = sanitizeText(
+      String(paymentDetails?.currency || orderEntity?.currency || ''),
+      12
+    ).toUpperCase();
+    const providerPaymentStatus = sanitizeText(
+      String(paymentDetails?.status || ''),
+      20
+    ).toLowerCase();
+    const paymentEntityOrderId = sanitizeText(String(paymentDetails?.order_id || ''), 120);
+    const orderEntityId = sanitizeText(String(orderEntity?.id || ''), 120);
+    const ledgerAmountPaise = Number.isFinite(Number(ledger.amount_inr))
+      ? Math.round(Number(ledger.amount_inr) * 100)
+      : NaN;
+    const ledgerCurrency = sanitizeText(String(ledger.currency || 'INR'), 12).toUpperCase();
+
+    // Fail closed on a missing/malformed provider amount, currency, payment
+    // status, order binding, or owner before any PAID transition.
+    let rejectionReason = '';
+    if (!Number.isFinite(providerAmount) || providerAmount !== ledgerAmountPaise) {
+      rejectionReason = 'amount_mismatch';
+    } else if (!providerCurrency || providerCurrency !== ledgerCurrency) {
+      rejectionReason = 'currency_mismatch';
+    } else if (providerPaymentStatus && providerPaymentStatus !== 'captured') {
+      rejectionReason = 'payment_not_captured';
+    } else if (paymentEntityOrderId && orderEntityId && paymentEntityOrderId !== orderEntityId) {
+      rejectionReason = 'order_payload_mismatch';
+    } else if (!ledger.owner_id) {
+      rejectionReason = 'ledger_owner_missing';
+    }
+
+    if (rejectionReason) {
+      await context.env.DB.prepare(
+        `UPDATE payment_webhook_events
+         SET payload_json = ?
+         WHERE event_id = ?`
+      )
+        .bind(
+          JSON.stringify({ eventType, orderId, paymentId, rejectionReason }),
+          eventId
+        )
+        .run();
+      await writeAuditLog(context.env, {
+        actorId: ledger.owner_id || 'system',
+        actorRole: 'system',
+        action: 'razorpay_webhook_rejected',
+        targetType: 'platform_payments',
+        targetId: String(ledger.id),
+        details: { eventId, eventType, orderId, paymentId, reason: rejectionReason },
+      });
+      return json(
+        {
+          ok: false,
+          duplicate: false,
+          eventId,
+          eventType,
+          entitlementApplied: false,
+          reason: rejectionReason,
+          message: 'Verified webhook rejected before any entitlement transition.',
+        },
+        409
+      );
+    }
+
+    const update = await context.env.DB.prepare(
+      `UPDATE platform_payments
+       SET razorpay_payment_id = ?, signature_verified = 1, status = 'paid',
+           paid_at = datetime('now'), updated_at = datetime('now')
+       WHERE razorpay_order_id = ? AND status <> 'paid'`
+    )
+      .bind(paymentId, orderId)
+      .run();
+    entitlementApplied = changesOf(update) > 0;
+    if (entitlementApplied && ledger.plan_code === CINEBHARAT_PLAN_CODE) {
+      try {
+        cinebharatInstall = await provisionCineBharatAfterPaidPayment(context.env, {
+          orderId,
+          paymentId,
+          ownerId: ledger.owner_id,
+          source: 'razorpay_webhook',
+        });
+      } catch {
+        cinebharatInstall = { ok: false, reason: 'webhook_auto_install_deferred' };
+      }
+    } else if (entitlementApplied && ledger.website_id && ledger.owner_id) {
+      const ownerId = ledger.owner_id;
+      const websiteId = ledger.website_id;
+      let provisioningResult: Awaited<ReturnType<typeof provisionPaidWebsitePackage>> | null =
+        null;
+
+      try {
+        provisioningResult = await provisionPaidWebsitePackage(context.env, {
+          entityType: 'platform_package',
+          purpose: ledger.purpose,
+          billingCycle: ledger.billing_cycle,
+          planCode: ledger.plan_code,
+          referenceId: ledger.plan_code,
+          websiteId,
+          ownerId,
+          orderId,
+          razorpayPaymentId: paymentId,
+          platformPaymentId: ledger.id,
+          source: 'razorpay_webhook',
+          publishWebsite: false,
+        });
+      } catch (error) {
+        await writeAuditLog(context.env, {
+          actorId: ownerId,
+          actorRole: 'system',
+          action: 'package_entitlement_provision_failed',
+          targetType: 'platform_payments',
+          targetId: String(ledger.id),
+          details: {
+            orderId,
+            paymentId,
+            planCode: ledger.plan_code,
+            reason: error instanceof Error ? error.message : 'unknown',
+          },
+        });
+      }
+
+      // Email is attempted only after a durable one-time package entitlement
+      // was actually created/re-read. Recurring or non-package flows never send
+      // this package-activation mail.
+      if (
+        provisioningResult?.handled &&
+        provisioningResult.oneTimePackage &&
+        provisioningResult.entitlementId
+      ) {
+        const appBaseUrl =
+          String(context.env.APP_BASE_URL || '').trim() ||
+          new URL(context.request.url).origin;
+        try {
+          activationEmail = await sendPackageActivationEmail(context.env, {
+            ownerId,
+            websiteId,
+            platformPaymentId: ledger.id,
+            orderId,
+            paymentId,
+            planCode: ledger.plan_code || '',
+            planName: ledger.plan_name || ledger.plan_code || 'Vijay Visuals Package',
+            amountInr: Number(ledger.amount_inr || 0),
+            gstAmountInr: Number(ledger.gst_amount_inr || 0),
+            entitlementId: provisioningResult.entitlementId,
+            appBaseUrl,
+          });
+        } catch {
+          await writeAuditLog(context.env, {
+            actorId: ownerId,
+            actorRole: 'system',
+            action: 'package_activation_email_failed',
+            targetType: 'platform_payments',
+            targetId: String(ledger.id),
+            details: {
+              orderId,
+              paymentId,
+              planCode: ledger.plan_code,
+              reason: 'unexpected_exception',
+            },
+          });
+          activationEmail = { status: 'failed', reason: 'unexpected_exception' };
+        }
+      }
+    }
+  } else if (eventType === 'payment.failed' && orderId && ledger) {
+    await context.env.DB.prepare(
+      `UPDATE platform_payments
+       SET status = 'failed', updated_at = datetime('now')
+       WHERE razorpay_order_id = ? AND status = 'created'`
+    )
+      .bind(orderId)
+      .run();
+  } else if (eventType.startsWith('refund.') && orderId && ledger) {
+    await context.env.DB.prepare(
+      `UPDATE platform_payments
+       SET status = 'refunded', updated_at = datetime('now')
+       WHERE razorpay_order_id = ? AND status = 'paid'`
+    )
+      .bind(orderId)
+      .run();
+  }
+
+  return json({
+    ok: true,
+    duplicate: false,
+    eventId,
+    eventType,
+    matched: Boolean(ledger),
+    entitlementApplied,
+    ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
+    ...(cinebharatInstall ? { cinebharatInstall } : {}),
+    message: entitlementApplied
+      ? 'Verified Razorpay webhook applied the Test payment entitlement.'
+      : 'Verified Razorpay webhook recorded. No new entitlement was applied.',
+  });
+}

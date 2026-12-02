@@ -33,6 +33,7 @@ export interface DemoItem {
   sizes: string[];
   colors: string[];
   options: string[];
+  kind?: 'product' | 'service';
 }
 
 export interface DemoSectionConfig {
@@ -456,6 +457,16 @@ export function templatesForCategory(categoryId: DemoCategoryId): BusinessTempla
   return TEMPLATES_DATA.filter((template) => categoryForTemplate(template.id) === categoryId);
 }
 
+/** Read-only catalogue search used by the customer builder. Never mutates the catalogue. */
+export function filterBuilderTemplates(query: string, pool: BusinessTemplate[] = TEMPLATES_DATA): BusinessTemplate[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...pool];
+  return pool.filter((template) =>
+    [template.id, template.name, template.category, template.description, template.badge]
+      .some((value) => String(value || '').toLowerCase().includes(needle))
+  );
+}
+
 export function categoryLabel(categoryId: DemoCategoryId): string {
   return DEMO_CATEGORY_PROFILES[categoryId]?.label || 'Other Business Categories';
 }
@@ -534,6 +545,7 @@ export function createDraftFromTemplate(
         sizes: [...fallback.sizes],
         colors: [...fallback.colors],
         options: [...fallback.options],
+        kind: 'product',
       };
     }),
     sections: createSections(categoryId),

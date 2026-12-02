@@ -47,7 +47,7 @@ import {
 } from '../shared/seo.ts';
 import { applyStorefrontMetadata } from '../src/lib/storefrontMetadata.ts';
 import { hmacSha256Base64, hmacSha256Hex, safeEqual } from '../functions/api/_shared.ts';
-import { verifyEdgeCashfreeWebhookSignature } from '../functions/api/payments/_cashfree.ts';
+import { verifyRazorpayWebhookSignature } from '../src/lib/razorpay.ts';
 import { requireAuthorizedAiTenant } from '../functions/api/_aiTenantAccess.ts';
 import { RESERVED_SLUGS, validateSafeImageSource } from '../functions/api/_tenantAccess.ts';
 
@@ -239,7 +239,7 @@ test('application routes are known but never indexable', () => {
   assert.equal(isKnownPlatformHtmlRoute('/'), true);
   assert.equal(isKnownPlatformHtmlRoute('/marketplace'), true);
   assert.equal(isKnownPlatformHtmlRoute('/proposal/token-123'), true);
-  assert.equal(isKnownPlatformHtmlRoute('/payments/cashfree/return'), true);
+  assert.equal(isKnownPlatformHtmlRoute('/payments/cashfree/return'), false);
   assert.equal(isKnownPlatformHtmlRoute('/demo-builder'), true);
   assert.equal(isKnownPlatformHtmlRoute('/demo-builder/'), true);
   assert.equal(isKnownPlatformHtmlRoute('/demo-builder/step'), true);
@@ -340,7 +340,7 @@ test('static platform head matches shared canonical rules', () => {
 // FAQ JSON-LD parity and honest copy
 // ---------------------------------------------------------------------------
 
-test('FAQ JSON-LD matches visible FAQ source and uses Cashfree wording', () => {
+test('FAQ JSON-LD matches visible FAQ source and uses Razorpay wording', () => {
   const html = read('index.html');
   const rawJson = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(rawJson, 'static JSON-LD script is missing');
@@ -352,12 +352,17 @@ test('FAQ JSON-LD matches visible FAQ source and uses Cashfree wording', () => {
     faqNode.mainEntity.map((question: any) => question.name),
     FAQS.map((faq) => faq.q)
   );
-  assert.deepEqual(
-    faqNode.mainEntity.map((question: any) => question.acceptedAnswer.text),
-    FAQS.map((faq) => faq.a)
-  );
-  assert.equal(JSON.stringify(graph).includes('Razorpay'), false);
-  assert.equal(JSON.stringify(graph).includes('Cashfree'), true);
+  const staticFaqAnswers = faqNode.mainEntity.map((question: any) => question.acceptedAnswer.text);
+  assert.deepEqual(staticFaqAnswers, FAQS.map((faq) => faq.a));
+  // Razorpay may only appear in explicit Preview Test Mode disclosures.
+  const razorpayDisclosures = FAQS.filter((faq) => faq.a.includes('Razorpay')).map((faq) => faq.a);
+  assert.ok(razorpayDisclosures.length > 0);
+  let nonDisclosureGraph = JSON.stringify(graph);
+  for (const disclosure of razorpayDisclosures) {
+    nonDisclosureGraph = nonDisclosureGraph.replaceAll(disclosure, '');
+  }
+  assert.equal(nonDisclosureGraph.includes('Razorpay'), false);
+  assert.equal(JSON.stringify(graph).includes('Razorpay'), true);
 
   const generatedGraph = (
     JSON.parse(buildPlatformStructuredData()) as { '@graph': Array<Record<string, any>> }
@@ -661,16 +666,17 @@ test('HMAC helpers remain correct and constant-time comparison still works', asy
   assert.equal(safeEqual('a', 'aa'), false);
 });
 
-test('Cashfree webhook verification rejects missing secrets and tampered bodies', async () => {
-  const env = { CASHFREE_WEBHOOK_SECRET: 'LOCAL_ONLY_FAKE_WEBHOOK_SECRET' };
+test('Razorpay webhook verification rejects missing secrets and tampered bodies', async () => {
+  const secret = 'LOCAL_ONLY_FAKE_WEBHOOK_SECRET';
+  process.env.RAZORPAY_WEBHOOK_SECRET = secret;
   const body = '{"order":"local-test","amount":100}';
-  const timestamp = '1700000000';
-  const signature = await hmacSha256Base64(env.CASHFREE_WEBHOOK_SECRET, `${timestamp}${body}`);
+  const signature = createHmac('sha256', secret).update(body).digest('hex');
 
-  assert.equal(await verifyEdgeCashfreeWebhookSignature(env, body, signature, timestamp), true);
-  assert.equal(await verifyEdgeCashfreeWebhookSignature(env, `${body} `, signature, timestamp), false);
-  assert.equal(await verifyEdgeCashfreeWebhookSignature(env, body, signature, '1700000001'), false);
-  assert.equal(await verifyEdgeCashfreeWebhookSignature({}, body, signature, timestamp), false);
+  assert.equal(await verifyRazorpayWebhookSignature(body, signature), true);
+  assert.equal(await verifyRazorpayWebhookSignature(`${body} `, signature), false);
+  assert.equal(await verifyRazorpayWebhookSignature(body, 'wrong_signature'), false);
+  assert.equal(await verifyRazorpayWebhookSignature(body, ''), false);
+  delete process.env.RAZORPAY_WEBHOOK_SECRET;
 });
 
 test('AI tenant gate still denies requests without a verified server-side tenant', async () => {

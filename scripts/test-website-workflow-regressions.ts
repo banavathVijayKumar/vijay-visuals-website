@@ -99,7 +99,7 @@ function makeEnv(d1: D1Database): CloudflareEnv {
     DB: d1,
     SUPABASE_URL: 'https://supabase.invalid',
     SUPABASE_ANON_KEY: 'anon-local-test-key',
-    CASHFREE_ENV: 'sandbox',
+    RAZORPAY_KEY_ID: 'rzp_test_localmockonly000000',
   } as CloudflareEnv;
 }
 
@@ -331,11 +331,15 @@ await it('first-time site activation without change requests is unaffected by th
 // ---------------------------------------------------------------------------
 // 4. Static configuration / white-label guards
 // ---------------------------------------------------------------------------
-await it('Cashfree is the only configured gateway in .env.example', () => {
+await it('Razorpay is the only configured gateway in .env.example (no active or legacy Cashfree vars)', () => {
   const envExample = readSource('.env.example');
-  assert.match(envExample, /CASHFREE_CLIENT_ID/);
-  assert.match(envExample, /CASHFREE_ENV="sandbox"/);
-  assert.doesNotMatch(envExample, /RAZORPAY_KEY_ID/);
+  // Razorpay keys are present (blank/disabled) — Razorpay is the only intended gateway
+  assert.match(envExample, /RAZORPAY_KEY_ID=/);
+  assert.match(envExample, /RAZORPAY_KEY_SECRET=/);
+  assert.match(envExample, /RAZORPAY_WEBHOOK_SECRET=/);
+  assert.match(envExample, /RAZORPAY_PREVIEW_TEST_MODE=/);
+  // No Cashfree environment configuration remains
+  assert.doesNotMatch(envExample, /CASHFREE_/);
 });
 
 await it('Free Start no longer inserts an invalid draft publication status', () => {
@@ -344,14 +348,21 @@ await it('Free Start no longer inserts an invalid draft publication status', () 
   assert.match(source, /'unpublished', ''/);
 });
 
+await it('Free Start publishing requires a verified email before provisioning entitlement', () => {
+  const source = readSource('functions/api/sites/publish.ts');
+  assert.match(source, /import \{ requireVerifiedEmail \} from '\.\.\/_auth'/);
+  assert.match(source, /const auth = await requireVerifiedEmail\(request, env\)/);
+  assert.doesNotMatch(source, /const auth = await requireUser\(request, env\)/);
+  assert.match(source, /provisionLifetimeEntitlement/);
+});
+
 await it('approval gate is applied on every publish path', () => {
   for (const file of [
     'functions/api/sites/publish.ts',
     'functions/api/owner/tenants/[tenantId]/publish.ts',
     'functions/api/tenants/[slug].ts',
     'functions/api/tenants/[slug]/publish.ts',
-    'functions/api/payments/cashfree/verify.ts',
-    'functions/api/webhooks/cashfree.ts',
+    'functions/api/payments/_websitePackageProvisioning.ts',
   ]) {
     assert.match(readSource(file), /customerApprovalBlockedResponse/, file);
   }

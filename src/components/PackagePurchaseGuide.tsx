@@ -9,7 +9,14 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { CONTACT_INFO, getI18n, type Lang } from '../data/content';
+import {
+  CONTACT_INFO,
+  formatMoneyFromInr,
+  getI18n,
+  INDICATIVE_FX_DISCLOSURE,
+  type CurrencyCode,
+  type Lang,
+} from '../data/content';
 import { apiFetch } from '../lib/api';
 import {
   BUSINESS_PACKAGE_SCOPE,
@@ -18,18 +25,26 @@ import {
   DOMAIN_AND_HOSTING_NOTE,
   PACKAGE_EXCLUSIONS,
   PACKAGE_MILESTONES,
-  PAYMENT_READINESS,
   detectCustomRequirement,
   describeBusinessPackagePrice,
   formatInr,
   getProposedTemplatePrice,
 } from '../lib/customerPricing';
+import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  PACKAGE_CHECKOUT_BLOCKED_LABEL,
+  PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+} from '../lib/packageCheckoutDisclosure';
 import { TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
 import type { PlatformPlanRecord } from '../types/platform';
 
 interface PackagePurchaseGuideProps {
   plans: PlatformPlanRecord[];
   lang?: Lang;
+  /** Display-only preference. INR remains the authoritative checkout currency. */
+  currency?: CurrencyCode;
+  fxRates?: Record<string, number> | null;
+  fxSource?: string | null;
   preferredTemplateId?: string | null;
   onUseTemplate: (templateId: string) => void;
   onNotify: (message: string) => void;
@@ -58,6 +73,27 @@ const EMPTY_FORM: RequirementForm = {
   domainPreference: '',
   specialFeatures: '',
 };
+
+/** Indicative display only; never sent to Razorpay or any API. */
+function IndicativeAmount({
+  amountInr,
+  currency,
+  fxRates,
+  fxSource,
+}: {
+  amountInr: number;
+  currency: CurrencyCode;
+  fxRates: Record<string, number> | null;
+  fxSource?: string | null;
+}) {
+  const rate = fxRates?.[currency];
+  if (currency === 'INR' || !rate || rate <= 0 || !Number.isFinite(amountInr)) return null;
+  return (
+    <p className="mt-0.5 text-[9px] leading-relaxed text-[#8E8EA2]">
+      {formatMoneyFromInr(amountInr, currency, fxRates)} · {INDICATIVE_FX_DISCLOSURE} · via {fxSource || 'live FX'}
+    </p>
+  );
+}
 
 function ListPanel({
   title,
@@ -89,6 +125,9 @@ function ListPanel({
 export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
   plans,
   lang = 'en',
+  currency = 'INR',
+  fxRates = null,
+  fxSource = null,
   preferredTemplateId,
   onUseTemplate,
   onNotify,
@@ -104,12 +143,17 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submissionNotice, setSubmissionNotice] = useState('');
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
 
   useEffect(() => {
     if (preferredTemplateId && TEMPLATES_DATA.some((item) => item.id === preferredTemplateId)) {
       setSelectedTemplateId(preferredTemplateId);
     }
   }, [preferredTemplateId]);
+
+  useEffect(() => {
+    fetchPaymentReadiness().then(setPaymentReadiness);
+  }, []);
 
   const selectedTemplate: BusinessTemplate =
     TEMPLATES_DATA.find((item) => item.id === selectedTemplateId) || TEMPLATES_DATA[0];
@@ -241,6 +285,12 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                   <dt className="text-[#A3A3B5]">Exact base price</dt>
                   <dd className="font-mono-tabular text-white">{formatInr(price.basePriceInr)}</dd>
                 </div>
+                <IndicativeAmount
+                  amountInr={price.basePriceInr}
+                  currency={currency}
+                  fxRates={fxRates}
+                  fxSource={fxSource}
+                />
                 <div className="flex justify-between gap-3 border-b border-[#222230] pb-2">
                   <dt className="text-[#A3A3B5]">Template add-on</dt>
                   <dd className="font-mono-tabular font-semibold text-emerald-300">
@@ -269,39 +319,47 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                   <dt>Final payable amount</dt>
                   <dd className="font-mono-tabular">{formatInr(price.finalPayableInr)}</dd>
                 </div>
+                <IndicativeAmount
+                  amountInr={price.finalPayableInr}
+                  currency={currency}
+                  fxRates={fxRates}
+                  fxSource={fxSource}
+                />
               </dl>
               <p className="mt-3 text-[10px] leading-relaxed text-[#8E8EA2]">{price.taxNote}</p>
               <p className="mt-3 rounded-md border border-amber-500/25 bg-amber-950/10 px-3 py-2 text-[10px] leading-relaxed text-[#D8C99A]">
                 {DOMAIN_AND_HOSTING_NOTE}
               </p>
-              {!PAYMENT_READINESS.refundPolicyApproved && (
-                <p
+              {!paymentReadiness.testReady && (
+                <div
                   role="status"
                   className="mt-3 rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
                 >
-                  {PAYMENT_READINESS.note}
-                </p>
+                  <p className="font-semibold text-amber-300">{PACKAGE_CHECKOUT_BLOCKED_LABEL}</p>
+                  <p className="mt-1">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
+                </div>
               )}
               <button
                 type="button"
-                disabled={!PAYMENT_READINESS.refundPolicyApproved}
+                disabled={!paymentReadiness.testReady}
                 onClick={() => {
-                  if (!PAYMENT_READINESS.refundPolicyApproved) {
-                    onNotify(PAYMENT_READINESS.note);
+                  if (!paymentReadiness.testReady) {
+                    onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
                     return;
                   }
                   onUseTemplate(selectedTemplate.id);
                 }}
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-gold-gradient px-4 py-3 text-xs font-bold text-[#08080A] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {PAYMENT_READINESS.refundPolicyApproved
+                {paymentReadiness.testReady
                   ? 'Choose This Template & Continue'
-                  : 'Checkout Blocked — Owner Review Pending'}
+                  : PACKAGE_CHECKOUT_BLOCKED_LABEL}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
               <p className="mt-3 text-[10px] leading-relaxed text-[#858599]">
-                Payment is started only through Cashfree and success is shown only after genuine
-                server-side Cashfree verification. Razorpay is not used.
+                Preview platform checkout starts only through Razorpay Test Mode, and success is
+                shown only after genuine server-side verification. Razorpay remains for historical
+                records and customer-owned storefront gateways; no Razorpay option is offered here.
               </p>
             </div>
 
@@ -342,7 +400,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                 Payment, refund/cancellation and support transparency
               </h3>
               <ul className="mt-3 space-y-2 text-[11px] leading-relaxed text-[#A3A3B5]">
-                <li>Cashfree is the only intended VIJAY VISUALS platform payment gateway.</li>
+                <li>Razorpay is the only intended VIJAY VISUALS platform payment gateway for Production; this Preview build uses Razorpay Test Mode only.</li>
                 <li>Domain, hosting renewals, gateway approval/MDR and premium plugins are not included unless separately purchased and configured.</li>
                 <li>An Owner-approved refund/cancellation policy has not been published yet. The draft is shown for review only; no refund is promised here and checkout remains blocked pending approval.</li>
                 <li>Support contact: {CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}.</li>
@@ -355,6 +413,12 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                       <li key={extra.id} className="flex justify-between gap-2">
                         <span>{extra.name}</span>
                         <span className="font-mono-tabular">{formatInr(Number(extra.priceInr || 0))}</span>
+                        <IndicativeAmount
+                          amountInr={Number(extra.priceInr || 0)}
+                          currency={currency}
+                          fxRates={fxRates}
+                          fxSource={fxSource}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -384,6 +448,12 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                 {selectedPrice?.sku} · proposed one-time price {formatInr(selectedPrice?.priceInr || 0)}. In the
                 ₹7,999 package this design is included at {formatInr(0)} extra.
               </p>
+              <IndicativeAmount
+                amountInr={selectedPrice?.priceInr || 0}
+                currency={currency}
+                fxRates={fxRates}
+                fxSource={fxSource}
+              />
             </div>
 
             <form onSubmit={handleSubmit} className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5">

@@ -19,7 +19,6 @@ function challengeSecret(env: { [key: string]: any }): string {
   return String(
     env?.DELIVERY_CHALLENGE_SECRET ||
       env?.CRON_SECRET ||
-      env?.CASHFREE_WEBHOOK_SECRET ||
       ''
   ).trim();
 }

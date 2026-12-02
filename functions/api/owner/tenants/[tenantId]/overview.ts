@@ -353,7 +353,7 @@ export async function onRequestGet(
       lowStockCount,
       activeDeliveries,
       // Abstract delivery expense recorded after verified deliveries. No
-      // payout is deducted until a real Cashfree Payouts integration exists.
+      // payout is deducted until an approved payout integration exists.
       deliveryExpenseInr,
       deliveryPayoutDueInr: deliveryExpenseInr,
       deliveryRateCardPct: riderCommissionPct,

@@ -165,6 +165,10 @@ export const CustomerSupportCenter: React.FC<CustomerSupportCenterProps> = ({
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setTickets([]);
+    setChangeRequests([]);
+    setDeveloperTasks([]);
+    setSelectedTicket(null);
     try {
       const [tRes, crRes] = await Promise.all([
         apiFetch<{ tickets: SupportTicket[] }>(`/api/tickets?tenantId=${tenantId}`),
@@ -495,11 +499,11 @@ export const CustomerSupportCenter: React.FC<CustomerSupportCenterProps> = ({
 
                     {/* Messages Thread */}
                     <div className="flex-1 space-y-3 overflow-y-auto max-h-[300px] pr-1">
-                      {selectedTicket.messages.map((m, idx) => (
+                      {(Array.isArray(selectedTicket.messages) ? selectedTicket.messages : []).map((m, idx) => (
                         <div
                           key={idx}
                           className={`rounded-lg p-3 text-xs space-y-1.5 ${
-                            m.sender.includes('vijayvisuals') || m.senderName?.includes('Support')
+                            String(m?.sender ?? '').includes('vijayvisuals') || String(m?.senderName ?? '').includes('Support')
                               ? 'bg-[#15130A] border border-[#D4AF37]/30 ml-4'
                               : 'bg-[#0A0A0E] border border-[#1E1E2A] mr-4'
                           }`}
@@ -509,9 +513,9 @@ export const CustomerSupportCenter: React.FC<CustomerSupportCenterProps> = ({
                             <span>{new Date(m.at).toLocaleTimeString('en-IN')}</span>
                           </div>
                           <p className="text-white whitespace-pre-wrap leading-relaxed">{m.text}</p>
-                          {m.attachments && m.attachments.length > 0 && (
+                          {Array.isArray(m?.attachments) && m.attachments.length > 0 && (
                             <div className="flex flex-wrap gap-2 pt-1 border-t border-[#1C1C26]">
-                              {(m.attachments || [])
+                              {(Array.isArray(m?.attachments) ? m.attachments : [])
                                 .map((url) => safeAttachmentUrl(url))
                                 .filter((url): url is string => Boolean(url))
                                 .map((url, aIdx) => (

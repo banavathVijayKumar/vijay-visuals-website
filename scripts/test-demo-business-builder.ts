@@ -12,6 +12,7 @@ import {
   buildTenantDraftPayload,
   categoryForTemplate,
   createDraftFromTemplate,
+  filterBuilderTemplates,
   templatesForCategory,
 } from '../src/data/demoBuilder';
 import { TEMPLATES_DATA } from '../src/lib/templatesData';
@@ -79,6 +80,33 @@ assert.ok(sanitized.items.length <= 24);
 assert.equal(sanitizeDemoDraftForStorage({ ...draft, categoryId: 'not-a-category' }), undefined);
 pass('server draft sanitizer blocks unsafe URLs, markup, and oversized lists');
 
+// 5b. Products and services keep a sanitized, typed identity in tenant drafts.
+const typedDraft = sanitizeDemoDraftForStorage({
+  ...draft,
+  items: [
+    { ...draft.items[0], id: 'product-1', kind: 'product' },
+    { ...draft.items[0], id: 'service-1', kind: 'service' },
+    { ...draft.items[0], id: 'invalid-1', kind: '<script>' },
+  ],
+});
+assert.ok(typedDraft);
+assert.equal(typedDraft.items[0].kind, 'product');
+assert.equal(typedDraft.items[1].kind, 'service');
+assert.equal(typedDraft.items[2].kind, 'product');
+pass('builder items preserve product/service type through tenant draft sanitization');
+
+// 5c. Catalogue search is read-only and covers all 36 templates.
+assert.equal(filterBuilderTemplates('').length, TEMPLATES_DATA.length);
+const searchHit = filterBuilderTemplates('photography');
+assert.ok(searchHit.length > 0 && searchHit.length < TEMPLATES_DATA.length);
+assert.ok(searchHit.every((entry) =>
+  [entry.id, entry.name, entry.category, entry.description, entry.badge]
+    .some((value) => String(value || '').toLowerCase().includes('photography'))
+));
+assert.equal(filterBuilderTemplates('no-such-template-xyz').length, 0);
+assert.equal(TEMPLATES_DATA.length, 36);
+pass('all 36 templates are searchable without mutating the catalogue');
+
 // 6. Component and route wiring.
 const component = read('src/components/DemoBusinessBuilder.tsx');
 const app = read('src/App.tsx');
@@ -104,6 +132,28 @@ for (const token of [
 }
 pass('component includes live preview, responsive controls, uploads, drafts, and proposal handoff');
 
+for (const token of [
+  'builder-template-search',
+  'builder-template-card',
+  'builder-template-preview',
+  'Browse and search all {TEMPLATES_DATA.length} templates',
+  'data-testid="builder-add-product"',
+  'data-testid="builder-add-service"',
+  'Product or service type',
+  'builder-save-draft',
+  'Step 1: Save Draft. Step 2: Continue to Package Selection.',
+  'Continue to Package Selection',
+  'builder-payment-unavailable',
+  'Online payments are currently unavailable',
+  'draftStorageKey',
+]) {
+  assert.ok(component.includes(token), `Missing customer journey capability: ${token}`);
+}
+assert.ok(!/razorpay|cashfree|stripe/i.test(component), 'Builder UI must not integrate a payment provider');
+assert.ok(!component.includes('/api/payments'), 'Builder UI must not call payment endpoints');
+assert.ok(!component.includes('/publish'), 'Builder UI must not publish a website');
+pass('customer builder exposes catalogue search, product/service CRUD, isolated drafts, and payment-unavailable disclosure');
+
 assert.ok(app.includes("import { DemoBusinessBuilder }"));
 assert.ok(app.includes("view: 'demo-builder'"));
 assert.ok(navbar.includes("activeView === 'demo-builder'"));
@@ -112,6 +162,10 @@ assert.ok(mapper.includes('demoBuilderDraft'));
 assert.ok(tenantsPost.includes('sanitizeDemoDraftForStorage'));
 assert.ok(tenantsPatch.includes('sanitizeDemoDraftForStorage'));
 pass('route, navigation, rewrite, server persistence, and reopen mapping are wired');
+
+assert.ok(app.includes('onContinueToPackages={continueToPackageSelection}'), 'Package Selection handoff is not wired');
+assert.ok(app.includes("document.getElementById('pricing')?.scrollIntoView"), 'Package Selection must land on the pricing section');
+pass('builder Continue to Package Selection is wired to the existing package pricing section');
 
 // 7. White-label preview: customer brand only.
 const previewBody = component.slice(component.indexOf('function DemoWebsitePreview'), component.indexOf('export const DemoBusinessBuilder'));
@@ -139,6 +193,27 @@ assert.ok(component.includes('updateSection'));
 assert.ok(component.includes('moveSection'));
 assert.ok(component.includes('addSection'));
 pass('section show/hide, reorder, title, layout, and add controls are present');
+
+// 10. Main WebsiteBuilder handoff only advances after a successful draft save.
+const websiteBuilder = read('src/components/WebsiteBuilder.tsx');
+for (const token of [
+  'onContinueToPackages?: () => void;',
+  'handleSaveDraftAndContinue',
+  'const saved = await handlePublish(e, false);',
+  'if (saved) onContinueToPackages?.();',
+  'data-testid="builder-save-draft-and-continue"',
+  'Save Draft and Continue to Package Selection',
+  'aria-label="Service category"',
+  'aria-label="Service duration in minutes"',
+  'Upload service image',
+  'updateService(service.id, { imageUrl })',
+]) {
+  assert.ok(websiteBuilder.includes(token), `Missing main-builder journey capability: ${token}`);
+}
+assert.ok(websiteBuilder.includes('const handlePublish = async (e: React.FormEvent, publishIntent: boolean = true): Promise<boolean>'));
+assert.equal((app.match(/onContinueToPackages=\{continueToPackageSelection\}/g) || []).length, 2);
+assert.ok(!websiteBuilder.includes('handleSaveDraftAndContinue(e, true)'), 'Handoff must never publish a live site');
+pass('main builder save-and-continue is success-guarded and service fields/images are editable');
 
 console.log(`DEMO BUILDER CHECKS: ${checks.length}/${checks.length} PASSED`);
 checks.forEach((check) => console.log(`PASS: ${check}`));
