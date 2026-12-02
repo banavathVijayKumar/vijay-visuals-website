@@ -10,7 +10,6 @@ import {
   Globe,
   LayoutDashboard,
   Mail,
-  Phone,
   Play,
   Rocket,
   Search,
@@ -36,7 +35,6 @@ import {
 } from '../data/content';
 import { TEMPLATES_DATA } from '../lib/templatesData';
 import { getTemplateVisual } from '../lib/templateVisuals';
-import { templatePriceTier, templatePriceTierInr, formatInr as fmtInr } from '../lib/customerPricing';
 import { getPackageDetail, PACKAGE_DETAILS } from '../lib/packageDetails';
 import { apiFetch } from '../lib/api';
 import { initiatePlatformCheckout } from '../lib/razorpayClient';
@@ -98,12 +96,6 @@ export function PremiumHomepage({
   }, [searchQuery]);
 
   const handleBuyTemplate = (templateId: string) => {
-    const tier = templatePriceTier(templateId);
-    const price = tier ? templatePriceTierInr(tier) : 0;
-    if (price <= 0) {
-      onNotify('This template is not yet available for purchase.');
-      return;
-    }
     onNavigate('marketplace');
     setTimeout(() => {
       const el = document.getElementById(`template-${templateId}`);
@@ -303,9 +295,6 @@ export function PremiumHomepage({
           <div id="templates-grid" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {featuredTemplates.map((template) => {
               const visual = getTemplateVisual(template.id);
-              const tier = templatePriceTier(template.id);
-              const price = tier ? templatePriceTierInr(tier) : null;
-              const tierLabel = tier ? `${tier.charAt(0).toUpperCase() + tier.slice(1)} Tier` : 'Standard';
               return (
                 <article
                   key={template.id}
@@ -323,18 +312,12 @@ export function PremiumHomepage({
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#060609] via-[#060609]/60 to-transparent" />
-                    <div className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#2A2A38]/60 bg-[#060609]/80 backdrop-blur text-[10px] font-semibold text-[#B8B8C8]">
-                      {tierLabel}
-                    </div>
-                    <div className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#2A2A38]/60 bg-[#060609]/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A]">
-                      {price ? `₹${price}` : 'Contact for price'}
-                    </div>
                   </div>
                   <div className="p-4">
                     <h3 className="text-sm font-semibold text-white group-hover:text-[#ECC86A] transition-colors mb-1">{template.name}</h3>
                     <p className="text-xs text-[#8E8EA2] mb-4">{template.category}</p>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-bold text-white">{price ? `₹${price}` : '—'}</span>
+                      <span className="text-sm font-bold text-white">Included with package</span>
                       <div className="flex gap-2">
                         <button
                           type="button"
@@ -344,16 +327,14 @@ export function PremiumHomepage({
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        {price ? (
-                          <button
-                            type="button"
-                            onClick={() => handleBuyTemplate(template.id)}
-                            className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A] transition-colors"
-                            aria-label={`Buy ${template.name}`}
-                          >
-                            <CreditCard className="w-4 h-4" />
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => { handleBuyTemplate(template.id); }}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A] transition-colors"
+                          aria-label={`Choose ${template.name}`}
+                        >
+                          <CreditCard className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -413,21 +394,17 @@ export function PremiumHomepage({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
             <div>
               <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">Packages</h2>
-              <p className="text-sm text-[#8E8EA2]">Transparent one-time pricing. Start with the ₹50 Starter Preview Package.</p>
+              <p className="text-sm text-[#8E8EA2]">Transparent one-time pricing. Three simple packages.</p>
             </div>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              'starter-preview',
               'starter-website',
               'business-website',
               'ecommerce-website',
-              'website-pwa',
-              'enterprise-ai',
             ].map((code) => {
               const detail = PACKAGE_DETAILS[code];
               if (!detail) return null;
-              const isPreview = code === 'starter-preview';
               return (
                 <article
                   key={code}
@@ -439,13 +416,6 @@ export function PremiumHomepage({
                         <h3 className="text-base font-bold text-white">{detail.nameEn}</h3>
                         <p className="text-xs text-[#8E8EA2]">{detail.shortDescEn}</p>
                       </div>
-                      <span className={`
-                        inline-flex items-center gap-1 px-2 py-0.5 rounded-full
-                        ${isPreview ? 'border border-[#D4AF37]/40 bg-[#0A0A0F]/80 text-[#ECC86A]' : 'border border-[#2A2A38] text-[#B8B8C8]'}
-                        text-[10px] font-semibold
-                      `}>
-                        {isPreview ? 'Preview' : 'Paid'}
-                      </span>
                     </div>
                     <div className="mb-6">
                       <span className="text-2xl font-bold text-[#ECC86A]">{detail.priceEn}</span>
@@ -464,13 +434,9 @@ export function PremiumHomepage({
                     <button
                       type="button"
                       onClick={() => handleBuyPackage(code)}
-                      className={`w-full py-3 rounded-lg text-sm font-semibold transition-colors ${
-                        isPreview
-                          ? 'bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A]'
-                          : 'border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60'
-                      }`}
+                      className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60 transition-colors"
                     >
-                      {isPreview ? 'Start Preview — ₹50' : `View ${detail.nameEn}`}
+                      View {detail.nameEn}
                     </button>
                   </div>
                 </article>
@@ -588,17 +554,13 @@ export function PremiumHomepage({
               <p className="text-sm sm:text-base text-[#ECC86A] font-medium mb-6">Founder &amp; Creative Director</p>
               <p className="text-sm text-[#B8B8C8] leading-relaxed mb-6">
                 Vijay Visuals is built on the principle that every business deserves a professional,
-                transparent online presence. We combine premium design with honest pricing — from ₹50
-                preview packages to full e-commerce websites.
+                transparent online presence. We combine premium design with honest package pricing
+                and clear, no-surprises checkout.
               </p>
               <div className="flex items-center gap-4 text-sm text-[#8E8EA2]">
                 <div className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>{CONTACT_INFO.email}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Phone className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{CONTACT_INFO.phone}</span>
                 </div>
               </div>
             </div>
@@ -611,9 +573,8 @@ export function PremiumHomepage({
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-10">
             <div className="col-span-2 sm:col-span-1">
-              <VijayVisualsLogo variant="compact" size="sm" mode="dark" />
               <p className="text-xs text-[#6B6B84] mt-3 leading-relaxed">
-                Premium website marketplace for Indian businesses. Transparent pricing from ₹50.
+                Premium website marketplace for Indian businesses. Transparent package pricing.
               </p>
             </div>
             <div>
@@ -643,7 +604,7 @@ export function PremiumHomepage({
             </div>
           </div>
           <div className="border-t border-[#1A1A26] pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B6B84]">
-            <p>Vijay Visuals · Made in India · Built for the World</p>
+            <p>Made in India · Built for the World</p>
             <p>
               <a href="/privacy" className="hover:text-[#ECC86A]">Privacy</a> ·
               <a href="/terms" className="hover:text-[#ECC86A]">Terms</a> ·

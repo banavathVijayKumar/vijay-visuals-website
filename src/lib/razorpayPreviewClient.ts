@@ -192,6 +192,8 @@ export async function createRazorpayTestOrder(
     billingCycle?: 'monthly' | 'yearly';
     purpose?: RazorpayPurpose;
     websiteId?: string;
+    /** Optional customer customization JSON string, stored server-side with the payment record. */
+    customization?: string;
   },
   request?: JsonRequest
 ): Promise<RazorpayServerOrder> {
@@ -206,6 +208,7 @@ export async function createRazorpayTestOrder(
     planCode,
     billingCycle: input.billingCycle === 'yearly' ? 'yearly' : 'monthly',
     purpose: input.purpose || 'platform_subscription',
+    ...(input.customization ? { customization: input.customization } : {}),
   };
   const websiteId = String(input.websiteId || '').trim();
   if (websiteId) body.websiteId = websiteId;
@@ -302,6 +305,8 @@ export interface PrepareRazorpayTestCheckoutOptions {
   purpose?: RazorpayPurpose;
   websiteId?: string;
   prefill?: { name?: string; email?: string; contact?: string };
+  /** Optional customer customization JSON string, stored server-side with the payment record. */
+  customization?: string;
   request?: JsonRequest;
   loadCheckout?: () => Promise<void>;
   getCheckout?: () => RazorpayCheckoutConstructor | undefined;
@@ -324,6 +329,7 @@ export async function prepareRazorpayTestCheckout(
       billingCycle: options.billingCycle,
       purpose: options.purpose,
       websiteId: options.websiteId,
+      customization: options.customization,
     },
     request
   );

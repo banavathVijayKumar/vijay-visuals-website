@@ -105,33 +105,7 @@ const normalizeBuilderPage = (value: unknown): CustomPage | null => {
   };
 };
 
-export const PLAN_TIER_CONFIG: Record<
-  BuilderPlanTier,
-  {
-    code: string;
-    name: string;
-    base: number;
-    gst: number;
-    total: number;
-    baseStr: string;
-    gstStr: string;
-    totalStr: string;
-    highlight: string;
-    desc: string;
-  }
-> = {
-  starter_preview: {
-    code: 'starter-preview',
-    name: 'Starter Preview Package',
-    base: 50,
-    gst: 0,
-    total: 50,
-    baseStr: '₹50',
-    gstStr: 'Not applicable',
-    totalStr: '₹50',
-    highlight: 'Preview',
-    desc: 'Preview one Basic template website before full publishing. Total ₹50; no tax calculation. Upgrade anytime.',
-  },
+export const PLAN_TIER_CONFIG = {
   starter_website: {
     code: 'starter-website',
     name: 'Starter Website Package',
@@ -168,31 +142,18 @@ export const PLAN_TIER_CONFIG: Record<
     highlight: 'Storefront',
     desc: 'Storefront with categories, product variants, cart/checkout, configured coupons and low-stock counts in owner dashboards. Automated alerts, GST invoices and custom fulfilment workflows are not included by default.',
   },
-  website_pwa: {
-    code: 'website-plus-pwa',
-    name: 'Website + Branded PWA',
-    base: 22999,
-    gst: 4140,
-    total: 27139,
-    baseStr: '₹22,999',
-    gstStr: 'Confirmed before payment',
-    totalStr: 'Base ₹22,999 + applicable taxes',
-    highlight: 'Optional PWA',
-    desc: 'Everything in Business Website + installable mobile home-screen web app (PWA, not a native app-store binary).',
-  },
-  enterprise_ai: {
-    code: 'custom-dev-enterprise',
-    name: 'Custom Development & Enterprise',
-    base: 49999,
-    gst: 9000,
-    total: 58999,
-    baseStr: '₹49,999',
-    gstStr: 'Confirmed before payment',
-    totalStr: 'Base ₹49,999 + applicable taxes',
-    highlight: 'Enterprise',
-    desc: 'Custom workflows and multi-branch routing are quoted after review. AI engines, ERP/POS sync and high-volume automation require a separately approved proposal and are not included by default.',
-  },
-};
+} as Record<BuilderPlanTier, {
+    code: string;
+    name: string;
+    base: number;
+    gst: number;
+    total: number;
+    baseStr: string;
+    gstStr: string;
+    totalStr: string;
+    highlight: string;
+    desc: string;
+  }>;
 
 const BANNER_PRESETS = [
   { label: 'Luxury Fashion', url: fashionBanner },

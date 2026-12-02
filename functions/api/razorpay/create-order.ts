@@ -139,11 +139,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     purpose?: string;
     proposalId?: string;
     secureToken?: string;
+    customization?: string;
   }>(context.request);
 
   const planCode = sanitizeText(body?.planCode || '', 40).toLowerCase();
   const proposalId = body?.proposalId ? Number(body.proposalId) : null;
   const secureToken = typeof body?.secureToken === 'string' ? body.secureToken.trim() : '';
+  const customization = typeof body?.customization === 'string' ? body.customization.trim() : '';
 
   // Proposal-based order: amount is derived from price snapshot, never from client
   if (proposalId) {
@@ -380,6 +382,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     user_id: auth.user.id,
     website_id: websiteId || '',
     purpose: effectivePurpose,
+    ...(customization ? { customization } : {}),
   };
 
   try {

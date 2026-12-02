@@ -19,8 +19,9 @@ import {
   rateLimitResponse,
   sanitizeText,
 } from '../../_shared';
-import { ensureOtpTable, hashOtp, timingSafeEqual } from '../_otpShared';
+import { ensureBoRegistrationSessionTable, ensureOtpTable, hashOtp, timingSafeEqual } from '../_otpShared';
 import { provisionVerifiedCustomer } from '../_supabaseAdmin';
+import { buildRegistrationConfirmationEmailHtml, sendTransactionalEmail } from '../../_email';
 
 // One customer-facing message for every invalid/expired/exhausted code state.
 // Machine-readable `code` values remain for client logic and regressions, but
@@ -128,6 +129,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   try {
     await ensureOtpTable(env.DB);
+    await ensureBoRegistrationSessionTable(env.DB);
   } catch (err: any) {
     console.error('Failed to verify OTP persistence in verify.ts:', err);
     return errorJson('Database persistence for OTP is currently unavailable.', 503);
@@ -174,7 +176,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // 1. Retrieve the latest active unconsumed OTP record
   const record = await env.DB.prepare(
     `SELECT id, otp_hash, salt, attempts, max_attempts, expires_at, metadata_json,
-            datetime('now') > expires_at AS is_expired
+            strftime('%Y-%m-%dT%H:%M:%SZ', 'now') > expires_at AS is_expired
      FROM auth_email_otps
      WHERE email = ? AND purpose = ? AND consumed_at IS NULL
      ORDER BY id DESC LIMIT 1`
@@ -302,7 +304,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const consume = await env.DB.prepare(
     `UPDATE auth_email_otps SET consumed_at = datetime('now')
      WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts
-       AND datetime('now') <= expires_at`
+       AND strftime('%Y-%m-%dT%H:%M:%SZ', 'now') <= expires_at`
   )
     .bind(record.id)
     .run();
@@ -316,6 +318,26 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       },
       409
     );
+  }
+
+  // If this email OTP was issued for a BO registration session, mark the
+  // session's email_verified flag. The session must exist and bind the same
+  // email. bo-register.ts re-checks email_verified server-side before activation.
+  try {
+    const preMetadata = JSON.parse(record.metadata_json || '{}');
+    const sessionIdFromMetadata = String(preMetadata.registrationSessionId || '');
+    if (sessionIdFromMetadata) {
+      await env.DB.prepare(
+        `UPDATE auth_bo_registration_sessions
+         SET email_verified = 1
+         WHERE id = ? AND email = ?`
+      )
+        .bind(sessionIdFromMetadata, cleanEmail)
+        .run();
+    }
+  } catch {
+    // Session update is non-fatal; email verification still succeeds.
+    // bo-register.ts enforces email_verified server-side before activation.
   }
 
   // 6. Extract metadata needed for phone uniqueness and provisioning.
@@ -454,6 +476,28 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   // 8. Success: the OTP was already claimed atomically before provisioning.
+  const dashboardUrl = String(env.APP_BASE_URL || 'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev') + '/dashboard';
+
+  // Send registration confirmation email (fire-and-forget; never blocks the response).
+  if (purpose === 'registration') {
+    try {
+      await sendTransactionalEmail(env, {
+        to: cleanEmail,
+        subject: 'Account Created Successfully — VIJAY VISUALS',
+        html: buildRegistrationConfirmationEmailHtml({
+          customerName: resolvedName,
+          email: cleanEmail,
+          dashboardUrl,
+        }),
+        eventType: 'registration_confirmation',
+        audience: 'customer',
+        idempotencyKey: `reg_confirm_${effectiveUserId}`,
+      });
+    } catch {
+      // Email failure must not reverse a verified registration.
+    }
+  }
+
   return json({
     ok: true,
     verified: true,

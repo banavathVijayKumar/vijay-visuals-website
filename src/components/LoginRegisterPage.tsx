@@ -11,7 +11,7 @@ interface LoginRegisterPageProps {
 export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) {
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
-  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
@@ -73,6 +73,19 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
         <div className="mt-6 text-center">
           <p className="text-xs text-[#6B6B84]">
             Both email OTP and SMS OTP verification are required before checkout.
+          </p>
+        </div>
+
+        <div className="mt-4 text-center">
+          <button
+            type="button"
+            onClick={() => { setAuthMode('register_bo'); setAuthOpen(true); }}
+            className="w-full py-2.5 rounded-lg border border-[#D4AF37]/30 bg-[#0A0A0F] text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
+          >
+            Register as Business Owner
+          </button>
+          <p className="text-[10px] text-[#6B6B84] mt-1">
+            Requires dual email + mobile verification. Account activated only after both OTPs are verified.
           </p>
         </div>
       </div>

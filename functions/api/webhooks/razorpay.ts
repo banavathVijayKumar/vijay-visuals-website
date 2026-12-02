@@ -29,16 +29,17 @@ import {
 interface LedgerRow {
   id: number;
   owner_id?: string;
-  plan_code?: string;
   website_id?: string | null;
   billing_cycle?: string;
   purpose?: string;
+  plan_code?: string;
   plan_name?: string;
   status: string;
   razorpay_payment_id: string | null;
   amount_inr?: number;
   gst_amount_inr?: number;
   currency?: string;
+  notes_json?: string | null;
 }
 
 function changesOf(result: unknown): number {
@@ -156,7 +157,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     ? await context.env.DB.prepare(
         `SELECT id, owner_id, website_id, purpose, plan_code, plan_name,
                 billing_cycle, status, razorpay_payment_id, amount_inr,
-                gst_amount_inr, currency
+                gst_amount_inr, currency, notes_json
          FROM platform_payments
          WHERE razorpay_order_id = ? LIMIT 1`
       )
@@ -316,6 +317,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           paymentId,
           ownerId: ledger.owner_id,
           source: 'razorpay_webhook',
+          customizationJson: ledger.notes_json || undefined,
         });
       } catch {
         cinebharatInstall = { ok: false, reason: 'webhook_auto_install_deferred' };

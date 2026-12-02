@@ -314,15 +314,18 @@ async function main(): Promise<void> {
       ['StudioLanding', studio],
       ['WebsiteBuilder', builder],
       ['DashboardsHub', dashboard],
-      ['TemplateMarketplace', marketplace],
       ['OwnerOperationsSuite', ownerSuite],
     ] as const) {
       assert.ok(source.includes('RazorpayTestCheckout'), `${name} is missing the Test Mode component`);
     }
+    // TemplateMarketplace intentionally does not mount RazorpayTestCheckout:
+    // regular templates are Request Activation / Owner Review only, with no
+    // public prices or direct checkout. CineBharat (₹8,999, the approved
+    // standalone exception) routes through CineBharatOrderSummary /
+    // CineBharatSalesPage, both of which mount RazorpayTestCheckout.
     assert.ok(studio.includes("purpose=\"platform_subscription\""));
     assert.ok(builder.includes("purpose=\"website_purchase\""));
     assert.ok(dashboard.includes("purpose=\"platform_subscription\""));
-    assert.ok(marketplace.includes("purpose=\"website_purchase\""));
     assert.ok(ownerSuite.includes("purpose=\"platform_subscription\""));
   });
 
@@ -338,11 +341,6 @@ async function main(): Promise<void> {
       builderTag.includes('!paymentReadiness.testReady') &&
         builderTag.includes('!checkoutPrice'),
       'WebsiteBuilder Razorpay option uses test-readiness gate'
-    );
-    const marketplaceTag = marketplace.match(/<RazorpayTestCheckout[\s\S]*?\/>/)?.[0] || '';
-    assert.ok(
-      marketplaceTag.includes('disabled={!purchaseDisplay.purchasable}'),
-      'TemplateMarketplace Razorpay option bypasses the server price/purchasable gate'
     );
     const dashboardTag = dashboard.match(/<RazorpayTestCheckout[\s\S]*?\/>/)?.[0] || '';
     assert.ok(
@@ -362,7 +360,6 @@ async function main(): Promise<void> {
       ['StudioLanding', studio],
       ['WebsiteBuilder', builder],
       ['DashboardsHub', dashboard],
-      ['TemplateMarketplace', marketplace],
     ] as const) {
       const tags = source.match(/<RazorpayTestCheckout[\s\S]*?\/>/g) || [];
       assert.ok(tags.length > 0, `${name} has no RazorpayTestCheckout JSX tag to inspect`);
@@ -413,7 +410,6 @@ async function main(): Promise<void> {
       ['StudioLanding', studio],
       ['WebsiteBuilder', builder],
       ['DashboardsHub', dashboard],
-      ['TemplateMarketplace', marketplace],
       ['OwnerOperationsSuite', ownerSuite],
     ] as const) {
       assert.ok(source.includes('RazorpayTestCheckout'), `${name} has no Razorpay Test option`);

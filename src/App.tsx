@@ -35,6 +35,8 @@ import { BusinessOwnerDashboard } from './components/BusinessOwnerDashboard';
 import { AiAutomationCenter } from './components/AiAutomationCenter';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
 import { InvoiceModal } from './components/InvoiceModal';
+import { CineBharatCustomizer } from './components/cinebharat/CineBharatCustomizer';
+import { CineBharatOrderSummary } from './components/cinebharat/CineBharatOrderSummary';
 import { OfflineIndicator } from './components/PWAControls';
 import { BackToTop } from './components/BackToTop';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt';
@@ -162,7 +164,7 @@ function getEdgeTenantSlug(): string | null {
 }
 
 function PlatformShell() {
-  const { profile, authError, authModalOpen, authModalMode, openAuthModal, closeAuthModal, handleSupabaseAuthSuccess } = useAuth();
+  const { profile, authError, authModalOpen, authModalMode, openAuthModal, closeAuthModal, handleSupabaseAuthSuccess, session } = useAuth();
   const initial = parseRouteFromPath();
   const [activeView, setActiveView] = useState<AppView>(initial.view);
   const [activeSlug, setActiveSlug] = useState<string | null>(initial.slug);
@@ -192,6 +194,18 @@ function PlatformShell() {
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [builderTenantId, setBuilderTenantId] = useState<number | null>(null);
   const [builderTemplateSeed, setBuilderTemplateSeed] = useState<TemplateBuilderSeed | null>(null);
+  const [showCineBharatCustomizer, setShowCineBharatCustomizer] = useState(false);
+  const [showCineBharatOrder, setShowCineBharatOrder] = useState(false);
+  const [cinebharatCustomization, setCinebharatCustomization] = useState<{
+    businessName: string;
+    tagline: string;
+    primaryColor: string;
+    accentColor: string;
+    logoUrl: string;
+    contactEmail: string;
+    contactPhone: string;
+    address: string;
+  } | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -397,6 +411,36 @@ function PlatformShell() {
     [lang]
   );
 
+  const handleCinebharatCustomizationComplete = useCallback(
+    (customization: {
+      businessName: string;
+      tagline: string;
+      primaryColor: string;
+      accentColor: string;
+      logoUrl: string;
+      contactEmail: string;
+      contactPhone: string;
+      address: string;
+    }) => {
+      setCinebharatCustomization(customization);
+      setShowCineBharatCustomizer(false);
+      setShowCineBharatOrder(true);
+      showToast('Customization saved. Review your order and proceed to checkout.');
+    },
+    [showToast]
+  );
+
+  const handleCinebharatOrderVerified = useCallback(
+    (websiteUrl: string) => {
+      setShowCineBharatOrder(false);
+      showToast(
+        `CineBharat purchase verified. Your website is being activated at ${websiteUrl}. Redirecting to your dashboard...`
+      );
+      navigateTo('customer-dashboard');
+    },
+    [showToast, navigateTo]
+  );
+
   const startTemplateHandoff = useCallback(
     (request: TemplateHandoffRequest) => {
       const resolved = resolveTemplateHandoff(request);
@@ -563,13 +607,12 @@ function PlatformShell() {
             <TemplateMarketplace
               plans={plans}
               lang={lang}
-              currency={currency}
-              fxRates={fxRates}
-              fxSource={fxSource}
               onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
               onOpenStorefront={(slug) => navigateTo('storefront', slug)}
               onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
               onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
+              onCustomizeCineBharat={() => setShowCineBharatCustomizer(true)}
+              onBuyCineBharat={() => setShowCineBharatOrder(true)}
               onNotify={showToast}
             />
           </ErrorBoundary>
@@ -581,13 +624,12 @@ function PlatformShell() {
               <TemplateMarketplace
                 plans={plans}
                 lang={lang}
-                currency={currency}
-                fxRates={fxRates}
-                fxSource={fxSource}
                 onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
                 onOpenStorefront={(slug) => navigateTo('storefront', slug)}
                 onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
                 onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
+                onCustomizeCineBharat={() => setShowCineBharatCustomizer(true)}
+                onBuyCineBharat={() => setShowCineBharatOrder(true)}
                 onNotify={showToast}
               />
             </div>
@@ -908,6 +950,22 @@ function PlatformShell() {
         order={invoiceState?.order || null}
         tenantName={invoiceState?.tenantName || 'Store'}
         onClose={() => setInvoiceState(null)}
+      />
+
+      <CineBharatCustomizer
+        open={showCineBharatCustomizer}
+        onClose={() => setShowCineBharatCustomizer(false)}
+        onCustomizationComplete={handleCinebharatCustomizationComplete}
+        onNotify={showToast}
+        authToken={session?.access_token || null}
+      />
+
+      <CineBharatOrderSummary
+        open={showCineBharatOrder}
+        onClose={() => setShowCineBharatOrder(false)}
+        customization={cinebharatCustomization}
+        onVerified={handleCinebharatOrderVerified}
+        onNotify={showToast}
       />
 
       <AuthModal

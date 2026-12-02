@@ -100,7 +100,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // Check for existing active OTP and cooldown
   const activeOtp = await env.DB.prepare(
     `SELECT id, resend_available_at, expires_at, created_at FROM auth_sms_otps
-     WHERE phone = ? AND purpose = ? AND consumed_at IS NULL AND datetime('now') < expires_at
+     WHERE phone = ? AND purpose = ? AND consumed_at IS NULL AND strftime('%Y-%m-%dT%H:%M:%SZ', 'now') < expires_at
      ORDER BY id DESC LIMIT 1`
   )
     .bind(phone, purpose)
@@ -108,8 +108,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   if (activeOtp) {
     const cooldownCheck = await env.DB.prepare(
-      `SELECT datetime('now') < ? AS in_cooldown,
-              ROUND((strftime('%s', ?) - strftime('%s', datetime('now')))) AS remaining_seconds`
+      `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') < ? AS in_cooldown,
+              ROUND((strftime('%s', ?) - strftime('%s', strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))) AS remaining_seconds`
     )
       .bind(activeOtp.resend_available_at, activeOtp.resend_available_at)
       .first<{ in_cooldown: number; remaining_seconds: number }>();
@@ -154,9 +154,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address
     ) VALUES (
       ?, ?, ?, ?, ?,
-      0, ${SMS_MAX_OTP_ATTEMPTS}, datetime('now', '+${SMS_OTP_EXPIRY_MINUTES} minutes'),
-      datetime('now', '+${SMS_RESEND_COOLDOWN_SECONDS} seconds'),
-      datetime('now'), ?
+      0, ${SMS_MAX_OTP_ATTEMPTS}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${SMS_OTP_EXPIRY_MINUTES} minutes'),
+      strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${SMS_RESEND_COOLDOWN_SECONDS} seconds'),
+      strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?
     )`
   )
     .bind(phone, otpHash, salt, purpose, metadataJson, clientIp)
@@ -166,11 +166,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   await env.DB.prepare(
     `INSERT INTO auth_bo_registration_sessions
       (id, email, phone, email_verified, sms_verified, created_at, expires_at)
-     VALUES (?, ?, ?, 0, 0, datetime('now'), datetime('now', '+60 minutes'))
+     VALUES (?, ?, ?, 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))
      ON CONFLICT(id) DO UPDATE SET
       email = COALESCE(?, email),
-      phone = COALESCE(?, phone),
-      expires_at = datetime('now', '+60 minutes')`
+       phone = COALESCE(?, phone),
+       expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes')`
   )
     .bind(
       registrationSessionId,

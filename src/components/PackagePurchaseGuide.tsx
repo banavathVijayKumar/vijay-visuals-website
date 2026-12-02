@@ -28,7 +28,6 @@ import {
   detectCustomRequirement,
   describeBusinessPackagePrice,
   formatInr,
-  getProposedTemplatePrice,
 } from '../lib/customerPricing';
 import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
 import {
@@ -157,7 +156,6 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
 
   const selectedTemplate: BusinessTemplate =
     TEMPLATES_DATA.find((item) => item.id === selectedTemplateId) || TEMPLATES_DATA[0];
-  const selectedPrice = getProposedTemplatePrice(selectedTemplate.id);
   const customCheck = detectCustomRequirement({
     pageCount: Number(form.pagesRequired) || 0,
     specialFeatures: form.specialFeatures,
@@ -191,7 +189,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
         `Business: ${form.businessName}`,
         `Category: ${form.businessCategory}`,
         `Email: ${form.email.trim()}`,
-        `Preferred template: ${selectedTemplate.name} (${selectedPrice?.sku || 'n/a'})`,
+        `Preferred template: ${selectedTemplate.name}`,
         `Logo / brand colours: ${form.logoBrandColours || 'To be supplied'}`,
         `Pages required: ${form.pagesRequired || 'Not specified'}`,
         `Products / services: ${form.productsServices || 'To be supplied'}`,
@@ -260,8 +258,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
             {t.customerPackageChoiceSubtitle}
           </p>
           <p className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-xs text-[#C9E8D7]">
-            <strong>Your selected template is included in this package.</strong> The template price is
-            not charged again and is not added to the package checkout.
+            <strong>Your selected template is included in this package.</strong> No separate template price is charged.
           </p>
         </div>
 
@@ -440,20 +437,13 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
               >
                 {TEMPLATES_DATA.map((template) => (
                   <option key={template.id} value={template.id}>
-                    {template.name} · {formatInr(getProposedTemplatePrice(template.id)?.priceInr || 0)} proposed
+                    {template.name}
                   </option>
                 ))}
               </select>
               <p className="mt-2 text-[10px] text-[#8E8EA2]">
-                {selectedPrice?.sku} · proposed one-time price {formatInr(selectedPrice?.priceInr || 0)}. In the
-                ₹7,999 package this design is included at {formatInr(0)} extra.
+                Template is included in the package at no extra template price.
               </p>
-              <IndicativeAmount
-                amountInr={selectedPrice?.priceInr || 0}
-                currency={currency}
-                fxRates={fxRates}
-                fxSource={fxSource}
-              />
             </div>
 
             <form onSubmit={handleSubmit} className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5">

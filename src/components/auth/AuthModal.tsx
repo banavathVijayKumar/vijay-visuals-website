@@ -18,7 +18,7 @@ import { VijayVisualsLogo } from '../VijayVisualsLogo';
 const EMAIL_DELIVERY_UNAVAILABLE_MESSAGE =
   'Email verification is temporarily unavailable. Your account has not been created. Please try again later.';
 
-export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'forgot' | 'reset_password';
+export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -57,6 +57,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // SMS OTP cooldown for phone verification step
   const [smsOtpCooldown, setSmsOtpCooldown] = useState<number>(0);
 
+  // Business Owner dual-OTP registration state
+  const [boRegistrationSessionId, setBoRegistrationSessionId] = useState<string | null>(null);
+  const [boEmailOtpSent, setBoEmailOtpSent] = useState(false);
+  const [boSmsOtpSent, setBoSmsOtpSent] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
@@ -65,6 +70,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setOtpDigits(['', '', '', '', '', '']);
     setOtpCooldown(0);
     setSmsOtpCooldown(0);
+    // Business Owner dual-OTP session must not persist across modal opens
+    setBoRegistrationSessionId(null);
+    setBoEmailOtpSent(false);
+    setBoSmsOtpSent(false);
     // Reopening or changing the initial mode must restore, never clear, the cooldown.
     const restoredAt = loadPasswordResetRequestTimestamp();
     const restoredBlockUntil = loadPasswordResetHourlyBlock();
@@ -134,7 +143,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Auto-focus first input when entering OTP verification screen
   useEffect(() => {
-    if (mode === 'verify_otp' || mode === 'verify_phone') {
+    if (mode === 'verify_otp' || mode === 'verify_phone' || mode === 'verify_bo_email' || mode === 'verify_bo_sms') {
       setTimeout(() => {
         otpInputsRef.current[0]?.focus();
       }, 100);
@@ -195,7 +204,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
-          purpose: 'registration',
+          purpose: mode === 'verify_bo_email' ? 'registration' : 'registration',
+          ...(boRegistrationSessionId ? { registrationSessionId: boRegistrationSessionId } : {}),
         }),
       });
 
@@ -246,7 +256,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({
           phone: phone.trim(),
           email: email.trim().toLowerCase(),
-          purpose: 'registration',
+          purpose: mode === 'verify_bo_sms' ? 'bo_registration' : 'registration',
+          ...(boRegistrationSessionId ? { registrationSessionId: boRegistrationSessionId } : {}),
         }),
       });
 
@@ -339,7 +350,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         setPassword('');
         setConfirmPassword('');
-        setInfo(result.message);
+
+        // Send password reset confirmation email (server-side, authenticated).
+        try {
+          const confirmRes = await fetch('/api/auth/password/reset-confirmation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dashboardUrl: window.location.origin + '/dashboard' }),
+          });
+          const confirmData = (await confirmRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            emailSent?: boolean;
+            message?: string;
+          };
+          if (confirmData.ok) {
+            setInfo(
+              confirmData.emailSent
+                ? 'Password reset complete. Confirmation email sent. All other sessions were signed out.'
+                : 'Password reset complete. All other sessions were signed out.'
+            );
+          } else {
+            setInfo('Password reset complete. All other sessions were signed out.');
+          }
+        } catch {
+          setInfo('Password reset complete. All other sessions were signed out.');
+        }
+
         setMode('signin');
         return;
       }
@@ -537,6 +573,282 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
+      // ========================================================================
+      // BUSINESS OWNER DUAL-OTP REGISTRATION: Step 1 — Create server session + send email OTP
+      // ========================================================================
+      if (mode === 'register_bo') {
+        if (!fullName.trim()) {
+          setError('Please enter your full name.');
+          return;
+        }
+        if (!phone.trim()) {
+          setError('Please enter your mobile number.');
+          return;
+        }
+        const cleanEmailBo = email.trim().toLowerCase();
+        if (!cleanEmailBo || !cleanEmailBo.includes('@') || !cleanEmailBo.includes('.')) {
+          setError('Please enter a valid email address.');
+          return;
+        }
+        if (password.length < 6) {
+          setError('Password must be at least 6 characters long.');
+          return;
+        }
+
+        setBusy(true);
+        setError(null);
+
+        try {
+          // 1. Create server-authoritative BO registration session
+          const sessionRes = await fetch('/api/auth/business-owner/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: cleanEmailBo,
+              phone: phone.trim(),
+              fullName: fullName.trim(),
+            }),
+          });
+
+          const sessionData = (await sessionRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            registrationSessionId?: string;
+            error?: string;
+          };
+
+          if (!sessionRes.ok || !sessionData.ok || !sessionData.registrationSessionId) {
+            setError(sessionData.error || 'Failed to create registration session. Please try again.');
+            setBusy(false);
+            return;
+          }
+
+          setBoRegistrationSessionId(sessionData.registrationSessionId);
+
+          // 2. Send email OTP bound to this session
+          const otpRes = await fetch('/api/auth/otp/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: cleanEmailBo,
+              fullName: fullName.trim(),
+              phone: phone.trim(),
+              registrationSessionId: sessionData.registrationSessionId,
+              purpose: 'registration',
+            }),
+          });
+
+          const otpData = (await otpRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            error?: string;
+            cooldownSeconds?: number;
+            message?: string;
+          };
+
+          if (!otpRes.ok || !otpData.ok) {
+            setError(
+              otpRes.status === 503 || otpData.error === EMAIL_DELIVERY_UNAVAILABLE_MESSAGE
+                ? EMAIL_DELIVERY_UNAVAILABLE_MESSAGE
+                : otpData.error || 'Failed to dispatch email verification code. Please try again.'
+            );
+            setBusy(false);
+            return;
+          }
+
+          setBoEmailOtpSent(true);
+          setOtpCooldown(otpData.cooldownSeconds || 60);
+          setMode('verify_bo_email');
+          setOtpDigits(['', '', '', '', '', '']);
+          setInfo(`A 6-digit verification code has been dispatched to ${cleanEmailBo}.`);
+        } catch {
+          setError('Registration session could not be created. Please try again.');
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
+      // ========================================================================
+      // BUSINESS OWNER DUAL-OTP REGISTRATION: Step 2 — Verify email OTP + send SMS OTP
+      // ========================================================================
+      if (mode === 'verify_bo_email') {
+        const enteredOtp = otpDigits.join('');
+        if (enteredOtp.length !== 6) {
+          setError('Please enter all 6 digits of your email verification code.');
+          return;
+        }
+        if (!boRegistrationSessionId) {
+          setError('Registration session is missing. Please start over.');
+          return;
+        }
+
+        setBusy(true);
+        setError(null);
+
+        try {
+          const verifyRes = await fetch('/api/auth/otp/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: email.trim().toLowerCase(),
+              otp: enteredOtp,
+              purpose: 'registration',
+              password,
+            }),
+          });
+
+          const verifyData = (await verifyRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            error?: string;
+            profile?: any;
+          };
+
+          if (!verifyRes.ok || !verifyData.ok) {
+            setError(
+              verifyRes.status === 503
+                ? 'Verification service is temporarily unavailable. Please try again later.'
+                : verifyData.error || 'Invalid email verification code. Please check and try again.'
+            );
+            setBusy(false);
+            return;
+          }
+
+          // Email OTP verified on this session. Now send SMS OTP bound to same session.
+          const smsRes = await fetch('/api/auth/sms/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: phone.trim(),
+              fullName: fullName.trim(),
+              email: email.trim().toLowerCase(),
+              registrationSessionId: boRegistrationSessionId,
+              purpose: 'bo_registration',
+            }),
+          });
+
+          const smsData = (await smsRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            error?: string;
+            cooldownSeconds?: number;
+            message?: string;
+            registrationSessionId?: string;
+          };
+
+          if (!smsRes.ok || !smsData.ok) {
+            setError(smsData.error || 'Failed to dispatch SMS verification code. Please try again.');
+            setBusy(false);
+            return;
+          }
+
+          setBoSmsOtpSent(true);
+          setSmsOtpCooldown(smsData.cooldownSeconds || 60);
+          setMode('verify_bo_sms');
+          setOtpDigits(['', '', '', '', '', '']);
+          setInfo(`A 6-digit verification code has been sent to ${phone}. Please enter it to complete Business Owner registration.`);
+        } catch {
+          setError('Email verification could not be completed. Please try again.');
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
+      // ========================================================================
+      // BUSINESS OWNER DUAL-OTP REGISTRATION: Step 3 — Verify SMS OTP + call bo-register
+      // ========================================================================
+      if (mode === 'verify_bo_sms') {
+        const enteredOtp = otpDigits.join('');
+        if (enteredOtp.length !== 6) {
+          setError('Please enter all 6 digits of your SMS verification code.');
+          return;
+        }
+        if (!boRegistrationSessionId) {
+          setError('Registration session is missing. Please start over.');
+          return;
+        }
+
+        setBusy(true);
+        setError(null);
+
+        try {
+          const smsVerifyRes = await fetch('/api/auth/sms/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: phone.trim(),
+              otp: enteredOtp,
+              registrationSessionId: boRegistrationSessionId,
+              purpose: 'bo_registration',
+            }),
+          });
+
+          const smsVerifyData = (await smsVerifyRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            error?: string;
+          };
+
+          if (!smsVerifyRes.ok || !smsVerifyData.ok) {
+            setError(
+              smsVerifyData.error || 'Invalid SMS verification code. Please check and try again.'
+            );
+            setBusy(false);
+            return;
+          }
+
+          // Both OTPs verified on the same session. Complete BO registration.
+          const registerRes = await fetch('/api/auth/business-owner/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: email.trim().toLowerCase(),
+              phone: phone.trim(),
+              password,
+              fullName: fullName.trim(),
+              emailOtp: otpDigits.join(''),
+              smsOtp: enteredOtp,
+              registrationSessionId: boRegistrationSessionId,
+            }),
+          });
+
+          const registerData = (await registerRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            activated?: boolean;
+            error?: string;
+            user?: any;
+            code?: string;
+          };
+
+          if (!registerRes.ok || !registerData.ok) {
+            setError(
+              registerData.error || `Business Owner registration failed (${registerRes.status}). Please try again.`
+            );
+            setBusy(false);
+            return;
+          }
+
+          // Success only after backend confirms registration
+          const profile: UserProfile = {
+            id: registerData.user?.id || '',
+            email: registerData.user?.email || email.trim().toLowerCase(),
+            full_name: registerData.user?.fullName || fullName.trim(),
+            phone: registerData.user?.phone || phone.trim(),
+            role: registerData.user?.role || 'business_owner',
+            status: 'active',
+            email_verified: true,
+            created_at: new Date().toISOString(),
+          };
+
+          authService.setCurrentUser(profile);
+          onSuccess(profile);
+          onClose();
+          return;
+        } catch {
+          setError('Business Owner registration could not be completed. Please try again.');
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
       // 5. Sign In
       const client = await initSupabaseClient();
       if (!client) {
@@ -595,13 +907,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       ? 'Verify Your Email'
       : mode === 'verify_phone'
         ? 'Verify Your Mobile'
-        : mode === 'register'
-        ? 'Create Your Account'
-        : mode === 'forgot'
-          ? 'Recover Your Password'
-          : mode === 'reset_password'
-            ? 'Set New Password'
-            : 'Welcome Back';
+        : mode === 'verify_bo_email'
+          ? 'Verify Business Owner Email'
+          : mode === 'verify_bo_sms'
+            ? 'Verify Business Owner Mobile'
+            : mode === 'register_bo'
+              ? 'Register as Business Owner'
+              : mode === 'register'
+                ? 'Create Your Account'
+                : mode === 'forgot'
+                  ? 'Recover Your Password'
+                  : mode === 'reset_password'
+                    ? 'Set New Password'
+                    : 'Welcome Back';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
@@ -644,110 +962,188 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-3">
           {/* 6-DIGIT EMAIL OTP VERIFICATION SCREEN */}
-          {mode === 'verify_otp' ? (
-            <div className="space-y-4 py-2">
-              <div className="text-center">
-                <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
-                  <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
-                </div>
-                <p className="text-xs text-[#CCCCCC] leading-relaxed">
-                  Enter the 6-digit verification code dispatched to:
-                </p>
-                <p className="text-xs font-bold text-white mt-0.5">{email}</p>
+        {mode === 'verify_otp' ? (
+          <div className="space-y-4 py-2">
+            <div className="text-center">
+              <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
+                <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
               </div>
+              <p className="text-xs text-[#CCCCCC] leading-relaxed">
+                Enter the 6-digit verification code dispatched to:
+              </p>
+              <p className="text-xs font-bold text-white mt-0.5">{email}</p>
+            </div>
 
-              {/* 6 Distinct OTP Input Cells */}
-              <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
-                {otpDigits.map((digit, idx) => (
-                  <input
-                    key={idx}
-                    ref={(el) => {
-                      otpInputsRef.current[idx] = el;
-                    }}
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
-                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    onPaste={handleOtpPaste}
-                    className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
-                    required
-                  />
-                ))}
+            {/* 6 Distinct OTP Input Cells */}
+            <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
+              {otpDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpInputsRef.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  onPaste={handleOtpPaste}
+                  className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
+                  required
+                />
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <button
+                type="button"
+                onClick={() => switchMode('register')}
+                className="flex items-center gap-1 text-[#868698] hover:text-white"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Edit details
+              </button>
+
+              <div>
+                {otpCooldown > 0 ? (
+                  <span className="text-[#868698]">
+                    Resend in <strong className="text-[#DFBA5A]">{otpCooldown}s</strong>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    disabled={busy}
+                    className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Resend Code
+                  </button>
+                )}
               </div>
+            </div>
 
-              <div className="flex items-center justify-between text-[11px] pt-1">
+            <button
+              disabled={busy || otpDigits.join('').length !== 6}
+              type="submit"
+              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              {busy ? 'Verifying Code…' : 'Verify & Complete Account'}
+            </button>
+          </div>
+        ) : mode === 'verify_bo_email' ? (
+          <div className="space-y-4 py-2">
+            <div className="text-center">
+              <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
+                <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
+              </div>
+              <p className="text-xs text-[#CCCCCC] leading-relaxed">
+                Enter the 6-digit email verification code dispatched to:
+              </p>
+              <p className="text-xs font-bold text-white mt-0.5">{email}</p>
+            </div>
+
+            <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
+              {otpDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpInputsRef.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  onPaste={handleOtpPaste}
+                  className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
+                  required
+                />
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <button
+                type="button"
+                onClick={() => switchMode('register_bo')}
+                className="flex items-center gap-1 text-[#868698] hover:text-white"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Edit details
+              </button>
+
+              <div>
+                {otpCooldown > 0 ? (
+                  <span className="text-[#868698]">
+                    Resend in <strong className="text-[#DFBA5A]">{otpCooldown}s</strong>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    disabled={busy}
+                    className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Resend Code
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              disabled={busy || otpDigits.join('').length !== 6}
+              type="submit"
+              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              {busy ? 'Verifying Code…' : 'Verify Email'}
+            </button>
+          </div>
+        ) : mode === 'verify_phone' || mode === 'verify_bo_sms' ? (
+          <div className="space-y-4 py-2">
+            <div className="text-center">
+              <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
+                <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
+              </div>
+              <p className="text-xs text-[#CCCCCC] leading-relaxed">
+                {mode === 'verify_bo_sms'
+                  ? 'Enter the 6-digit SMS verification code dispatched to your mobile:'
+                  : 'Enter the 6-digit verification code dispatched to your mobile:'}
+              </p>
+              <p className="text-xs font-bold text-white mt-0.5">{phone}</p>
+            </div>
+
+            <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
+              {otpDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpInputsRef.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  onPaste={handleOtpPaste}
+                  className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
+                  required
+                />
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              {mode === 'verify_bo_sms' ? (
                 <button
                   type="button"
-                  onClick={() => switchMode('register')}
+                  onClick={() => switchMode('verify_bo_email')}
                   className="flex items-center gap-1 text-[#868698] hover:text-white"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Edit details
+                  <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
-
-                <div>
-                  {otpCooldown > 0 ? (
-                    <span className="text-[#868698]">
-                      Resend in <strong className="text-[#DFBA5A]">{otpCooldown}s</strong>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleResendOtp}
-                      disabled={busy}
-                      className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Resend Code
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <button
-                disabled={busy || otpDigits.join('').length !== 6}
-                type="submit"
-                className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
-              >
-                {busy ? 'Verifying Code…' : 'Verify & Complete Account'}
-              </button>
-            </div>
-          ) : mode === 'verify_phone' ? (
-            <div className="space-y-4 py-2">
-              <div className="text-center">
-                <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
-                  <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
-                </div>
-                <p className="text-xs text-[#CCCCCC] leading-relaxed">
-                  Enter the 6-digit verification code dispatched to your mobile:
-                </p>
-                <p className="text-xs font-bold text-white mt-0.5">{phone}</p>
-              </div>
-
-              {/* 6 Distinct OTP Input Cells */}
-              <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
-                {otpDigits.map((digit, idx) => (
-                  <input
-                    key={idx}
-                    ref={(el) => {
-                      otpInputsRef.current[idx] = el;
-                    }}
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => handleOtpDigitChange(idx, e.target.value)}
-                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    onPaste={handleOtpPaste}
-                    className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
-                    required
-                  />
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between text-[11px] pt-1">
+              ) : (
                 <button
                   type="button"
                   onClick={() => switchMode('verify_otp')}
@@ -755,34 +1151,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 >
                   <ArrowLeft className="w-3.5 h-3.5" /> Back
                 </button>
+              )}
 
-                <div>
-                  {smsOtpCooldown > 0 ? (
-                    <span className="text-[#868698]">
-                      Resend in <strong className="text-[#DFBA5A]">{smsOtpCooldown}s</strong>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleResendSmsOtp}
-                      disabled={busy}
-                      className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Resend Code
-                    </button>
-                  )}
-                </div>
+              <div>
+                {smsOtpCooldown > 0 ? (
+                  <span className="text-[#868698]">
+                    Resend in <strong className="text-[#DFBA5A]">{smsOtpCooldown}s</strong>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResendSmsOtp}
+                    disabled={busy}
+                    className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Resend Code
+                  </button>
+                )}
               </div>
-
-              <button
-                disabled={busy || otpDigits.join('').length !== 6}
-                type="submit"
-                className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
-              >
-                {busy ? 'Verifying Code…' : 'Verify & Complete Account'}
-              </button>
             </div>
-          ) : (
+
+            <button
+              disabled={busy || otpDigits.join('').length !== 6}
+              type="submit"
+              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              {busy ? 'Verifying Code…' : mode === 'verify_bo_sms' ? 'Verify Mobile' : 'Verify & Complete Account'}
+            </button>
+          </div>
+        ) : (
             <>
               {mode === 'register' && (
                 <>
@@ -810,6 +1207,68 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         onChange={(e) => setPhone(e.target.value)}
                         className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
                         placeholder="+91 mobile number"
+                      />
+                    </div>
+                  </label>
+                </>
+              )}
+
+              {mode === 'register_bo' && (
+                <>
+                  <p className="text-[11px] text-[#8E8EA2] mb-3">Business Owner registration requires dual email + mobile verification.</p>
+                  <label className="block text-[11px] text-[#B0B0C0]">
+                    Full Name
+                    <div className="relative mt-1">
+                      <User className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
+                      <input
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                        placeholder="Your business owner name"
+                      />
+                    </div>
+                  </label>
+                  <label className="block text-[11px] text-[#B0B0C0]">
+                    Email Address
+                    <div className="relative mt-1">
+                      <Mail className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
+                      <input
+                        required
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                        placeholder="you@domain.com"
+                      />
+                    </div>
+                  </label>
+                  <label className="block text-[11px] text-[#B0B0C0]">
+                    Mobile Number
+                    <div className="relative mt-1">
+                      <Phone className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
+                      <input
+                        required
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                        placeholder="+91 mobile number"
+                      />
+                    </div>
+                  </label>
+                  <label className="block text-[11px] text-[#B0B0C0]">
+                    Password
+                    <div className="relative mt-1">
+                      <Lock className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
+                      <input
+                        required
+                        minLength={6}
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                        placeholder="At least 6 characters"
                       />
                     </div>
                   </label>
@@ -916,7 +1375,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 Sign In
               </button>
             </>
-          ) : mode === 'verify_otp' ? (
+          ) : mode === 'register_bo' ? (
+            <>
+              Already have an account?{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('signin')}
+                className="text-[#DFBA5A] hover:underline font-bold"
+              >
+                Sign In
+              </button>
+            </>
+          ) : mode === 'verify_otp' || mode === 'verify_bo_email' ? (
             <>
               Already have an account?{' '}
               <button
@@ -947,6 +1417,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className="text-[#DFBA5A] hover:underline font-bold"
               >
                 Create Account
+              </button>{' '}
+              <span className="text-[#666678] mx-1">•</span>
+              Register as{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('register_bo')}
+                className="text-[#DFBA5A] hover:underline font-bold"
+              >
+                Business Owner
               </button>
             </>
           )}

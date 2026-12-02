@@ -227,9 +227,6 @@ export const CinematicHero: React.FC<CinematicHeroProps> = ({
                   <p className="text-[10px] sm:text-[11px] font-semibold text-[#D4AF37] uppercase tracking-[0.16em] font-sans-clean mt-0.5">
                     Founder &amp; Creative Director
                   </p>
-                  <p className="text-[9px] sm:text-[10px] font-black text-[#A5A5BA] uppercase tracking-[0.2em] font-luxury mt-0.5">
-                    VIJAY VISUALS
-                  </p>
                 </div>
               </div>
             </div>

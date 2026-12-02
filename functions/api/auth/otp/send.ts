@@ -21,6 +21,7 @@ import {
 import { sendTransactionalEmail, buildOtpEmailHtml, getCustomerOtpSender } from '../../_email';
 import {
   EMAIL_DELIVERY_UNAVAILABLE_MESSAGE,
+  ensureBoRegistrationSessionTable,
   ensureOtpTable,
   generateSalt,
   generateSecureNumericOtp,
@@ -40,6 +41,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   try {
     await ensureOtpTable(env.DB);
+    await ensureBoRegistrationSessionTable(env.DB);
   } catch (err: any) {
     console.error('Failed to verify OTP persistence in send.ts:', err);
     return errorJson('Database persistence for OTP is currently unavailable.', 503);
@@ -50,6 +52,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     fullName?: string;
     phone?: string;
     requestedRole?: string;
+    registrationSessionId?: string;
   }>(request);
 
   if (!body || !body.email) {
@@ -70,6 +73,30 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // customer; privileged roles must be granted server-side after verification.
   const requestedRole = 'customer';
 
+  // registrationSessionId is optional. When provided (BO dual-OTP flow), it is
+  // validated server-side against auth_bo_registration_sessions: the session
+  // must exist and must bind the same email (and phone, when supplied). A
+  // client-supplied session ID is never trusted without this check.
+  let registrationSessionId: string | null = null;
+  if (body.registrationSessionId) {
+    const candidateSessionId = sanitizeText(body.registrationSessionId, 64);
+    const session = await env.DB.prepare(
+      `SELECT id, email, phone FROM auth_bo_registration_sessions WHERE id = ? LIMIT 1`
+    )
+      .bind(candidateSessionId)
+      .first<{ id: string; email: string; phone: string }>();
+    if (!session) {
+      return errorJson('Registration session not found.', 403);
+    }
+    if (String(session.email || '').trim().toLowerCase() !== cleanEmail) {
+      return errorJson('Registration session email does not match.', 403);
+    }
+    if (phone && String(session.phone || '') !== phone) {
+      return errorJson('Registration session phone does not match.', 403);
+    }
+    registrationSessionId = candidateSessionId;
+  }
+
   const clientIp = getClientIp(request);
 
   // Fail-closed IP throttle: prevents one caller from enumerating many recipients.
@@ -81,7 +108,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // 1. Check Rate Limiting / 60-second Resend Cooldown
   const activeOtp = await env.DB.prepare(
     `SELECT id, resend_available_at, expires_at, created_at FROM auth_email_otps
-     WHERE email = ? AND purpose = ? AND consumed_at IS NULL AND datetime('now') < expires_at
+     WHERE email = ? AND purpose = ? AND consumed_at IS NULL AND strftime('%Y-%m-%dT%H:%M:%SZ', 'now') < expires_at
      ORDER BY id DESC LIMIT 1`
   )
     .bind(cleanEmail, purpose)
@@ -90,8 +117,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (activeOtp) {
     // Check if cooldown has elapsed
     const cooldownCheck = await env.DB.prepare(
-      `SELECT datetime('now') < ? AS in_cooldown,
-              ROUND((strftime('%s', ?) - strftime('%s', datetime('now')))) AS remaining_seconds`
+      `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') < ? AS in_cooldown,
+              ROUND((strftime('%s', ?) - strftime('%s', strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))) AS remaining_seconds`
     )
       .bind(activeOtp.resend_available_at, activeOtp.resend_available_at)
       .first<{ in_cooldown: number; remaining_seconds: number }>();
@@ -126,6 +153,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     fullName,
     phone,
     requestedRole,
+    ...(registrationSessionId ? { registrationSessionId } : {}),
   });
 
   // 4. Store in D1 Ledger
@@ -135,9 +163,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address
     ) VALUES (
       ?, ?, ?, ?, ?,
-      0, ${MAX_OTP_ATTEMPTS}, datetime('now', '+${OTP_EXPIRY_MINUTES} minutes'),
-      datetime('now', '+${RESEND_COOLDOWN_SECONDS} seconds'),
-      datetime('now'), ?
+      0, ${MAX_OTP_ATTEMPTS}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${OTP_EXPIRY_MINUTES} minutes'),
+      strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${RESEND_COOLDOWN_SECONDS} seconds'),
+      strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?
     )`
   )
     .bind(cleanEmail, otpHash, salt, purpose, metadataJson, clientIp)

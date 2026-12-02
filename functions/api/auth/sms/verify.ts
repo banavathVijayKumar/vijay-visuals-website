@@ -80,7 +80,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // Retrieve the latest active unconsumed OTP record
   const record = await env.DB.prepare(
     `SELECT id, otp_hash, salt, attempts, max_attempts, expires_at, metadata_json,
-            datetime('now') > expires_at AS is_expired
+            strftime('%Y-%m-%dT%H:%M:%SZ', 'now') > expires_at AS is_expired
      FROM auth_sms_otps
      WHERE phone = ? AND purpose = ? AND consumed_at IS NULL
      ORDER BY id DESC LIMIT 1`
@@ -191,7 +191,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const consume = await env.DB.prepare(
     `UPDATE auth_sms_otps SET consumed_at = datetime('now')
      WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts
-       AND datetime('now') <= expires_at`
+        AND strftime('%Y-%m-%dT%H:%M:%SZ', 'now') <= expires_at`
   )
     .bind(record.id)
     .run();

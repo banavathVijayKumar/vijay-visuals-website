@@ -1067,3 +1067,93 @@ export function buildWebsiteDeliveryEmailHtml(params: {
   `;
   return baseEmailWrapper(content, `Your Website is Live: ${sanitizeText(businessName, 120)}`);
 }
+
+/**
+ * Account Registration Confirmation Template
+ */
+export function buildRegistrationConfirmationEmailHtml(params: {
+  customerName: string;
+  email: string;
+  dashboardUrl: string;
+}): string {
+  const safeCustomer = escapeHtml(sanitizeText(params.customerName, 80));
+  const safeEmail = escapeHtml(sanitizeText(params.email, 160));
+  const safeDashboardUrl = escapeHtml(sanitizeText(params.dashboardUrl, 300));
+
+  const content = `
+    <h2 style="margin: 0 0 8px 0; font-size: 20px; font-weight: 700; color: #22C55E;">
+      Account Created Successfully
+    </h2>
+    <p style="margin: 0 0 20px 0; font-size: 14px; color: #A0A0B2;">
+      Dear ${safeCustomer},
+    </p>
+    <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.6; color: #CCCCCC;">
+      Welcome to VIJAY VISUALS. Your account has been created and verified using both email and mobile OTP. You can now sign in to your Customer Dashboard to manage your websites, orders, and profile.
+    </p>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #14141E; border: 1px solid #242436; border-radius: 8px; margin: 20px 0; padding: 16px;">
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94;">REGISTERED EMAIL</td><td style="padding: 8px 12px; font-size: 13px; font-weight: 700; color: #FFFFFF; text-align: right;">${safeEmail}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">VERIFICATION</td><td style="padding: 8px 12px; font-size: 13px; color: #FFFFFF; text-align: right; border-top: 1px solid #1E1E2C;">Email &amp; Mobile OTP Verified</td></tr>
+    </table>
+
+    <div style="text-align: center; margin: 32px 0 16px 0;">
+      <a href="${safeDashboardUrl}" style="background: linear-gradient(135deg, #ECC86A 0%, #DFBA5A 50%, #B38D2C 100%); color: #08080C; text-decoration: none; padding: 14px 28px; font-weight: 700; border-radius: 6px; font-size: 13px; display: inline-block; letter-spacing: 0.5px; text-transform: uppercase;">
+        Open Customer Dashboard
+      </a>
+    </div>
+
+    <div style="background-color: #14141E; border-left: 3px solid #DFBA5A; border-radius: 4px; padding: 14px 18px; margin: 24px 0 0 0;">
+      <p style="margin: 0; font-size: 12px; color: #9A9AB0; line-height: 1.5;">
+        <strong style="color: #FFFFFF;">Security Notice:</strong> Your account is protected by email and mobile OTP verification. No VIJAY VISUALS team member will ever ask you for your OTP or password. If you did not create this account, please contact support immediately.
+      </p>
+    </div>
+  `;
+  return baseEmailWrapper(content, 'Account Created Successfully');
+}
+
+/**
+ * Password Reset Confirmation Template
+ */
+export function buildPasswordResetConfirmationEmailHtml(params: {
+  customerName: string;
+  email: string;
+  resetAt: string;
+  dashboardUrl: string;
+}): string {
+  const safeCustomer = escapeHtml(sanitizeText(params.customerName, 80));
+  const safeEmail = escapeHtml(sanitizeText(params.email, 160));
+  const safeResetAt = escapeHtml(sanitizeText(params.resetAt, 80));
+  const safeDashboardUrl = escapeHtml(sanitizeText(params.dashboardUrl, 300));
+
+  const content = `
+    <h2 style="margin: 0 0 8px 0; font-size: 20px; font-weight: 700; color: #22C55E;">
+      Password Reset Complete
+    </h2>
+    <p style="margin: 0 0 20px 0; font-size: 14px; color: #A0A0B2;">
+      Dear ${safeCustomer},
+    </p>
+    <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.6; color: #CCCCCC;">
+      Your password has been successfully reset. All active sessions on other devices have been signed out for your security. Please sign in again with your new password.
+    </p>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #14141E; border: 1px solid #242436; border-radius: 8px; margin: 20px 0; padding: 16px;">
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94;">RESET EMAIL</td><td style="padding: 8px 12px; font-size: 13px; font-weight: 700; color: #FFFFFF; text-align: right;">${safeEmail}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">RESET AT</td><td style="padding: 8px 12px; font-size: 13px; color: #FFFFFF; text-align: right; border-top: 1px solid #1E1E2C;">${safeResetAt}</td></tr>
+      <tr><td style="padding: 8px 12px; font-size: 12px; color: #7F7F94; border-top: 1px solid #1E1E2C;">SESSIONS</td><td style="padding: 8px 12px; font-size: 13px; color: #FFFFFF; text-align: right; border-top: 1px solid #1E1E2C;">All other sessions signed out</td></tr>
+    </table>
+
+    <div style="text-align: center; margin: 32px 0 16px 0;">
+      <a href="${safeDashboardUrl}" style="background: linear-gradient(135deg, #ECC86A 0%, #DFBA5A 50%, #B38D2C 100%); color: #08080C; text-decoration: none; padding: 14px 28px; font-weight: 700; border-radius: 6px; font-size: 13px; display: inline-block; letter-spacing: 0.5px; text-transform: uppercase;">
+        Open Customer Dashboard
+      </a>
+    </div>
+
+    <div style="background-color: #14141E; border-left: 3px solid #DFBA5A; border-radius: 4px; padding: 14px 18px; margin: 24px 0 0 0;">
+      <p style="margin: 0; font-size: 12px; color: #9A9AB0; line-height: 1.5;">
+        <strong style="color: #FFFFFF;">Security Notice:</strong> If you did not request this password reset, please contact support immediately and secure your account. No VIJAY VISUALS team member will ever ask you for your password.
+      </p>
+    </div>
+  `;
+  return baseEmailWrapper(content, 'Password Reset Complete');
+}
+

@@ -265,7 +265,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
         <Film className="w-10 h-10 text-[#D4AF37] mx-auto" />
         <h3 className="text-xl font-serif font-bold text-white">No CineBharat Portals Purchased Yet</h3>
         <p className="text-sm text-zinc-400 max-w-lg mx-auto">
-          Purchase the standalone CineBharat Movie & Entertainment Portal (₹8,999 one-time) to unlock your isolated CMS,
+          Purchase the standalone CineBharat Movie & Entertainment Portal to unlock your isolated CMS,
           0–10 Review Engine, Box Office Tracker, OTT Calendar, and 7-Role Editorial Workspace.
         </p>
         {onOpenMarketplaceProduct && (

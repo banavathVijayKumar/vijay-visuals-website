@@ -394,7 +394,10 @@ async function main() {
     // Fire invalid signature webhook -> 401
     const badHookPayload = JSON.stringify({
       event: 'payment.captured',
-      payload: { payment: { entity: { id: 'pay_cb_test_1', order_id: 'order_cb_test_1' } } },
+      payload: {
+        payment: { entity: { id: 'pay_cb_test_1', order_id: 'order_cb_test_1', amount: 899900, currency: 'INR', status: 'captured' } },
+        order: { entity: { id: 'order_cb_test_1', amount: 899900, currency: 'INR', status: 'paid' } },
+      },
     });
     const badHook = await postRazorpayWebhook({
       request: new Request(`${PREVIEW_HOST}/api/webhooks/razorpay`, {

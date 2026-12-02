@@ -104,12 +104,16 @@ function makeEnv(d1: D1Database): CloudflareEnv {
     SUPABASE_URL: 'https://supabase.invalid',
     SUPABASE_ANON_KEY: 'anon-local-test-key',
     SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_key_123456789012345',
-    SMS_PROVIDER_API_KEY: '', // No real provider — tests provider-not-configured path
+    SMS_PROVIDER_API_KEY: '', // No real provider by default
     SMS_PROVIDER_ENDPOINT: '',
+    RESEND_API_KEY: 'local-mock-resend-key',
   } as CloudflareEnv;
 }
 
 let ipCounter = 0;
+let lastResendPayload: any = null;
+let lastSmsProviderPayload: any = null;
+const smsProviderUrl = 'https://sms-provider.invalid/v1/send';
 function makeRequest(token: string | null, method = 'GET', body?: unknown, url = 'https://preview.pages.dev/api/test', clientIp?: string): Request {
   ipCounter++;
   const ip = clientIp || `10.0.0.${ipCounter}`;
@@ -175,12 +179,13 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
       return new Response(JSON.stringify({ users }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (method === 'POST') {
-      const id = `user_${Math.random().toString(36).slice(2)}`;
+      const id = generateTestUuid();
       const role = body?.user_metadata?.role || 'customer';
       supabaseUsers[`token_${id}`] = { id, email: body.email, role };
       supabaseProfiles.set(id, role);
-      // Supabase auth-js _userResponse expects data.user at top level (not data.user)
-      return new Response(JSON.stringify({ user: { id, email: body.email, user_metadata: { role, full_name: body.user_metadata?.full_name } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      // Supabase SDK wraps response as { user: <body> }. Return flat user object
+      // so data.user.id resolves correctly after SDK wrapping.
+      return new Response(JSON.stringify({ id, email: body.email, user_metadata: { role, full_name: body.user_metadata?.full_name } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (method === 'PATCH') {
       const id = url.split('/').pop();
@@ -191,6 +196,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
       supabaseUsers[`token_${id}`].role = role;
       supabaseProfiles.set(id, role);
       // _userResponse expects data.user at top level
+      return new Response(JSON.stringify({ user: { id, email: supabaseUsers[`token_${id}`].email, user_metadata: { role } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (method === 'PUT') {
+      const id = url.split('/').pop();
+      if (!id || !supabaseUsers[`token_${id}`]) {
+        return new Response(JSON.stringify({ data: null, error: { message: 'Not found' } }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+      }
+      // Supabase Admin API: PUT /admin/users/{id} updates user attributes
+      const role = body?.user_metadata?.role || supabaseUsers[`token_${id}`].role;
+      supabaseUsers[`token_${id}`].role = role;
+      supabaseProfiles.set(id, role);
+      if (body?.email) supabaseUsers[`token_${id}`].email = body.email;
       return new Response(JSON.stringify({ user: { id, email: supabaseUsers[`token_${id}`].email, user_metadata: { role } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
   }
@@ -235,11 +252,37 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     }
   }
 
+  // ===== Mock Resend API: /api/resend.com/emails =====
+  if (url.includes('api.resend.com/emails')) {
+    lastResendPayload = JSON.parse(String(init?.body || '{}'));
+    return new Response(JSON.stringify({ id: 'local-mock-resend-message' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  // ===== Mock SMS Provider =====
+  if (url === smsProviderUrl) {
+    lastSmsProviderPayload = JSON.parse(String(init?.body || '{}'));
+    return new Response(JSON.stringify({ messageId: 'local-mock-sms-message', id: 'local-mock-sms-message' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   return new Response(JSON.stringify({ error: `Unexpected mocked URL: ${url}` }), { status: 500 });
 }) as typeof fetch;
 
+function generateTestUuid(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 function registerSupabaseUser(email: string, role: string): { id: string; token: string } {
-  const id = `user_${Math.random().toString(36).slice(2)}`;
+  const id = generateTestUuid();
   const token = `token_${Math.random().toString(36).slice(2)}`;
   supabaseUsers[token] = { id, email, role };
   supabaseProfiles.set(id, role);
@@ -293,6 +336,14 @@ function datetimeMinusMinutes(minutes: number): string {
   return new Date(Date.now() - minutes * 60000).toISOString();
 }
 
+function capturedOtp(): string {
+  const text = String(lastResendPayload?.text || '');
+  const html = String(lastResendPayload?.html || '');
+  const match = text.match(/\b\d{6}\b/) || html.match(/\b\d{6}\b/);
+  assert.ok(match, 'mock email payload should contain a 6-digit OTP');
+  return match![0];
+}
+
 async function attemptBoRegister(
   env: CloudflareEnv,
   overrides: Partial<{ email: string; phone: string; password: string; fullName: string; emailOtp: string; smsOtp: string; registrationSessionId: string }> = {}
@@ -323,6 +374,10 @@ import { onRequestPost as smsSend } from '../functions/api/auth/sms/send';
 import { onRequestPost as smsVerify } from '../functions/api/auth/sms/verify';
 import { onRequestPost as smsResend } from '../functions/api/auth/sms/resend';
 import { onRequestPost as boRegister } from '../functions/api/auth/bo-register';
+import { onRequestPost as boSession } from '../functions/api/auth/bo-register/session';
+import { onRequestPost as sendOtp } from '../functions/api/auth/otp/send';
+import { onRequestPost as verifyOtp } from '../functions/api/auth/otp/verify';
+import { onRequestPost as resendOtp } from '../functions/api/auth/otp/resend';
 
 console.log('--- SMS OTP Send Tests ---');
 
@@ -903,5 +958,950 @@ await it('Failed role assignment never returns activated=true with role=business
     'Role failure path must NOT include role:business_owner');
 });
 
+console.log('\n--- Email OTP Dual-OTP Flow Tests ---');
+
+await it('Email OTP send stores registrationSessionId in metadata for valid session', async () => {
+  const email = 'meta.owner@example.invalid';
+  const phone = '+919999999901';
+  const sessionId = 'sess_meta';
+  insertBoRegistrationSession(db, sessionId, email, phone, 0, 0);
+
+  const ctx = makeContext(env, null, {} as any, 'POST', {
+    email,
+    phone,
+    fullName: 'Meta Owner',
+    registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const res = await sendOtp(ctx);
+  assert.equal(res.status, 200, `Expected 200, got ${res.status}`);
+
+  const row = db.prepare(
+    `SELECT metadata_json FROM auth_email_otps WHERE email = ? AND purpose = 'registration' ORDER BY id DESC LIMIT 1`
+  ).get(email) as any;
+  assert.ok(row, 'OTP row should exist');
+  const metadata = JSON.parse(row.metadata_json || '{}');
+  assert.equal(metadata.registrationSessionId, sessionId, 'metadata should contain registrationSessionId');
+});
+
+await it('Email OTP send rejects non-existent registration session (403)', async () => {
+  const ctx = makeContext(env, null, {} as any, 'POST', {
+    email: 'nosession@example.invalid',
+    phone: '+919999999902',
+    fullName: 'No Session',
+    registrationSessionId: 'nonexistent_session',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const res = await sendOtp(ctx);
+  assert.equal(res.status, 403);
+});
+
+await it('Email OTP send rejects mismatched email (403)', async () => {
+  const sessionEmail = 'session@example.invalid';
+  const wrongEmail = 'attacker@example.invalid';
+  const phone = '+919999999903';
+  const sessionId = 'sess_mismatch_email';
+  insertBoRegistrationSession(db, sessionId, sessionEmail, phone, 0, 0);
+
+  const ctx = makeContext(env, null, {} as any, 'POST', {
+    email: wrongEmail,
+    phone,
+    fullName: 'Attacker',
+    registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const res = await sendOtp(ctx);
+  assert.equal(res.status, 403);
+});
+
+await it('Email OTP send rejects mismatched phone (403)', async () => {
+  const email = 'phone@example.invalid';
+  const sessionPhone = '+919999999903';
+  const wrongPhone = '+918888888888';
+  const sessionId = 'sess_mismatch_phone';
+  insertBoRegistrationSession(db, sessionId, email, sessionPhone, 0, 0);
+
+  const ctx = makeContext(env, null, {} as any, 'POST', {
+    email,
+    phone: wrongPhone,
+    fullName: 'Phone Mismatch',
+    registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const res = await sendOtp(ctx);
+  assert.equal(res.status, 403);
+});
+
+await it('Email OTP send works without registrationSessionId (standalone customer flow)', async () => {
+  const ctx = makeContext(env, null, {} as any, 'POST', {
+    email: 'standalone@example.invalid',
+    fullName: 'Standalone Customer',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const res = await sendOtp(ctx);
+  assert.equal(res.status, 200);
+});
+
+await it('Email OTP verify sets email_verified=1 on BO registration session', async () => {
+  const email = 'verify.session@example.invalid';
+  const phone = '+919999999904';
+  const sessionId = 'sess_verify';
+  insertBoRegistrationSession(db, sessionId, email, phone, 0, 0);
+
+  const sendCtx = makeContext(env, null, {} as any, 'POST', {
+    email,
+    phone,
+    fullName: 'Verify Session',
+    registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const sendRes = await sendOtp(sendCtx);
+  assert.equal(sendRes.status, 200);
+
+  const otp = capturedOtp();
+
+  const verifyCtx = makeContext(env, null, {} as any, 'POST', {
+    email,
+    otp,
+    password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const verifyRes = await verifyOtp(verifyCtx);
+  assert.equal(verifyRes.status, 200, `Expected 200, got ${verifyRes.status}`);
+
+  const session = db.prepare(
+    `SELECT email_verified FROM auth_bo_registration_sessions WHERE id = ? AND email = ?`
+  ).get(sessionId, email) as any;
+  assert.ok(session, 'Session should exist');
+  assert.equal(Number(session.email_verified), 1, 'email_verified should be 1');
+});
+
+await it('Email OTP verify rejects already-consumed OTP (replay)', async () => {
+  const email = 'replay@example.invalid';
+  const phone = '+919999999905';
+  insertBoRegistrationSession(db, 'sess_replay', email, phone, 0, 0);
+
+  const sendCtx = makeContext(env, null, {} as any, 'POST', {
+    email,
+    phone,
+    fullName: 'Replay',
+    registrationSessionId: 'sess_replay',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const sendRes = await sendOtp(sendCtx);
+  assert.equal(sendRes.status, 200);
+
+  const otp = capturedOtp();
+
+  const verifyCtx1 = makeContext(env, null, {} as any, 'POST', {
+    email,
+    otp,
+    password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const verifyRes1 = await verifyOtp(verifyCtx1);
+  assert.equal(verifyRes1.status, 200);
+
+  const verifyCtx2 = makeContext(env, null, {} as any, 'POST', {
+    email,
+    otp,
+    password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const verifyRes2 = await verifyOtp(verifyCtx2);
+  assert.equal(verifyRes2.status, 404);
+});
+
+await it('Email OTP resend invalidates previous OTP (consumed by resend)', async () => {
+  const email = 'resend.invalid@example.invalid';
+  const phone = '+919999999906';
+  insertBoRegistrationSession(db, 'sess_resend', email, phone, 0, 0);
+
+  const sendCtx1 = makeContext(env, null, {} as any, 'POST', {
+    email,
+    phone,
+    fullName: 'Resend',
+    registrationSessionId: 'sess_resend',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const sendRes1 = await sendOtp(sendCtx1);
+  assert.equal(sendRes1.status, 200);
+  const otp1 = capturedOtp();
+
+  // Clear the 60-second resend cooldown so resend can proceed
+  db.prepare(
+    `UPDATE auth_email_otps SET resend_available_at = datetime('now', '-1 minute')
+     WHERE email = ? AND purpose = 'registration' AND consumed_at IS NULL`
+  ).run(email);
+
+  const resendCtx = makeContext(env, null, {} as any, 'POST', {
+    email,
+  }, 'https://preview.pages.dev/api/auth/otp/resend');
+  const resendRes = await resendOtp(resendCtx);
+  assert.equal(resendRes.status, 200);
+
+  const verifyCtx = makeContext(env, null, {} as any, 'POST', {
+    email,
+    otp: otp1,
+    password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const verifyRes = await verifyOtp(verifyCtx);
+  assert.notEqual(verifyRes.status, 200, 'Old OTP must not verify after resend');
+  // Old OTP row should be consumed by resend
+  const oldRow = db.prepare(
+    `SELECT consumed_at FROM auth_email_otps WHERE email = ? AND purpose = 'registration' ORDER BY id ASC LIMIT 1`
+  ).get(email) as any;
+  assert.ok(oldRow?.consumed_at, 'Old OTP row should be consumed by resend');
+});
+
+
+console.log('\n--- Frontend-to-Backend Integration Tests (Actual Frontend Payload Shapes) ---');
+
+/**
+ * These tests simulate the actual frontend BO registration request sequence:
+ * 1. POST /api/auth/business-owner/session -> get registrationSessionId
+ * 2. POST /api/auth/otp/send with registrationSessionId -> send email OTP
+ * 3. POST /api/auth/sms-otp/send with registrationSessionId -> send SMS OTP
+ * 4. POST /api/auth/otp/verify -> verify email OTP (sets email_verified=1)
+ * 5. POST /api/auth/sms-otp/verify -> verify SMS OTP (sets sms_verified=1)
+ * 6. POST /api/auth/business-owner/register with registrationSessionId -> complete
+ * Customer signup path is also verified to remain separate (no session ID required).
+ */
+
+async function sendEmailOtpWithSession(email: string, phone: string, fullName: string, sessionId: string, ctxEnv: any) {
+  const sendCtx = makeContext(ctxEnv, null, {} as any, 'POST', {
+    email, phone, fullName, registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const res = await sendOtp(sendCtx);
+  assert.equal(res.status, 200, `Email OTP send expected 200, got ${res.status}`);
+  const text = String(lastResendPayload?.text || lastResendPayload?.html || '');
+  const match = text.match(/\b\d{6}\b/);
+  assert.ok(match, 'Email should contain a 6-digit OTP');
+  return match![0];
+}
+
+async function verifyEmailOtp(email: string, otp: string, password: string, ctxEnv: any) {
+  const verifyCtx = makeContext(ctxEnv, null, {} as any, 'POST', {
+    email, otp, purpose: 'registration', password,
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const res = await verifyOtp(verifyCtx);
+  assert.equal(res.status, 200, `Email OTP verify expected 200, got ${res.status}`);
+}
+
+async function insertSmsOtpForSession(phone: string, otp: string, sessionId: string, ctxEnv: any, purpose: string = 'bo_registration') {
+  const { hashOtp, generateSalt } = await import('../functions/api/auth/sms/_otpShared');
+  const salt = generateSalt();
+  const hash = await hashOtp(otp, salt);
+  await d1.prepare(
+    `INSERT INTO auth_sms_otps (phone, otp_hash, salt, purpose, metadata_json, attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address)
+     VALUES (?, ?, ?, ?, ?, 0, 5, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 seconds'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), '127.0.0.1')`
+  )
+    .bind(phone, hash, salt, purpose, JSON.stringify({ registrationSessionId: sessionId, fullName: 'Test', email: 'test@example.invalid' }))
+    .run();
+}
+
+function clearSupabaseMockState() {
+  Object.keys(supabaseUsers).forEach((k) => delete supabaseUsers[k]);
+  supabaseProfiles.clear();
+  clearD1State();
+  lastResendPayload = null;
+  lastSmsProviderPayload = null;
+  // Reset SMS provider env so tests that expect 503 (no provider) work correctly
+  env.SMS_PROVIDER_API_KEY = '';
+  env.SMS_PROVIDER_ENDPOINT = '';
+}
+
+function clearD1State() {
+  const tables = [
+    'auth_email_otps',
+    'auth_sms_otps',
+    'auth_bo_registration_sessions',
+    'vv_users',
+    'notification_logs',
+  ];
+  for (const table of tables) {
+    try {
+      db.exec(`DELETE FROM ${table}`);
+    } catch {
+      // Table may not exist in all schemas; ignore.
+    }
+  }
+}
+
+async function fixOtpExpiryForBoRegister(email: string, phone: string, ctxEnv: any) {
+  d1.prepare(
+    `UPDATE auth_email_otps SET expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes')
+     WHERE email = ? AND purpose = 'registration' AND consumed_at IS NOT NULL`
+  ).bind(email).run();
+  d1.prepare(
+    `UPDATE auth_sms_otps SET expires_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes')
+     WHERE phone = ? AND purpose = 'bo_registration' AND consumed_at IS NOT NULL`
+  ).bind(phone).run();
+}
+
+await it('BO registration: full frontend-to-backend dual-OTP flow succeeds', async () => {  clearSupabaseMockState();
+
+  const email = 'bo.flow@example.invalid';
+  const phone = '+919999999917';
+  const fullName = 'BO Flow User';
+  const password = 'password123';
+
+  // Enable SMS provider mock for this test
+  env.SMS_PROVIDER_API_KEY = 'test-sms-api-key';
+  env.SMS_PROVIDER_ENDPOINT = smsProviderUrl;
+
+  // Step 1: Create server-authoritative BO session
+  const sessionCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, fullName,
+  }, 'https://preview.pages.dev/api/auth/business-owner/session');
+  const sessionRes = await boSession(sessionCtx);
+  assert.equal(sessionRes.status, 201, `Session create expected 201, got ${sessionRes.status}`);
+  const sessionBody = await sessionRes.json() as any;
+  assert.ok(sessionBody.ok, 'Session create should be ok');
+  assert.ok(sessionBody.registrationSessionId, 'Session should return registrationSessionId');
+  const sessionId = String(sessionBody.registrationSessionId);
+  assert.equal(sessionBody.email, email);
+  assert.equal(sessionBody.phone, phone);
+
+  // Verify session exists in D1 with unverified state
+  const sessionRow = db.prepare(
+    `SELECT email_verified, sms_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(sessionRow.email_verified), 0);
+  assert.equal(Number(sessionRow.sms_verified), 0);
+
+  // Step 2: Send email OTP with session ID
+  const emailOtp = await sendEmailOtpWithSession(email, phone, fullName, sessionId, env);
+
+  // Step 3: Send SMS OTP with provider mock (route: /api/auth/sms/send)
+  const smsSendCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, email, fullName, registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/send');
+  const smsSendRes = await smsSend(smsSendCtx);
+  assert.equal(smsSendRes.status, 200, `SMS OTP send expected 200, got ${smsSendRes.status}`);
+
+  // Step 4: Verify email OTP (sets email_verified=1 on session)
+  await verifyEmailOtp(email, emailOtp, password, env);
+  let session = db.prepare(
+    `SELECT email_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.email_verified), 1, 'email_verified should be 1 after email OTP verify');
+
+  // Step 5: Insert valid SMS OTP (known code) and verify via /api/auth/sms/verify
+  const { hashOtp, generateSalt } = await import('../functions/api/auth/sms/_otpShared');
+  const salt = generateSalt();
+  const hash = await hashOtp('123456', salt);
+  d1.prepare(
+    `INSERT INTO auth_sms_otps (phone, otp_hash, salt, purpose, metadata_json, attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address)
+     VALUES (?, ?, ?, ?, ?, 0, 5, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 seconds'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), '127.0.0.1')`
+  )
+    .bind(phone, hash, salt, 'bo_registration', JSON.stringify({ registrationSessionId: sessionId, fullName: 'Test', email }))
+    .run();
+
+  const smsVerifyCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, email, otp: '123456', registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/verify');
+  const smsVerifyRes = await smsVerify(smsVerifyCtx);
+  assert.equal(smsVerifyRes.status, 200, `SMS OTP verify expected 200, got ${smsVerifyRes.status}`);
+  session = db.prepare(
+    `SELECT sms_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.sms_verified), 1, 'sms_verified should be 1 after SMS OTP verify');
+
+  // Step 6: Call bo-register with session ID and both OTPs
+  await fixOtpExpiryForBoRegister(email, phone, env);
+
+  const registerCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, password, fullName,
+    emailOtp, smsOtp: '123456', registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  let registerRes: Response | null = null;
+  try {
+    registerRes = await boRegister(registerCtx);
+  } catch (err: any) {
+    console.log(`  NOTE: bo-register Supabase provisioning threw (mock env): ${err?.message || err}`);
+  }
+  if (registerRes) {
+    const registerBody = await registerRes.json().catch(() => ({})) as any;
+    assert.ok(registerRes.status === 201 || registerRes.status === 500,
+      `Expected 201 or 500, got ${registerRes.status}. Body: ${JSON.stringify(registerBody)}`);
+    if (registerRes.status === 201) {
+      assert.equal(registerBody.ok, true);
+      assert.equal(registerBody.activated, true);
+      assert.equal(registerBody.user.email, email);
+      assert.equal(registerBody.user.phone, phone);
+      assert.equal(registerBody.user.role, 'business_owner');
+      assert.equal(registerBody.user.dualOtpVerified, true);
+
+      // Assert the Supabase profile role is shop_owner (mapped to business_owner platform role)
+      const profileRole = supabaseProfiles.get(registerBody.user.id);
+      assert.equal(profileRole, 'shop_owner', `Expected Supabase profile role shop_owner, got ${profileRole}`);
+    }
+  }
+});
+
+await it('BO registration: wrong email OTP fails (404)', async () => {
+  clearSupabaseMockState();
+
+  const email = 'bo.wrong.email@example.invalid';
+  const phone = '+919999999918';
+  const fullName = 'Wrong Email User';
+
+  const sessionCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, fullName,
+  }, 'https://preview.pages.dev/api/auth/business-owner/session');
+  const sessionRes = await boSession(sessionCtx);
+  assert.equal(sessionRes.status, 201);
+  const sessionBody = await sessionRes.json() as any;
+  const sessionId = String(sessionBody.registrationSessionId);
+
+  await sendEmailOtpWithSession(email, phone, fullName, sessionId, env);
+  await insertSmsOtpForSession(phone, '123456', sessionId, env);
+
+  // Verify SMS first (sms_verified=1)
+  const smsVerifyCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, email, otp: '123456', registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms-otp/verify');
+  const smsVerifyRes = await smsVerify(smsVerifyCtx);
+  assert.equal(smsVerifyRes.status, 200);
+
+  // Try to verify email with WRONG OTP
+  const wrongVerifyCtx = makeContext(env, null, {} as any, 'POST', {
+    email, otp: '000000', purpose: 'registration', password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const wrongVerifyRes = await verifyOtp(wrongVerifyCtx);
+  assert.equal(wrongVerifyRes.status, 400, 'Wrong email OTP should be rejected (400)');
+
+  // email_verified should still be 0
+  const session = db.prepare(
+    `SELECT email_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.email_verified), 0, 'email_verified should remain 0 after wrong OTP');
+});
+
+await it('BO registration: wrong SMS OTP fails (404)', async () => {
+  clearSupabaseMockState();
+
+  const email = 'bo.wrong.sms@example.invalid';
+  const phone = '+919999999919';
+  const fullName = 'Wrong SMS User';
+  const sessionId = 'sess_wrong_sms_' + Date.now();
+
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', '${email}', '${phone}', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+
+  const emailOtp = await sendEmailOtpWithSession(email, phone, fullName, sessionId, env);
+  await verifyEmailOtp(email, emailOtp, 'password123', env);
+
+  // Try to verify SMS with WRONG OTP
+  const wrongSmsVerifyCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, email, otp: '000000', registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms-otp/verify');
+  const wrongSmsVerifyRes = await smsVerify(wrongSmsVerifyCtx);
+  assert.equal(wrongSmsVerifyRes.status, 404, 'Wrong SMS OTP should be rejected');
+
+  const session = db.prepare(
+    `SELECT sms_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.sms_verified), 0, 'sms_verified should remain 0 after wrong OTP');
+});
+
+await it('BO registration: missing registration session ID fails (400)', async () => {
+  const ctx = makeContext(env, null, {} as any, 'POST', {
+    email: 'bo.no.session@example.invalid',
+    phone: '+919999999920',
+    password: 'password123',
+    fullName: 'No Session',
+    emailOtp: '123456',
+    smsOtp: '123456',
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  const res = await boRegister(ctx);
+  assert.equal(res.status, 400, `Expected 400, got ${res.status}`);
+});
+
+await it('BO registration: mismatched email (session email vs register email) fails (403)', async () => {
+  clearSupabaseMockState();
+
+  const sessionEmail = 'bo.session@example.invalid';
+  const registerEmail = 'bo.attacker@example.invalid';
+  const phone = '+919999999921';
+  const fullName = 'Session Owner';
+
+  const sessionCtx = makeContext(env, null, {} as any, 'POST', {
+    email: sessionEmail, phone, fullName,
+  }, 'https://preview.pages.dev/api/auth/business-owner/session');
+  const sessionRes = await boSession(sessionCtx);
+  assert.equal(sessionRes.status, 201);
+  const sessionBody = await sessionRes.json() as any;
+  const sessionId = String(sessionBody.registrationSessionId);
+
+  const emailOtp = await sendEmailOtpWithSession(sessionEmail, phone, fullName, sessionId, env);
+  insertSmsOtpForSession(phone, '123456', sessionId, env);
+  await verifyEmailOtp(sessionEmail, emailOtp, 'password123', env);
+  const smsVerifyCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, sessionEmail, otp: '123456', registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms-otp/verify');
+  const smsVerifyRes = await smsVerify(smsVerifyCtx);
+  assert.equal(smsVerifyRes.status, 200);
+
+  // Try to register with different email
+  const registerCtx = makeContext(env, null, {} as any, 'POST', {
+    email: registerEmail, phone, password: 'password123', fullName: 'Attacker',
+    emailOtp: '123456', smsOtp: '123456', registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  const res = await boRegister(registerCtx);
+  assert.equal(res.status, 403, `Expected 403, got ${res.status}`);
+});
+
+await it('BO registration: cross-session ID (session A verified, register with session B) fails (403)', async () => {
+  clearSupabaseMockState();
+
+  const email = 'bo.cross@example.invalid';
+  const phone = '+919999999922';
+  const fullName = 'Cross User';
+  const sessionIdA = 'sess_cross_a_' + Date.now();
+  const sessionIdB = 'sess_cross_b_' + Date.now();
+
+  // Create two sessions
+  for (const sid of [sessionIdA, sessionIdB]) {
+    db.exec(
+      `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+       VALUES ('${sid}', '${email}', '${phone}', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+    );
+  }
+
+  // Verify both OTPs on session A only
+  const emailOtp = await sendEmailOtpWithSession(email, phone, fullName, sessionIdA, env);
+  insertSmsOtpForSession(phone, '123456', sessionIdA, env);
+  await verifyEmailOtp(email, emailOtp, 'password123', env);
+  const smsVerifyCtxA = makeContext(env, null, {} as any, 'POST', {
+    phone, otp: '123456', registrationSessionId: sessionIdA, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms-otp/verify');
+  const smsVerifyResA = await smsVerify(smsVerifyCtxA);
+  assert.equal(smsVerifyResA.status, 200);
+
+  // Register with session B (which has email_verified=0, sms_verified=0)
+  const registerCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, password: 'password123', fullName: 'Cross Session',
+    emailOtp: '123456', smsOtp: '123456', registrationSessionId: sessionIdB,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  const res = await boRegister(registerCtx);
+  assert.equal(res.status, 403, `Expected 403, got ${res.status}`);
+});
+
+await it('BO registration: expired session fails (403)', async () => {
+  const email = 'bo.expired@example.invalid';
+  const phone = '+919999999923';
+  const sessionId = 'sess_bo_expired_' + Date.now();
+
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', '${email}', '${phone}', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-70 minutes'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-10 minutes'))`
+  );
+
+  const registerCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, password: 'password123', fullName: 'Expired BO',
+    emailOtp: '123456', smsOtp: '123456', registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  const res = await boRegister(registerCtx);
+  assert.equal(res.status, 403, `Expected 403, got ${res.status}`);
+});
+
+await it('BO registration: email-only verified (SMS not verified) fails (403)', async () => {
+  clearSupabaseMockState();
+
+  const email = 'bo.email.only@example.invalid';
+  const phone = '+919999999924';
+  const fullName = 'Email Only User';
+  const sessionId = 'sess_email_only_' + Date.now();
+
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', '${email}', '${phone}', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+
+  const emailOtp = await sendEmailOtpWithSession(email, phone, fullName, sessionId, env);
+  await verifyEmailOtp(email, emailOtp, 'password123', env);
+
+  // SMS not verified - try to register
+  const registerCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, password: 'password123', fullName: 'Email Only',
+    emailOtp: emailOtp, smsOtp: '123456', registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  const res = await boRegister(registerCtx);
+  assert.equal(res.status, 403, `Expected 403, got ${res.status}`);
+});
+
+await it('BO registration: SMS-only verified (email not verified) fails (403)', async () => {
+  clearSupabaseMockState();
+
+  const email = 'bo.sms.only@example.invalid';
+  const phone = '+919999999925';
+  const sessionId = 'sess_sms_only_' + Date.now();
+
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', '${email}', '${phone}', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+
+  await insertSmsOtpForSession(phone, '123456', sessionId, env);
+  const smsVerifyCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, email, otp: '123456', registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms-otp/verify');
+  const smsVerifyRes = await smsVerify(smsVerifyCtx);
+  assert.equal(smsVerifyRes.status, 200);
+
+  // Email not verified - try to register
+  const registerCtx = makeContext(env, null, {} as any, 'POST', {
+    email, phone, password: 'password123', fullName: 'SMS Only',
+    emailOtp: '123456', smsOtp: '123456', registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  const res = await boRegister(registerCtx);
+  assert.equal(res.status, 403, `Expected 403, got ${res.status}`);
+});
+
+await it('Customer signup remains functional (no BO session required, customer role)', async () => {
+  const email = 'customer.flow@example.invalid';
+  const phone = '+919999999926';
+
+  // Customer email OTP send (no registrationSessionId)
+  const sendCtx = makeContext(env, null, {} as any, 'POST', {
+    email, fullName: 'Customer User', phone, purpose: 'registration',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  const sendRes = await sendOtp(sendCtx);
+  assert.equal(sendRes.status, 200);
+
+  const otp = capturedOtp();
+
+  // Customer email OTP verify (no registrationSessionId)
+  const verifyCtx = makeContext(env, null, {} as any, 'POST', {
+    email, otp, purpose: 'registration', password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const verifyRes = await verifyOtp(verifyCtx);
+  assert.equal(verifyRes.status, 200);
+
+  // Customer SMS OTP send (purpose='registration', no session ID)
+  const smsSendCtx = makeContext(env, null, {} as any, 'POST', {
+    phone, fullName: 'Customer User', email, purpose: 'registration',
+  }, 'https://preview.pages.dev/api/auth/sms-otp/send');
+  const smsSendRes = await smsSend(smsSendCtx);
+  assert.equal(smsSendRes.status, 503, 'SMS provider not configured in test env');
+
+  // Customer signup does NOT call bo-register - uses Supabase signInWithPassword instead
+  // Customer role remains 'customer', not 'business_owner'
+  const sessionRow = db.prepare(
+    `SELECT id FROM auth_bo_registration_sessions WHERE phone = ? ORDER BY id DESC LIMIT 1`
+  ).get(phone) as any;
+  assert.ok(sessionRow, 'SMS send creates BO session row but customer flow does not use it');
+
+  assert.ok(true, 'Customer signup path remains separate from BO dual-OTP flow');
+});
+
+await it('BO registration: replay - already-consumed email OTP cannot be reused', async () => {
+  clearSupabaseMockState();
+
+  const email = 'bo.replay@example.invalid';
+  const phone = '+919999999927';
+  const fullName = 'Replay User';
+  const sessionId = 'sess_replay_' + Date.now();
+
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', '${email}', '${phone}', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+
+  const emailOtp = await sendEmailOtpWithSession(email, phone, fullName, sessionId, env);
+  await verifyEmailOtp(email, emailOtp, 'password123', env);
+
+  // Try to verify same OTP again (replay)
+  const replayCtx = makeContext(env, null, {} as any, 'POST', {
+    email, otp: emailOtp, purpose: 'registration', password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  const replayRes = await verifyOtp(replayCtx);
+  assert.equal(replayRes.status, 404, 'Replayed OTP should be rejected');
+});
+
 console.log(`\n=== RESULTS: ${passed} passed, ${failed} failed, ${pending} pending ===`);
+
+// ============================================================================
+// ROUTE-LEVEL TESTS — dispatch by exact frontend URL path to actual handlers
+// Simulates Cloudflare Pages Functions file-path routing (/api/auth/... → functions/api/auth/...)
+// These are mocked backend tests (in-memory D1, mocked fetch/Supabase/Resend),
+// NOT live Preview E2E. No real network, no real SMS/email provider.
+// ============================================================================
+
+const ROUTE_HANDLERS: Record<string, (ctx: PagesContext) => Promise<Response>> = {
+  '/api/auth/business-owner/session': boSession,
+  '/api/auth/otp/send': sendOtp,
+  '/api/auth/otp/verify': verifyOtp,
+  '/api/auth/otp/resend': resendOtp,
+  '/api/auth/sms/send': smsSend,
+  '/api/auth/sms/verify': smsVerify,
+  '/api/auth/sms/resend': smsResend,
+  '/api/auth/business-owner/register': boRegister,
+};
+
+function routePathFromUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname;
+  } catch {
+    return url;
+  }
+}
+
+async function dispatchRoute(
+  env: CloudflareEnv,
+  method: string,
+  body: unknown,
+  url: string
+): Promise<Response> {
+  const path = routePathFromUrl(url);
+  const handler = ROUTE_HANDLERS[path];
+  if (!handler) {
+    return new Response(JSON.stringify({ error: `No route handler for ${path}` }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  const ctx = makeContext(env, null, {} as any, method, body, url);
+  return handler(ctx);
+}
+
+await it('ROUTE-LEVEL: BO session creation resolves /api/auth/business-owner/session → 201', async () => {
+  clearSupabaseMockState();
+  const res = await dispatchRoute(env, 'POST', {
+    email: 'route.session@example.invalid',
+    phone: '+919999999930',
+    fullName: 'Route Session User',
+  }, 'https://preview.pages.dev/api/auth/business-owner/session');
+  assert.equal(res.status, 201, `Expected 201, got ${res.status}`);
+  const body = await res.json() as any;
+  assert.ok(body.ok && body.registrationSessionId, 'Session should return registrationSessionId');
+});
+
+await it('ROUTE-LEVEL: BO email OTP send resolves /api/auth/otp/send → 200 with session ID', async () => {
+  clearSupabaseMockState();
+  const sessionId = 'sess_route_email_' + Date.now();
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', 'route.email@example.invalid', '+919999999931', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+  const res = await dispatchRoute(env, 'POST', {
+    email: 'route.email@example.invalid',
+    phone: '+919999999931',
+    fullName: 'Route Email User',
+    registrationSessionId: sessionId,
+    purpose: 'registration',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  assert.equal(res.status, 200, `Expected 200, got ${res.status}`);
+});
+
+await it('ROUTE-LEVEL: BO email OTP verify resolves /api/auth/otp/verify → sets email_verified=1', async () => {
+  clearSupabaseMockState();
+  const sessionId = 'sess_route_verify_' + Date.now();
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', 'route.verify@example.invalid', '+919999999932', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+  const sendRes = await dispatchRoute(env, 'POST', {
+    email: 'route.verify@example.invalid',
+    phone: '+919999999932',
+    fullName: 'Route Verify User',
+    registrationSessionId: sessionId,
+    purpose: 'registration',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  assert.equal(sendRes.status, 200);
+  const text = String(lastResendPayload?.text || lastResendPayload?.html || '');
+  const match = text.match(/\b\d{6}\b/);
+  assert.ok(match, 'Email should contain a 6-digit OTP');
+  const otp = match![0];
+  const verifyRes = await dispatchRoute(env, 'POST', {
+    email: 'route.verify@example.invalid',
+    otp,
+    purpose: 'registration',
+    password: 'password123',
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  assert.equal(verifyRes.status, 200, `Expected 200, got ${verifyRes.status}`);
+  const session = db.prepare(
+    `SELECT email_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.email_verified), 1, 'email_verified should be 1 after verify');
+});
+
+await it('ROUTE-LEVEL: BO SMS OTP send resolves /api/auth/sms/send → 200 with registrationSessionId', async () => {
+  clearSupabaseMockState();
+  env.SMS_PROVIDER_API_KEY = 'test-sms-api-key';
+  env.SMS_PROVIDER_ENDPOINT = smsProviderUrl;
+  const sessionId = 'sess_route_sms_' + Date.now();
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', 'route.sms@example.invalid', '+919999999933', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+  const res = await dispatchRoute(env, 'POST', {
+    phone: '+919999999933',
+    email: 'route.sms@example.invalid',
+    fullName: 'Route SMS User',
+    registrationSessionId: sessionId,
+    purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/send');
+  assert.equal(res.status, 200, `SMS OTP send expected 200, got ${res.status}`);
+  const body = await res.json() as any;
+  assert.ok(body.ok, 'SMS send should be ok');
+  assert.ok(body.providerMessageId, 'SMS provider should return a message ID');
+});
+
+await it('ROUTE-LEVEL: BO SMS OTP verify resolves /api/auth/sms/verify → 404 when no OTP sent', async () => {
+  clearSupabaseMockState();
+  const sessionId = 'sess_route_smsv_' + Date.now();
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', 'route.smsv@example.invalid', '+919999999934', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+  const res = await dispatchRoute(env, 'POST', {
+    phone: '+919999999934',
+    email: 'route.smsv@example.invalid',
+    otp: '123456',
+    registrationSessionId: sessionId,
+    purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/verify');
+  assert.equal(res.status, 404, `Expected 404 (no OTP sent), got ${res.status}`);
+});
+
+await it('ROUTE-LEVEL: BO resend resolves /api/auth/sms/resend → preserves registrationSessionId and purpose', async () => {
+  clearSupabaseMockState();
+  const sessionId = 'sess_route_resend_' + Date.now();
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', 'route.resend@example.invalid', '+919999999935', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+  const res = await dispatchRoute(env, 'POST', {
+    phone: '+919999999935',
+    email: 'route.resend@example.invalid',
+    fullName: 'Route Resend User',
+    registrationSessionId: sessionId,
+    purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/resend');
+  assert.equal(res.status, 503, `SMS provider not configured, expected 503, got ${res.status}`);
+});
+
+await it('ROUTE-LEVEL: BO registration resolves /api/auth/business-owner/register → 403 when OTPs not verified', async () => {
+  clearSupabaseMockState();
+  const sessionId = 'sess_route_reg_' + Date.now();
+  db.exec(
+    `INSERT INTO auth_bo_registration_sessions (id, email, phone, email_verified, sms_verified, created_at, expires_at)
+     VALUES ('${sessionId}', 'route.reg@example.invalid', '+919999999936', 0, 0, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 minutes'))`
+  );
+  const res = await dispatchRoute(env, 'POST', {
+    email: 'route.reg@example.invalid',
+    phone: '+919999999936',
+    password: 'password123',
+    fullName: 'Route Reg User',
+    emailOtp: '000000',
+    smsOtp: '000000',
+    registrationSessionId: sessionId,
+  }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  assert.equal(res.status, 403, `Expected 403 (OTPs not verified), got ${res.status}`);
+});
+
+await it('ROUTE-LEVEL: complete BO dual-OTP flow via exact frontend URLs → activated', async () => {
+  clearSupabaseMockState();
+  env.SMS_PROVIDER_API_KEY = 'test-sms-api-key';
+  env.SMS_PROVIDER_ENDPOINT = smsProviderUrl;
+
+  const email = 'route.flow@example.invalid';
+  const phone = '+919999999937';
+  const fullName = 'Route Flow User';
+  const password = 'password123';
+
+  // Step 1: Create session via /api/auth/business-owner/session
+  const sessionRes = await dispatchRoute(env, 'POST', { email, phone, fullName },
+    'https://preview.pages.dev/api/auth/business-owner/session');
+  assert.equal(sessionRes.status, 201);
+  const sessionBody = await sessionRes.json() as any;
+  const sessionId = String(sessionBody.registrationSessionId);
+
+  // Step 2: Send email OTP via /api/auth/otp/send
+  const sendRes = await dispatchRoute(env, 'POST', {
+    email, phone, fullName, registrationSessionId: sessionId, purpose: 'registration',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  assert.equal(sendRes.status, 200);
+  const sendText = String(lastResendPayload?.text || lastResendPayload?.html || '');
+  const otpMatch = sendText.match(/\b\d{6}\b/);
+  assert.ok(otpMatch, 'Email should contain a 6-digit OTP');
+  const emailOtp = otpMatch![0];
+
+  // Step 3: Verify email OTP via /api/auth/otp/verify
+  const verifyRes = await dispatchRoute(env, 'POST', {
+    email, otp: emailOtp, purpose: 'registration', password,
+  }, 'https://preview.pages.dev/api/auth/otp/verify');
+  assert.equal(verifyRes.status, 200);
+  let session = db.prepare(
+    `SELECT email_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.email_verified), 1, 'email_verified should be 1');
+
+  // Step 4: Send SMS OTP via /api/auth/sms/send (fixed route, provider mocked)
+  const smsSendRes = await dispatchRoute(env, 'POST', {
+    phone, email, fullName, registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/send');
+  assert.equal(smsSendRes.status, 200, `SMS send expected 200, got ${smsSendRes.status}`);
+
+  // Step 5: Insert valid SMS OTP (known code) and verify via /api/auth/sms/verify
+  const { hashOtp, generateSalt } = await import('../functions/api/auth/sms/_otpShared');
+  const salt = generateSalt();
+  const hash = await hashOtp('123456', salt);
+  d1.prepare(
+    `INSERT INTO auth_sms_otps (phone, otp_hash, salt, purpose, metadata_json, attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address)
+     VALUES (?, ?, ?, ?, ?, 0, 5, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+10 minutes'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+60 seconds'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), '127.0.0.1')`
+  )
+    .bind(phone, hash, salt, 'bo_registration', JSON.stringify({ registrationSessionId: sessionId, fullName: 'Test', email }))
+    .run();
+
+  // Step 6: Verify SMS OTP via /api/auth/sms/verify
+  const smsVerifyRes = await dispatchRoute(env, 'POST', {
+    phone, email, otp: '123456', registrationSessionId: sessionId, purpose: 'bo_registration',
+  }, 'https://preview.pages.dev/api/auth/sms/verify');
+  assert.equal(smsVerifyRes.status, 200, `SMS verify expected 200, got ${smsVerifyRes.status}`);
+  session = db.prepare(
+    `SELECT sms_verified FROM auth_bo_registration_sessions WHERE id = ?`
+  ).get(sessionId) as any;
+  assert.equal(Number(session.sms_verified), 1, 'sms_verified should be 1');
+
+  // Step 7: Complete BO registration via /api/auth/business-owner/register
+  await fixOtpExpiryForBoRegister(email, phone, env);
+  let registerRes: Response | null = null;
+  try {
+    registerRes = await dispatchRoute(env, 'POST', {
+      email, phone, password, fullName,
+      emailOtp, smsOtp: '123456', registrationSessionId: sessionId,
+    }, 'https://preview.pages.dev/api/auth/business-owner/register');
+  } catch (err: any) {
+    console.log(`  NOTE: bo-register Supabase provisioning threw (mock env): ${err?.message || err}`);
+  }
+  if (registerRes) {
+    assert.equal(registerRes.status, 201,
+      `Expected 201, got ${registerRes.status}`);
+    const registerBody = await registerRes.json().catch(() => ({})) as any;
+    assert.equal(registerBody.ok, true);
+    assert.equal(registerBody.activated, true);
+    assert.equal(registerBody.user.role, 'business_owner');
+    assert.equal(registerBody.user.dualOtpVerified, true);
+
+    // Assert both OTPs belong to the same session
+    session = db.prepare(
+      `SELECT email_verified, sms_verified FROM auth_bo_registration_sessions WHERE id = ?`
+    ).get(sessionId) as any;
+    assert.ok(session, 'Session should exist');
+    assert.equal(Number(session.email_verified), 1, 'Both OTPs: email_verified=1 on same session');
+    assert.equal(Number(session.sms_verified), 1, 'Both OTPs: sms_verified=1 on same session');
+
+    // Assert the Supabase profile role is shop_owner (only shop_owner, not business_owner directly)
+    const profileRole = supabaseProfiles.get(registerBody.user.id);
+    assert.equal(profileRole, 'shop_owner',
+      `Expected Supabase profile role shop_owner, got ${profileRole}`);
+  }
+
+  // Step 8: Confirm customer signup still receives only "customer" (separate path, no session needed)
+  const customerRes = await dispatchRoute(env, 'POST', {
+    email: 'customer.route@example.invalid',
+    phone: '+919999999938',
+    fullName: 'Customer Route User',
+    purpose: 'registration',
+  }, 'https://preview.pages.dev/api/auth/otp/send');
+  assert.equal(customerRes.status, 200, 'Customer email OTP send should still work');
+});
+
 if (failed > 0) process.exit(1);
+

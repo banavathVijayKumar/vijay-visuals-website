@@ -104,6 +104,7 @@ export function getSupabaseAdminKeyFormat(key: string): AdminKeyFormat | null {
 export function createSupabaseAdminClient(config: SupabaseAdminConfig): AdminClientLike {
   const client = createClient(config.url, config.key, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: { fetch: globalThis.fetch },
   });
   return client as unknown as AdminClientLike;
 }
@@ -343,6 +344,7 @@ export async function provisionVerifiedCustomer(
   }
 
   const { data, error } = await client.auth.admin.createUser(attributes);
+  console.log('DEBUG createUser: data=', JSON.stringify(data), 'error=', JSON.stringify(error));
   if (error) {
     if (isDuplicateEmailError(error)) {
       const retry = await findExistingIdentity(client, email);

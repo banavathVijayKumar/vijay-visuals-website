@@ -34,8 +34,8 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
           <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-6">Our Story</h2>
           <p className="text-lg sm:text-xl text-[#B8B8C8] leading-relaxed mb-6">
             Vijay Visuals is built on the principle that every business deserves a professional,
-            transparent online presence. We combine premium design with honest pricing — from ₹50
-            preview packages to full e-commerce websites — with no hidden fees and no surprises.
+            transparent online presence. We combine premium design with honest pricing — from free
+            starter options to full e-commerce websites — with no hidden fees and no surprises.
           </p>
           <p className="text-lg sm:text-xl text-[#B8B8C8] leading-relaxed">
             Our marketplace approach lets you browse, compare, preview, and purchase website

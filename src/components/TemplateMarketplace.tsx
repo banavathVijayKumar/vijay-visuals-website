@@ -3,27 +3,22 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  CreditCard,
   Eye,
   Filter,
   Search,
+  Settings,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
   BUSINESS_CATEGORIES,
   CONTACT_INFO,
-  formatMoneyFromInr,
   getI18n,
-  INDICATIVE_FX_DISCLOSURE,
-  type CurrencyCode,
   type Lang,
 } from '../data/content';
 import { categoryForTemplate } from '../data/demoBuilder';
 import { getDemoStorefront } from '../data/demo';
 import { PackagePurchaseGuide } from './PackagePurchaseGuide';
-import { RazorpayTestCheckout } from './RazorpayTestCheckout';
-import { getProposedTemplatePrice, formatInr, templatePriceTier, TEMPLATE_TIER_BASIC_PRICE, TEMPLATE_TIER_STANDARD_PRICE, TEMPLATE_TIER_PROFESSIONAL_PRICE, TEMPLATE_TIER_PREMIUM_PRICE, TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE } from '../lib/customerPricing';
 import { DEMO_STORE_TEMPLATE_MAP } from '../lib/templateTransfer';
 import { TEMPLATE_CLAIM_DISCLOSURE, TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
@@ -32,9 +27,7 @@ import {
   TEMPLATE_PURCHASE_DETAILS,
   TEMPLATE_PURCHASE_EXCLUSIONS,
   TEMPLATE_PURCHASE_INCLUSIONS,
-  TEMPLATE_TAX_NOTE,
   TEMPLATE_UPDATE_TERMS,
-  describeTemplatePrice,
   type TemplatePriceView,
 } from '../lib/templatePricing';
 import type { PlatformPlanRecord } from '../types/platform';
@@ -42,18 +35,16 @@ import type { PlatformPlanRecord } from '../types/platform';
 interface TemplateMarketplaceProps {
   plans: PlatformPlanRecord[];
   lang?: Lang;
-  /** Display-only preference. INR remains the authoritative checkout currency. */
-  currency?: CurrencyCode;
-  fxRates?: Record<string, number> | null;
-  fxSource?: string | null;
   onUseTemplate: (templateId: string) => void;
   onOpenStorefront: (slug: string) => void;
   onOpenCineBharat?: () => void;
   onOpenCineBharatDemo?: () => void;
+  onCustomizeCineBharat?: () => void;
+  onBuyCineBharat?: () => void;
   onNotify: (message: string) => void;
 }
 
-type SortMode = 'featured' | 'name' | 'price_low' | 'price_high';
+type SortMode = 'featured' | 'name';
 
 // Only the three verified frontend-only demo fixtures may expose View Demo.
 // Catalogue demo_slug values are legacy names and are not silently substituted.
@@ -73,84 +64,20 @@ function templatePlanCode(templateId: string): string {
   return normalized ? `tpl-${normalized}` : '';
 }
 
-interface CustomerPriceDisplay {
-  label: string;
-  note: string;
-  conflict: boolean;
-  purchasable: boolean;
-}
-
-/**
- * Shows the exact proposed price even while the SKU is inactive in Preview D1.
- * If an Owner-configured active price disagrees with the approved schedule, we
- * surface the conflict instead of silently inventing a price.
- */
-function customerPriceDisplay(templateId: string, server: TemplatePriceView): CustomerPriceDisplay {
-  const proposed = getProposedTemplatePrice(templateId);
-  if (!proposed) {
-    return { label: 'Schedule missing', note: 'No approved price row found.', conflict: true, purchasable: false };
-  }
-  if (server.active && server.priceInr === proposed.priceInr) {
-    return {
-      label: `${formatInr(proposed.priceInr)} one-time base price`,
-      note: `Owner-activated price matches the approved schedule. ${TEMPLATE_TAX_NOTE}`,
-      conflict: false,
-      purchasable: true,
-    };
-  }
-  if (server.active) {
-    return {
-      label: `Proposed ${formatInr(proposed.priceInr)} · configured price differs`,
-      note: `Server price is ${formatInr(Number(server.priceInr || 0))}; Owner review required.`,
-      conflict: true,
-      purchasable: false,
-    };
-  }
-  return {
-    label: `Proposed ${formatInr(proposed.priceInr)} · not active yet`,
-    note: 'Preview display only. Purchasing starts after Owner configuration and activation.',
-    conflict: false,
-    purchasable: false,
-  };
-}
-
-/** Small, clearly labeled secondary amount. Never used for checkout or API payloads. */
-function IndicativeAmount({
-  amountInr,
-  currency,
-  fxRates,
-  fxSource,
-}: {
-  amountInr: number;
-  currency: CurrencyCode;
-  fxRates: Record<string, number> | null;
-  fxSource?: string | null;
-}) {
-  const rate = fxRates?.[currency];
-  if (currency === 'INR' || !rate || rate <= 0 || !Number.isFinite(amountInr)) return null;
-  return (
-    <p className="mt-0.5 text-[9px] leading-relaxed text-[#8E8EA2]">
-      {formatMoneyFromInr(amountInr, currency, fxRates)} · {INDICATIVE_FX_DISCLOSURE} · via {fxSource || 'live FX'}
-    </p>
-  );
-}
-
 export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   plans,
   lang = 'en',
-  currency = 'INR',
-  fxRates = null,
-  fxSource = null,
   onUseTemplate,
   onOpenStorefront,
   onOpenCineBharat,
   onOpenCineBharatDemo,
+  onCustomizeCineBharat,
+  onBuyCineBharat,
   onNotify,
 }) => {
   const t = getI18n(lang);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
-  const [tier, setTier] = useState<string | null>(null);
   const [sort, setSort] = useState<SortMode>('featured');
   const [demoOnly, setDemoOnly] = useState(false);
   const [detailTemplateId, setDetailTemplateId] = useState<string | null>(null);
@@ -183,7 +110,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
     const rows = TEMPLATES_DATA.filter((template) => {
       const broadCategory = categoryForTemplate(template.id);
       if (category !== 'all' && broadCategory !== category) return false;
-      if (tier && templatePriceTier(template.id) !== tier) return false;
       if (demoOnly && !DEMO_BY_TEMPLATE.has(template.id)) return false;
       if (!needle) return true;
       return (
@@ -193,22 +119,15 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
         template.features.some((feature) => feature.toLowerCase().includes(needle))
       );
     });
-    const priceOf = (template: BusinessTemplate): number =>
-      getProposedTemplatePrice(template.id)?.priceInr ?? Number.MAX_SAFE_INTEGER;
-    return [...rows].sort((a, b) => {
+    const sorted = [...rows].sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name);
-      if (sort === 'price_low') return priceOf(a) - priceOf(b);
-      if (sort === 'price_high') return priceOf(b) - priceOf(a);
       return TEMPLATES_DATA.indexOf(a) - TEMPLATES_DATA.indexOf(b);
     });
+    return sorted;
   }, [query, category, sort, demoOnly, plans]);
 
   const detailTemplate = detailTemplateId
     ? TEMPLATES_DATA.find((template) => template.id === detailTemplateId) || null
-    : null;
-  const detailPrice = detailTemplate ? describeTemplatePrice(plans, detailTemplate.id) : null;
-  const detailDisplay = detailTemplate && detailPrice
-    ? customerPriceDisplay(detailTemplate.id, detailPrice)
     : null;
   const detailVisual = detailTemplate ? getTemplateVisual(detailTemplate.id) : null;
   const detailIndex = detailTemplateId
@@ -222,24 +141,8 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   const purchaseTemplate = purchaseTemplateId
     ? TEMPLATES_DATA.find((template) => template.id === purchaseTemplateId) || null
     : null;
-  const purchaseServerPrice = purchaseTemplate
-    ? describeTemplatePrice(plans, purchaseTemplate.id)
-    : null;
-  const purchaseDisplay = purchaseTemplate && purchaseServerPrice
-    ? customerPriceDisplay(purchaseTemplate.id, purchaseServerPrice)
-    : null;
-
-  const openPurchase = (templateId: string) => {
-    setPurchaseTemplateId(templateId);
-    setPreferredTemplateId(templateId);
-  };
 
   const handleUseTemplate = (template: BusinessTemplate) => {
-    const price = describeTemplatePrice(plans, template.id);
-    if (price && !price.active && price.configured) {
-      onNotify('Owner pricing is configured but this template is not active yet.');
-      return;
-    }
     onUseTemplate(template.id);
   };
 
@@ -261,9 +164,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 gateway by itself.
               </p>
               <p className="mt-2 text-[11px] leading-relaxed text-[#8E8EA2]">
-                Prices shown are the exact proposed one-time prices from the approved schedule.
-                Where a SKU is not yet Owner-activated, the price is clearly marked as proposed and
-                cannot be purchased.
+                Template activation is requested through Owner review — no template price is displayed
+                or charged from this page. Where a SKU is not yet Owner-activated, it cannot be
+                purchased.
               </p>
             </div>
             <div className="rounded-xl border border-[#D4AF37]/30 bg-[#101017] px-5 py-4 text-xs text-[#B8B8C8]">
@@ -299,8 +202,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               >
                 <option value="featured">Featured order</option>
                 <option value="name">Name A–Z</option>
-                <option value="price_low">Price: low to high</option>
-                <option value="price_high">Price: high to low</option>
               </select>
             </label>
             <button
@@ -354,14 +255,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
 
       <section className="max-w-7xl mx-auto px-4 py-10 sm:px-6">
         <div className="mb-4 rounded-lg border border-amber-500/25 bg-amber-950/10 px-4 py-3 text-[11px] leading-relaxed text-[#D8C99A]">
-          <strong className="text-[#ECC86A]">Design scope:</strong> {TEMPLATE_CLAIM_DISCLOSURE}{' '}
-          <strong className="text-[#ECC86A]">Taxes:</strong> {TEMPLATE_TAX_NOTE}
+          <strong className="text-[#ECC86A]">Design scope:</strong> {TEMPLATE_CLAIM_DISCLOSURE}
         </div>
         <div className="mb-5">
           <PhotoAttribution />
         </div>
 
-        {/* Standalone Flagship Portal Product — CineBharat (₹8,999 One-Time) */}
+        {/* Standalone Flagship Portal Product — CineBharat (₹8,999 One-Time) — Approved template-price exception */}
         <div className="mb-8 rounded-2xl border border-[#D4AF37]/45 bg-gradient-to-br from-[#161013] via-[#101018] to-[#0D0D14] p-6 shadow-xl">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
@@ -375,6 +275,20 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 Complete Movie Database, 0–10 Reviews & Moderation, Source-Cited Box Office Tracker, Verified OTT Calendar,
                 8-Category News CMS, 9 Regional Languages, 10-Step Guided Wizard & 7-Role Admin RBAC.
               </p>
+              <div className="mt-3 rounded-lg border border-[#242433] bg-[#101018] p-3">
+                <div className="flex justify-between gap-3 text-[11px]">
+                  <dt className="text-[#8E8EA2]">Template price</dt>
+                  <dd className="text-right font-bold text-[#ECC86A]">₹8,999</dd>
+                </div>
+                <div className="flex justify-between gap-3 text-[10px] text-[#8E8EA2]">
+                  <dt>Applicable GST</dt>
+                  <dd className="text-right">Calculated at checkout (18%) · Final ₹10,619</dd>
+                </div>
+                <div className="mt-2 text-[10px] text-[#858599]">
+                  Standalone template purchase — does not include a website package, domain, hosting or ongoing maintenance.
+                  Those are separate unless included in an approved package.
+                </div>
+              </div>
             </div>
             <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
               <div className="text-left lg:text-right">
@@ -391,10 +305,17 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenCineBharat?.()}
+                  onClick={() => onCustomizeCineBharat?.()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#D4AF37]/50 text-xs font-semibold text-[#D4AF37] hover:bg-[#161410]"
+                >
+                  <Settings className="w-3.5 h-3.5" /> Customize Template
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBuyCineBharat?.()}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
                 >
-                  Details & Purchase <ArrowRight className="w-3.5 h-3.5" />
+                  Buy This Template <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -414,8 +335,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filteredTemplates.map((template) => {
               const demoSlug = DEMO_BY_TEMPLATE.get(template.id);
-              const price = describeTemplatePrice(plans, template.id);
-              const display = customerPriceDisplay(template.id, price);
               const visual = getTemplateVisual(template.id);
               return (
                 <article
@@ -453,43 +372,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                             </span>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-2" aria-label="Template price tiers">
-            <button
-              type="button"
-              onClick={() => setTier(null)}
-              className={`rounded-full border px-3 py-1.5 text-[11px] ${
-                tier === null
-                  ? 'border-[#D4AF37] bg-[#D4AF37] text-[#08080A] font-semibold'
-                  : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
-              }`}
-            >
-              All Tiers
-            </button>
-            {[
-              { id: 'basic', label: 'Basic', price: TEMPLATE_TIER_BASIC_PRICE, color: '#10B981' },
-              { id: 'standard', label: 'Standard', price: TEMPLATE_TIER_STANDARD_PRICE, color: '#3B82F6' },
-              { id: 'professional', label: 'Professional', price: TEMPLATE_TIER_PROFESSIONAL_PRICE, color: '#8B5CF6' },
-              { id: 'premium', label: 'Premium', price: TEMPLATE_TIER_PREMIUM_PRICE, color: '#F59E0B' },
-              { id: 'advanced-ecommerce', label: 'Adv. E-Commerce', price: TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE, color: '#EF4444' },
-            ].map((t) => {
-              const count = TEMPLATES_DATA.filter((template) => templatePriceTier(template.id) === t.id).length;
-              if (count === 0) return null;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTier(t.id)}
-                  className={`rounded-full border px-3 py-1.5 text-[11px] ${
-                    tier === t.id
-                      ? `border-[#D4AF37] bg-[#D4AF37] text-[#08080A] font-semibold`
-                      : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
-                  }`}
-                >
-                  {t.label} (₹{t.price}) · {count}
-                </button>
-              );
-            })}
-          </div>
                           <p className="mt-0.5 truncate text-[9px] text-[#E8E8F2]">{visual.headline}</p>
                           <span className="mt-1 inline-block rounded bg-black/65 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2]">
                             Sample business · demo only
@@ -504,13 +386,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                         />
                         {template.badge || template.category}
                       </span>
-                      {templatePriceTier(template.id) && (
-                        <span
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#D4AF37]/40 bg-[#08080A]/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#D4AF37]"
-                        >
-                          ₹{getProposedTemplatePrice(template.id)?.priceInr} one-time
-                        </span>
-                      )}
                     </div>
                   </div>
                   <div className="flex flex-1 flex-col gap-3 p-4">
@@ -531,22 +406,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                       ))}
                     </div>
                     <div className="mt-auto space-y-3 border-t border-[#20202E] pt-3">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[11px] text-[#8E8EA2]">One-time template price</span>
-                        <span className={`text-right text-sm font-bold ${display.purchasable ? 'text-[#ECC86A]' : 'text-[#C7C7D8]'}`}>
-                          {display.label}
-                        </span>
-                      </div>
-                      <IndicativeAmount
-                        amountInr={getProposedTemplatePrice(template.id)?.priceInr || price.priceInr || 0}
-                        currency={currency}
-                        fxRates={fxRates}
-                        fxSource={fxSource}
-                      />
-                      <p className="text-[10px] leading-relaxed text-[#858599]">SKU {getProposedTemplatePrice(template.id)?.sku}</p>
-                      <p className={`text-[10px] leading-relaxed ${display.conflict ? 'text-amber-300' : 'text-[#8E8EA2]'}`}>
-                        {display.note}
-                      </p>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -571,30 +430,22 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                               onNotify('You already own this template. It is available in your dashboard.');
                               return;
                             }
-                            if (display.purchasable) openPurchase(template.id);
-                            else setDetailTemplateId(template.id);
+                            setDetailTemplateId(template.id);
                           }}
                           className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11px] font-bold ${
                             ownedTemplatePlanCodes.has(templatePlanCode(template.id))
                               ? 'border border-[#2B2B3C] bg-[#101018] text-[#8E8EA2] cursor-not-allowed opacity-60'
-                              : display.purchasable
-                                ? 'bg-gold-gradient text-[#08080A]'
-                                : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                              : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
                           }`}
                         >
                           {ownedTemplatePlanCodes.has(templatePlanCode(template.id)) ? (
                             <>
                               Already Owned
                             </>
-                          ) : display.purchasable ? (
-                            <>
-                              Buy / Customize
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </>
                           ) : (
                             <>
-                              Preview / Request Activation
-                              <Eye className="w-3.5 h-3.5" />
+                              Request Activation
+                              <ArrowRight className="w-3.5 h-3.5" />
                             </>
                           )}
                         </button>
@@ -604,7 +455,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                         onClick={() => setDetailTemplateId(template.id)}
                         className="w-full text-center text-[11px] text-[#B8B8C8] hover:text-[#ECC86A] hover:underline"
                       >
-                        See price, features & terms
+                        See features & terms
                       </button>
                     </div>
                   </div>
@@ -618,15 +469,12 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
       <PackagePurchaseGuide
         plans={plans}
         lang={lang}
-        currency={currency}
-        fxRates={fxRates}
-        fxSource={fxSource}
         preferredTemplateId={preferredTemplateId}
         onUseTemplate={(templateId) => handleUseTemplate(TEMPLATES_DATA.find((item) => item.id === templateId) || TEMPLATES_DATA[0])}
         onNotify={onNotify}
       />
 
-      {detailTemplate && detailPrice && (
+      {detailTemplate && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 px-4 py-8"
           role="dialog"
@@ -691,27 +539,12 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
             )}
 
             <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <DetailCard title="One-time price">
-                <p className="text-lg font-bold text-[#ECC86A]">{detailDisplay?.label}</p>
-                <IndicativeAmount
-                  amountInr={getProposedTemplatePrice(detailTemplate.id)?.priceInr || detailPrice.priceInr || 0}
-                  currency={currency}
-                  fxRates={fxRates}
-                  fxSource={fxSource}
-                />
-                <p className="mt-1 text-[10px] text-[#8E8EA2]">
-                  SKU: {getProposedTemplatePrice(detailTemplate.id)?.sku || detailPrice.code}
-                </p>
-                {detailDisplay?.conflict && (
-                  <p className="mt-1 text-[10px] text-amber-300">{detailDisplay.note}</p>
-                )}
-              </DetailCard>
-              <DetailCard title="Status">
+              <DetailCard title="Demo availability">
                 <p className="text-sm font-semibold text-white">
-                  {detailDisplay?.purchasable ? 'Available for purchase' : 'Owner setup pending'}
+                  {DEMO_BY_TEMPLATE.has(detailTemplate.id) ? 'Live demo available' : 'No live demo yet'}
                 </p>
                 <p className="mt-1 text-[10px] text-[#8E8EA2]">
-                  {detailDisplay?.note || 'No stored plan yet'}
+                  Preview the design before requesting activation.
                 </p>
               </DetailCard>
               <DetailCard title="Template features">
@@ -764,11 +597,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                     setDetailTemplateId(null);
                     return;
                   }
-                  if (detailDisplay?.purchasable) {
-                    openPurchase(detailTemplate.id);
-                    setDetailTemplateId(null);
-                    return;
-                  }
                   setPreferredTemplateId(detailTemplate.id);
                   setDetailTemplateId(null);
                   document.getElementById('complete-packages')?.scrollIntoView({ behavior: 'smooth' });
@@ -777,23 +605,21 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-xs font-bold ${
                   ownedTemplatePlanCodes.has(templatePlanCode(detailTemplate.id))
                     ? 'border border-[#2B2B3C] bg-[#101018] text-[#8E8EA2] cursor-not-allowed opacity-60'
-                    : detailDisplay?.purchasable
-                      ? 'bg-gold-gradient text-[#08080A]'
-                      : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
+                    : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
                 }`}
               >
                 {ownedTemplatePlanCodes.has(templatePlanCode(detailTemplate.id)) ? (
                   'Already Owned'
-                ) : detailDisplay?.purchasable
-                  ? 'Buy Template / Customize This Design'
-                  : 'Request Activation / Owner Review'}
+                ) : (
+                  'Request Activation / Owner Review'
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {purchaseTemplate && purchaseServerPrice && purchaseDisplay && (
+      {purchaseTemplate && (
         <div
           className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 px-4 py-8"
           role="dialog"
@@ -803,9 +629,8 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <div className="max-h-full w-full max-w-3xl overflow-auto rounded-2xl border border-[#2A2A38] bg-[#0D0D14] p-5 sm:p-7">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-[#D4AF37]">Template-only purchase summary</p>
+                <p className="text-[11px] uppercase tracking-wide text-[#D4AF37]">Template summary</p>
                 <h2 className="mt-1 font-luxury text-2xl font-bold text-white">{purchaseTemplate.name}</h2>
-                <p className="mt-1 text-[11px] text-[#8E8EA2]">SKU {getProposedTemplatePrice(purchaseTemplate.id)?.sku}</p>
               </div>
               <button
                 type="button"
@@ -815,83 +640,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               >
                 <X className="h-4 w-4" />
               </button>
-            </div>
-
-            <div className="mt-5 rounded-lg border border-[#D4AF37]/40 bg-[#15120A] p-4">
-              <p className="text-xs text-[#A3A3B5]">Proposed one-time template price</p>
-              <p className="mt-1 text-2xl font-bold text-[#ECC86A]">{purchaseDisplay.label}</p>
-              <p className="mt-2 text-[11px] leading-relaxed text-[#C5C5D6]">{purchaseDisplay.note}</p>
-            </div>
-
-            <div className="mt-5 rounded-lg border border-[#242433] bg-[#101018] p-4">
-              <h3 className="text-xs font-semibold text-white">Checkout summary (template-only path)</h3>
-              <dl className="mt-3 space-y-1.5 text-[11px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Selected item</dt>
-                  <dd className="text-right text-white">One website template — not a complete package</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Selected template</dt>
-                  <dd className="max-w-[65%] truncate text-right text-white">{purchaseTemplate.name}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Base price</dt>
-                  <dd className="font-mono-tabular text-white">{purchaseDisplay.label}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Optional extras selected</dt>
-                  <dd className="font-mono-tabular text-white">{formatInr(0)}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Applicable configured tax</dt>
-                  <dd className="text-right text-white">
-                    {purchaseDisplay.purchasable ? 'Shown by the server Razorpay order' : 'Not available until activation'}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Final payable amount</dt>
-                  <dd className="text-right font-semibold text-[#ECC86A]">
-                    {purchaseDisplay.purchasable ? 'Shown before Razorpay Test order' : 'No payment available yet'}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Separate recurring costs</dt>
-                  <dd className="text-right text-white">None stated for template-only</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Refund/cancellation policy</dt>
-                  <dd className="text-right text-white">Not published — no refund promised</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[#8E8EA2]">Support contact</dt>
-                  <dd className="text-right text-white">{CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}</dd>
-                </div>
-              </dl>
-              <p className="mt-3 text-[10px] leading-relaxed text-[#858599]">
-                Razorpay is the only intended platform gateway for Production payments. Preview
-                platform checkout offers Razorpay Test Mode only; no new Razorpay platform
-                checkout is offered in this build. Success is shown only after genuine server-side
-                verification.
-              </p>
-            </div>
-
-            <div className="mt-4">
-              <RazorpayTestCheckout
-                planCode={purchaseServerPrice.code}
-                itemName={purchaseTemplate.name}
-                purpose="website_purchase"
-                disabled={!purchaseDisplay.purchasable}
-                disabledReason={
-                  purchaseServerPrice.active
-                    ? 'This template price conflicts with the Owner-approved schedule. Owner review is required.'
-                    : `Template SKU ${purchaseServerPrice.code} is not active in the server catalogue yet.`
-                }
-                onVerified={() =>
-                  onNotify(
-                    'Razorpay Test signature verified. Template entitlement remains pending until the verified server webhook; do not pay again.'
-                  )
-                }
-              />
             </div>
 
             <div className="mt-5 grid gap-4 md:grid-cols-2">
@@ -914,14 +662,6 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
               />
             </div>
 
-            <div className="mt-6 rounded-lg border border-amber-500/30 bg-amber-950/15 p-4 text-[11px] leading-relaxed text-[#D8C7A5]">
-              This is not a hosted, published, fully developed website by itself. Domain, hosting,
-              gateway, custom development and ongoing maintenance are separate unless explicitly
-              included in an approved package or proposal. Preview checkout uses Razorpay Test Mode
-              only; Razorpay remains for historical records and customer-owned storefront gateways.
-              Success is shown only after server verification.
-            </div>
-
             <div className="mt-6 flex flex-col gap-2 border-t border-[#20202E] pt-4 sm:flex-row">
               <button
                 type="button"
@@ -929,13 +669,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   setPurchaseTemplateId(null);
                   handleUseTemplate(purchaseTemplate);
                 }}
-                className={`inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-xs font-bold ${
-                  purchaseDisplay.purchasable
-                    ? 'bg-gold-gradient text-[#08080A]'
-                    : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
-                }`}
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-[#2B2B3C] px-4 py-2.5 text-xs font-bold text-[#C5C5D6]"
               >
-                {purchaseDisplay.purchasable ? 'Customize This Design' : 'Preview Design in Builder'}
+                Preview Design in Builder
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
               <button
@@ -944,25 +680,11 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   setPreferredTemplateId(purchaseTemplate.id);
                   setPurchaseTemplateId(null);
                   document.getElementById('complete-packages')?.scrollIntoView({ behavior: 'smooth' });
-                  onNotify(
-                    purchaseDisplay.purchasable
-                      ? 'Template selected. Review the ₹7,999 package or submit a quote-required requirement.'
-                      : 'Activation request prepared. No purchase, price or charge was created.'
-                  );
+                  onNotify('Activation request prepared. No purchase, price or charge was created.');
                 }}
                 className="inline-flex items-center justify-center gap-2 rounded-md border border-[#2B2B3C] px-4 py-2.5 text-xs text-[#C5C5D6]"
               >
-                {purchaseDisplay.purchasable
-                  ? 'Request Package / Owner Review'
-                  : 'Request Activation / Owner Review'}
-              </button>
-              <button
-                type="button"
-                disabled
-                className="inline-flex items-center justify-center rounded-md border border-[#2B2B3C] px-4 py-2.5 text-xs text-[#8E8EA2] disabled:opacity-60"
-                title="Template purchasing is disabled until the Owner activates the SKU."
-              >
-                Buy Template — activation pending
+                Request Activation / Owner Review
               </button>
             </div>
           </div>

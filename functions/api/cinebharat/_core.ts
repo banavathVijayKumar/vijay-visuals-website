@@ -272,6 +272,7 @@ export async function provisionCineBharatAfterPaidPayment(
     siteName?: string;
     preferredSlug?: string;
     source?: string;
+    customizationJson?: string;
   }
 ): Promise<ProvisionCineBharatResult> {
   if (!env.DB) return { ok: false, reason: 'database_unavailable' };
@@ -282,7 +283,7 @@ export async function provisionCineBharatAfterPaidPayment(
   }
 
   const payment = await env.DB.prepare(
-    `SELECT id, owner_id, plan_code, plan_name, status, signature_verified, razorpay_order_id, razorpay_payment_id, amount_inr, created_at
+    `SELECT id, owner_id, plan_code, plan_name, status, signature_verified, razorpay_order_id, razorpay_payment_id, amount_inr, created_at, notes_json
      FROM platform_payments
      WHERE razorpay_order_id = ? LIMIT 1`
   )
@@ -298,6 +299,7 @@ export async function provisionCineBharatAfterPaidPayment(
       razorpay_payment_id: string | null;
       amount_inr: number;
       created_at: string;
+      notes_json: string | null;
     }>();
 
   if (!payment) {
@@ -315,6 +317,20 @@ export async function provisionCineBharatAfterPaidPayment(
   const verifiedPaymentRef = String(payment.razorpay_payment_id || paymentId).trim();
   if (!verifiedPaymentRef || verifiedPaymentRef !== paymentId) {
     return { ok: false, reason: 'payment_reference_mismatch' };
+  }
+
+  // Extract customization: prefer explicit input, fall back to payment notes
+  let customization: Record<string, unknown> | null = null;
+  const customizationSource = input.customizationJson || payment.notes_json;
+  if (customizationSource) {
+    try {
+      const parsed = JSON.parse(customizationSource);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        customization = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore malformed customization JSON; defaults will be used
+    }
   }
 
   // Idempotency check: existing license for same payment or order returns cleanly
@@ -369,11 +385,15 @@ export async function provisionCineBharatAfterPaidPayment(
     packageCode: CINEBHARAT_PLAN_CODE,
     packageName: 'CineBharat – Premium Movie & Entertainment Portal',
     planTier: 'ecommerce_website',
-    tagline: 'One India. Every Cinema. Every Review.',
-    primaryColor: '#D4AF37',
-    accentColor: '#C62828',
-    bgColor: '#101010',
+    tagline: customization?.tagline ? String(customization.tagline) : 'One India. Every Cinema. Every Review.',
+    primaryColor: customization?.primaryColor ? String(customization.primaryColor) : '#D4AF37',
+    accentColor: customization?.accentColor ? String(customization.accentColor) : '#C62828',
+    bgColor: customization?.accentColor ? String(customization.accentColor) : '#101010',
     fontFamily: 'Cinzel',
+    logoUrl: customization?.logoUrl ? String(customization.logoUrl) : '',
+    contactEmail: customization?.contactEmail ? String(customization.contactEmail) : '',
+    contactPhone: customization?.contactPhone ? String(customization.contactPhone) : '',
+    address: customization?.address ? String(customization.address) : '',
     modules: {
       ecommerce: false,
       cartCheckout: false,
@@ -472,18 +492,22 @@ export async function provisionCineBharatAfterPaidPayment(
       website_id, owner_id, site_name, tagline, logo_url, primary_color, accent_color, bg_color,
       font_family, primary_language, nav_items_json, homepage_sections_json,
       hero_config_json, contact_info_json, social_links_json, seo_settings_json, updated_at
-    ) VALUES (?, ?, ?, 'One India. Every Cinema. Every Review.', '', '#D4AF37', '#C62828', '#101010',
-      'Cinzel', 'en', ?, ?, ?, '{}', '{}', ?, datetime('now'))`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Cinzel', 'en', ?, ?, ?, '{}', '{}', ?, datetime('now'))`
   )
     .bind(
       websiteId,
       payment.owner_id,
       siteName,
+      customization?.tagline ? String(customization.tagline) : 'One India. Every Cinema. Every Review.',
+      customization?.logoUrl ? String(customization.logoUrl) : '',
+      customization?.primaryColor ? String(customization.primaryColor) : '#D4AF37',
+      customization?.accentColor ? String(customization.accentColor) : '#C62828',
+      customization?.accentColor ? String(customization.accentColor) : '#101010',
       defaultNav,
       defaultSections,
       JSON.stringify({
         headline: siteName,
-        subheadline: 'One India. Every Cinema. Every Review.',
+        subheadline: customization?.tagline ? String(customization.tagline) : 'One India. Every Cinema. Every Review.',
         ctaLabel: 'Explore Latest Releases',
       }),
       JSON.stringify({

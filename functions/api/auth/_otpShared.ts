@@ -98,3 +98,32 @@ export async function ensureOtpTable(db: D1Database): Promise<void> {
     }
   }
 }
+
+/**
+ * Ensures the `auth_bo_registration_sessions` table is accessible in D1.
+ * Tracks dual-verification state for Business Owner registration.
+ * Used by email OTP send/resend/verify endpoints when phone metadata is present.
+ */
+export async function ensureBoRegistrationSessionTable(db: D1Database): Promise<void> {
+  try {
+    await db.prepare('SELECT 1 FROM auth_bo_registration_sessions LIMIT 1').run();
+  } catch {
+    const ddl = `
+      CREATE TABLE IF NOT EXISTS auth_bo_registration_sessions (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email_verified INTEGER NOT NULL DEFAULT 0,
+        sms_verified INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT NOT NULL
+      )
+    `;
+    try {
+      await db.prepare(ddl).run();
+    } catch (err: any) {
+      console.error('Failed to access or initialize auth_bo_registration_sessions table in D1:', err);
+      throw new Error('Database initialization failed for BO registration session persistence.', { cause: err });
+    }
+  }
+}

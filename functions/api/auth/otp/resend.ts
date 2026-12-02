@@ -20,6 +20,7 @@ import {
 import { sendTransactionalEmail, buildOtpEmailHtml, getCustomerOtpSender } from '../../_email';
 import {
   EMAIL_DELIVERY_UNAVAILABLE_MESSAGE,
+  ensureBoRegistrationSessionTable,
   ensureOtpTable,
   generateSalt,
   generateSecureNumericOtp,
@@ -39,6 +40,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   try {
     await ensureOtpTable(env.DB);
+    await ensureBoRegistrationSessionTable(env.DB);
   } catch (err: any) {
     console.error('Failed to verify OTP persistence in resend.ts:', err);
     return errorJson('Database persistence for OTP is currently unavailable.', 503);
@@ -67,8 +69,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // 1. Check existing active OTP for cooldown
   const activeOtp = await env.DB.prepare(
     `SELECT id, resend_available_at, metadata_json,
-            datetime('now') < resend_available_at AS in_cooldown,
-            ROUND((strftime('%s', resend_available_at) - strftime('%s', datetime('now')))) AS remaining_seconds
+            strftime('%Y-%m-%dT%H:%M:%SZ', 'now') < resend_available_at AS in_cooldown,
+            ROUND((strftime('%s', resend_available_at) - strftime('%s', strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))) AS remaining_seconds
      FROM auth_email_otps
      WHERE email = ? AND purpose = ? AND consumed_at IS NULL
      ORDER BY id DESC LIMIT 1`
@@ -115,9 +117,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address
     ) VALUES (
       ?, ?, ?, ?, ?,
-      0, ${MAX_OTP_ATTEMPTS}, datetime('now', '+${OTP_EXPIRY_MINUTES} minutes'),
-      datetime('now', '+${RESEND_COOLDOWN_SECONDS} seconds'),
-      datetime('now'), ?
+      0, ${MAX_OTP_ATTEMPTS}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${OTP_EXPIRY_MINUTES} minutes'),
+      strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${RESEND_COOLDOWN_SECONDS} seconds'),
+      strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?
     )`
   )
     .bind(cleanEmail, otpHash, salt, purpose, metadataJson, clientIp)

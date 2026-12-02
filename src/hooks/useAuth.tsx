@@ -66,7 +66,7 @@ interface AuthContextValue {
   loading: boolean;
   authError: string | null;
   authModalOpen: boolean;
-  authModalMode: 'signin' | 'register' | 'forgot' | 'reset_password';
+  authModalMode: 'signin' | 'register' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
   openAuthModal: (mode?: 'signin' | 'register' | 'forgot' | 'reset_password') => void;
   closeAuthModal: () => void;
   /** Opens the Supabase Auth modal (kept under signInWithGoogle name for UI component compatibility) */

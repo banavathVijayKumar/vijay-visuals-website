@@ -36,6 +36,8 @@ interface RazorpayTestCheckoutProps {
   /** Existing website this purchase activates, when applicable. */
   websiteId?: string;
   prefill?: { name?: string; email?: string; contact?: string };
+  /** Optional customer customization JSON string, stored server-side with the payment record. */
+  customization?: string;
   disabled?: boolean;
   disabledReason?: string;
   onVerified?: (result: RazorpayVerifyResult, order: RazorpayServerOrder) => void;
@@ -52,6 +54,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   purpose = 'platform_subscription',
   websiteId,
   prefill,
+  customization,
   disabled = false,
   disabledReason,
   onVerified,
@@ -119,6 +122,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         purpose,
         websiteId,
         prefill,
+        customization,
         onDismiss: () => {
           if (isCurrent()) setStatus('dismissed');
         },

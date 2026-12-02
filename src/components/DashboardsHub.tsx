@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowDown,
   ArrowUp,
@@ -184,6 +185,104 @@ const getPackageStatusClass = (status: string): string => {
   }
   return 'bg-[#171722] text-[#9E9EB2] border-[#2A2A38]';
 };
+
+type ActivationStageResult = {
+  label: string;
+  colorClass: string;
+  stages: Array<{ name: string; note: string; done: boolean; current: boolean }>;
+};
+
+function computeActivationStage(t: any): ActivationStageResult {
+  const isLive = t.published !== false;
+  const hasCustomization = Boolean(
+    t.templateName ||
+      t.primaryColor ||
+      t.accentColor ||
+      t.templateId
+  );
+  const paymentVerified = Boolean(
+    t.packageCode && t.packageName && (t.status === 'active' || t.status === 'published')
+  );
+  const entitlementActive = t.status === 'active' || t.status === 'published';
+
+  const stages = [
+    {
+      name: 'Payment verification pending',
+      note: 'Awaiting Razorpay Test payment signature verification',
+      done: paymentVerified,
+      current: !paymentVerified && !entitlementActive,
+    },
+    {
+      name: 'Payment confirmed',
+      note: 'Verified payment recorded server-side',
+      done: paymentVerified,
+      current: paymentVerified && !entitlementActive,
+    },
+    {
+      name: 'Entitlement activated',
+      note: 'Template/package entitlement granted to your account',
+      done: entitlementActive,
+      current: entitlementActive && !hasCustomization,
+    },
+    {
+      name: 'Website creation in progress',
+      note: 'Website record created with your template selection',
+      done: Boolean(t.websiteId) && Boolean(t.publicSlug),
+      current: Boolean(t.websiteId) && !hasCustomization && entitlementActive,
+    },
+    {
+      name: 'Customization applied',
+      note: 'Your business name, colours, logo and contact details applied',
+      done: hasCustomization,
+      current: hasCustomization && !isLive,
+    },
+    {
+      name: 'Publishing in progress',
+      note: 'Website is being published to the public URL',
+      done: isLive,
+      current: !isLive && hasCustomization && entitlementActive,
+    },
+    {
+      name: 'Website live',
+      note: 'Your website is publicly accessible at the live URL',
+      done: isLive,
+      current: isLive,
+    },
+    {
+      name: 'Activation or publishing failed',
+      note: 'Activation could not complete; use Retry or contact support',
+      done: t.status === 'failed',
+      current: t.status === 'failed',
+    },
+  ];
+
+  const failedStage = stages.some((s) => s.current && s.name === 'Activation or publishing failed');
+  const liveStage = stages.find((s) => s.name === 'Website live');
+
+  let label: string;
+  let colorClass: string;
+  if (failedStage) {
+    label = 'Activation Failed';
+    colorClass = 'bg-rose-950/60 text-rose-400 border-rose-500/30';
+  } else if (isLive) {
+    label = 'Website Live';
+    colorClass = 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30';
+  } else if (entitlementActive && hasCustomization && !isLive) {
+    label = 'Publishing';
+    colorClass = 'bg-sky-950/60 text-sky-400 border-sky-500/30';
+  } else if (entitlementActive) {
+    label = 'Entitlement Active';
+    colorClass = 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30';
+  } else if (paymentVerified) {
+    label = 'Payment Confirmed';
+    colorClass = 'bg-sky-950/60 text-sky-400 border-sky-500/30';
+  } else {
+    label = 'Pending';
+    colorClass = 'bg-[#171722] text-[#9E9EB2] border-[#2A2A38]';
+  }
+
+  return { label, colorClass, stages };
+}
 
 const getReceiptNumber = (p: any): string =>
   p?.receipt || p?.receiptNumber || 'Receipt unavailable';
@@ -3849,6 +3948,106 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
 
                 <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
                   Support contact: {CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}. Payment success is never inferred from a browser return; it requires server-side payment verification.
+                </p>
+              </div>
+
+              {/* 2c. Website Activation Tracking — eight explicit stages */}
+              <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                      <Activity className="h-4 w-4 text-[#D4AF37]" />
+                      <span>Website Activation Tracking</span>
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-[#8E8EA2]">
+                      Stages advance only after server-side verification. Your payment and activation status is never exposed to other customers.
+                    </p>
+                  </div>
+                </div>
+
+                {ownedTenants.length === 0 ? (
+                  <div className="rounded-lg border border-[#1E1E2C] bg-[#08080C] p-6 text-center space-y-3">
+                    <p className="text-xs text-[#9E9EB2]">
+                      No website found. Purchase a CineBharat template or Website Package to begin activation tracking.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {ownedTenants.map((t) => {
+                      const activationStage = computeActivationStage(t);
+                      return (
+                        <div key={t.id} className="rounded-lg border border-[#222232] bg-[#0A0A0F] p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                            <h3 className="text-xs font-bold text-white truncate">{t.name}</h3>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                activationStage.colorClass
+                              }`}
+                            >
+                              {activationStage.label}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-mono-tabular text-[#D4AF37] truncate">/site/{t.slug}</p>
+
+                          <div className="space-y-1 pt-2 border-t border-[#1C1C28]">
+                            {activationStage.stages.map((s, idx) => (
+                              <div key={idx} className="flex items-start gap-2">
+                                <div
+                                  className={`w-2 h-2 rounded-full mt-1.5 ${
+                                    s.done ? 'bg-[#22C55E]' : s.current ? 'bg-[#DFBA5A]' : 'bg-[#1E1E2C]'
+                                  }`}
+                                ></div>
+                                <div className="text-[10px] leading-tight">
+                                  <div
+                                    className={`${
+                                      s.done
+                                        ? 'text-[#C2C2D4] font-medium'
+                                        : s.current
+                                          ? 'text-[#DFBA5A] font-bold'
+                                          : 'text-[#7E7E92]'
+                                    }`}
+                                  >
+                                    {s.name}
+                                  </div>
+                                  <div className="text-[9px] text-[#505062] mt-0.5">{s.note}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="mt-2 pt-2 border-t border-[#1C1C28]">
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onGoBuilder(t.id)}
+                                className="flex-1 py-1.5 rounded border border-[#262638] text-[11px] text-[#A5A5B8] hover:text-white hover:border-[#D4AF37]/40 text-center disabled:opacity-50 disabled:cursor-not-allowed"
+                                disabled={!t.published}
+                              >
+                                <Eye className="h-3 w-3" /> Preview
+                              </button>
+                              {t.published && (
+                                <a
+                                  href={`/site/${t.slug}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex-1 py-1.5 rounded bg-[#0EA5E9]/10 text-[#0EA5E9] text-[11px] text-center border border-[#0EA5E9]/30 hover:bg-[#0EA5E9]/20"
+                                >
+                                  Open Live Site
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
+                  Stage meanings: <strong>Pending</strong> = waiting for your action ·{' '}
+                  <strong>Verified</strong> = server-confirmed ·{' '}
+                  <strong>Failed</strong> = activation could not complete; use Retry or contact support.{' '}
+                  Public URL is shown only after the website is genuinely published and accessible.
                 </p>
               </div>
 

@@ -123,8 +123,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Email verification is required before registration.', 403);
   }
 
-  // Verify the email OTP is not expired
-  const emailExpired = new Date(emailOtpRecord.expires_at) < new Date();
+  // Verify the email OTP is not expired (UTC-safe comparison)
+  const emailExpired = isUtcTimestampExpired(emailOtpRecord.expires_at);
   if (emailExpired) {
     return errorJson('Email verification code has expired. Please request a new code.', 403);
   }
@@ -163,8 +163,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('SMS verification is required before registration.', 403);
   }
 
-  // Verify the SMS OTP is not expired
-  const smsExpired = new Date(smsOtpRecord.expires_at) < new Date();
+  // Verify the SMS OTP is not expired (UTC-safe comparison)
+  const smsExpired = isUtcTimestampExpired(smsOtpRecord.expires_at);
   if (smsExpired) {
     return errorJson('SMS verification code has expired. Please request a new code.', 403);
   }
@@ -322,4 +322,29 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     },
     provisioningCreated: provision.created,
   }, 201);
+}
+
+/**
+ * Safely compare a stored OTP/session expiry timestamp against now, in UTC.
+ * Handles both UTC ISO 8601 ('2026-12-02T15:30:00Z') and legacy timezone-less
+ * SQLite datetime() ('2026-12-02 15:30:00', treated as UTC) formats.
+ * Returns true if the timestamp is expired (in the past).
+ */
+function isUtcTimestampExpired(expiresAt: string): boolean {
+  const expiry = parseUtcTimestamp(expiresAt);
+  return expiry.getTime() <= Date.now();
+}
+
+function parseUtcTimestamp(ts: string): Date {
+  const iso = new Date(ts);
+  if (!isNaN(iso.getTime())) return iso;
+  // Fallback: legacy timezone-less SQLite datetime() treated as UTC
+  const m = ts.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
+  if (m) {
+    return new Date(Date.UTC(
+      +m[1], +m[2] - 1, +m[3],
+      +m[4], +m[5], +m[6]
+    ));
+  }
+  return new Date(ts);
 }

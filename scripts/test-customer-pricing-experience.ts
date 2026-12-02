@@ -220,14 +220,19 @@ it('Test Mode checkout readiness is fetched from server; not hardcoded', () => {
   assert.ok(pricingLib.includes('No approved refund/cancellation policy is published'));
 });
 
-it('inactive template SKUs use preview/activation CTAs instead of an actionable buy action', () => {
+it('inactive template SKUs use preview/activation CTAs instead of an actionable buy action (CineBharat is the only approved price exception)', () => {
   assert.ok(marketplace.includes(' industry templates'));
   assert.ok(!marketplace.includes(' verified industry templates'));
-  assert.ok(marketplace.includes('Preview / Request Activation'));
-  assert.ok(marketplace.includes('Request Activation / Owner Review'));
-  assert.ok(marketplace.includes('display.purchasable ?'));
-  assert.ok(marketplace.includes('detailDisplay?.purchasable'));
-  assert.ok(marketplace.includes('purchaseDisplay.purchasable'));
+  // Non-CineBharat templates: no purchase displays, no buy buttons, no price badges
+  assert.ok(!marketplace.includes('display.purchasable ?'), 'Non-CineBharat templates must not expose purchase displays');
+  assert.ok(!marketplace.includes('detailDisplay?.purchasable'), 'Non-CineBharat templates must not expose detail purchase displays');
+  assert.ok(!marketplace.includes('purchaseDisplay.purchasable'), 'Non-CineBharat templates must not expose purchase summary displays');
+  assert.ok(!marketplace.includes('Preview / Request Activation'), 'Legacy purchase CTA must be removed from non-CineBharat templates');
+  // Approved activation CTA for non-CineBharat templates
+  assert.ok(marketplace.includes('Request Activation / Owner Review'), 'Non-CineBharat templates must offer owner-review activation only');
+  // CineBharat is the sole approved standalone price exception
+  assert.ok(marketplace.includes('₹8,999'), 'CineBharat ₹8,999 price must be displayed as approved exception');
+  assert.ok(marketplace.includes('Buy This Template'), 'CineBharat buy button must be present as approved exception');
 });
 
 it('duplicate requirement submissions produce a duplicate-aware customer confirmation', () => {
@@ -293,7 +298,7 @@ it('marketplace shows the exact required customer-facing sections and disclosure
     'B · Complete Website Packages',
     'Your selected template is included in this package.',
     'No live demo yet',
-    'Buy Template / Customize This Design',
+    'Buy This Template',
     'Proposed',
     'Not included unless separately purchased',
     'Razorpay Test Mode is the only active payment gateway',
