@@ -3,10 +3,50 @@ import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
-// Recoverable Chunk-Loading & Dynamic Import Failure Handler (Prevents blank screens on redeployments)
+// ============================================================================
+// VIJAY VISUALS — BLANK SCREEN DIAGNOSTICS
+// Visible initialization markers so a blank screen always reports *where*
+// execution stopped, even when console access is unavailable.
+// ============================================================================
+
+function showDiagnostic(msg: string, type: 'info' | 'error' = 'info'): void {
+  if (typeof document === 'undefined') return;
+  let box = document.getElementById('vv-diag-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'vv-diag-box';
+    box.style.cssText =
+      'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#000;border-bottom:2px solid #D4AF37;padding:8px 12px;font-family:monospace;font-size:10px;color:#fff;max-height:60vh;overflow-y:auto;box-sizing:border-box;';
+    document.body.insertBefore(box, document.body.firstChild);
+  }
+  const line = document.createElement('div');
+  line.style.marginBottom = '4px';
+  line.style.padding = '3px 6px';
+  line.style.background = type === 'error' ? '#7f1d1d' : '#064e3b';
+  line.style.borderRadius = '3px';
+  line.textContent = `[${new Date().toISOString().substr(11, 8)}] ${msg}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function hideDiagnostic(): void {
+  if (typeof document === 'undefined') return;
+  const box = document.getElementById('vv-diag-box');
+  if (box) box.remove();
+}
+
 if (typeof window !== 'undefined') {
+  showDiagnostic('1. main.tsx module evaluating', 'info');
+
+  // --- Window error handler: catches errors before/during React mount ---
   window.addEventListener('error', (event) => {
     const msg = event?.message || '';
+    showDiagnostic(
+      `WINDOW ERROR: ${msg} at ${event?.filename ?? '?'}:${event?.lineno ?? 0}:${event?.colno ?? 0}`,
+      'error'
+    );
+
+    // Chunk-loading recovery
     if (
       msg.includes('Failed to fetch dynamically imported module') ||
       msg.includes('error loading dynamically imported module') ||
@@ -16,31 +56,18 @@ if (typeof window !== 'undefined') {
       const reloadKey = 'vv_chunk_reload_lock';
       const lastReload = Number(sessionStorage.getItem(reloadKey) || '0');
       const now = Date.now();
-      // Controlled recovery: allow 1 reload attempt within a 30s window to prevent infinite reload loops
       if (now - lastReload > 30000) {
         sessionStorage.setItem(reloadKey, String(now));
         window.location.reload();
       }
-    } else {
-      // Any other JavaScript error: render visible error message instead of blank screen
-      const root = document.getElementById('root');
-      if (root && !root.querySelector('[data-vv-js-error]')) {
-        root.innerHTML = `
-          <div data-vv-js-error style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#08080A;color:#E8E8ED;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;">
-            <div style="max-width:520px;background:#12121A;border:1px solid #D4AF37/40;border-radius:14px;padding:28px;">
-              <div style="margin-bottom:12px;color:#F59E0B;">⚠ JavaScript Error</div>
-              <div style="margin-bottom:16px;font-size:14px;color:#A1A1AA;word-break:break-word;">${event?.message || 'Unknown error'}</div>
-              <div style="margin-bottom:12px;font-size:11px;color:#8E8EA2;word-break:break-all;">${event?.filename || ''}:${event?.lineno || 0}:${event?.colno || 0}</div>
-              <button onclick="location.reload()" style="background:#D4AF37;color:#08080A;border:none;padding:10px 20px;border-radius:6px;font-weight:600;cursor:pointer;">Reload Page</button>
-            </div>
-          </div>`;
-      }
     }
   });
 
+  // --- Unhandled promise rejection handler ---
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason;
     const msg = reason instanceof Error ? reason.message : String(reason || '');
+    showDiagnostic(`UNHANDLED REJECTION: ${msg}`, 'error');
     if (msg.includes('Failed to fetch dynamically imported module')) {
       const reloadKey = 'vv_chunk_reload_lock';
       const lastReload = Number(sessionStorage.getItem(reloadKey) || '0');
@@ -53,7 +80,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// Google Maps Platform Case A Tier 1 Quota Defense (Maps JS SDK auth & quota failure listener)
+// Google Maps Platform Case A Tier 1 Quota Defense
 const dispatchMapsQuotaExceeded = () => {
   window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
 };
@@ -71,8 +98,27 @@ console.error = (...args: unknown[]) => {
   }
 };
 
-createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary fallbackTitle="This site is temporarily unavailable">
-    <App />
-  </ErrorBoundary>
-);
+// ============================================================================
+// React mount with visible diagnostics
+// ============================================================================
+try {
+  showDiagnostic('2. createRoot()', 'info');
+  const root = document.getElementById('root');
+  if (!root) {
+    showDiagnostic('ERROR: #root element not found in DOM', 'error');
+  } else {
+    showDiagnostic('3. #root found — calling createRoot().render()', 'info');
+    createRoot(root).render(
+      <ErrorBoundary fallbackTitle="This site is temporarily unavailable">
+        <App />
+      </ErrorBoundary>
+    );
+    showDiagnostic('4. createRoot().render() completed — React mounted', 'info');
+    setTimeout(hideDiagnostic, 4000);
+  }
+} catch (err) {
+  showDiagnostic(
+    `RENDER THREW: ${err instanceof Error ? err.message : String(err)}`,
+    'error'
+  );
+}
