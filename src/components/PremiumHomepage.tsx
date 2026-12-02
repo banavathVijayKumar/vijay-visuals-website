@@ -25,6 +25,7 @@ import { useAuth } from '../hooks/useAuth';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { BannerSlider } from './BannerSlider';
+import { FeatureExplanation } from './FeatureExplanation';
 import {
   BUSINESS_CATEGORIES,
   CONTACT_INFO,
@@ -528,20 +529,58 @@ export function PremiumHomepage({
         </div>
       </section>
 
-      {/* 9. Founder Section */}
+      {/* 9. Telugu Feature Explanations */}
+      <section id="feature-help" className="py-16 sm:py-24 bg-[#060609]">
+        <FeatureExplanation lang={lang as 'en' | 'te'} />
+      </section>
+
+      {/* 10. Founder Section */}
       <section id="founder" className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-4xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-12 sm:gap-16">
             <div className="flex-shrink-0 sm:w-1/2">
-              <img
-                src={founderPortrait}
-                alt="Vijay Kumar — Founder & Creative Director"
-                width={600}
-                height={600}
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover rounded-full border border-[#D4AF37]/30 shadow-[0_0_30px_rgba(212,175,55,0.25)]"
-              />
+              <div
+                className="group relative w-full h-[400px] sm:h-[560px] flex-shrink-0"
+                style={{
+                  animation: 'fadeInFounder 1.2s ease-out forwards',
+                  opacity: 0,
+                }}
+              >
+                <div
+                  className="absolute inset-0 rounded-full border-2 border-[#D4AF37]/40 shadow-[0_0_40px_rgba(212,175,55,0.25)] transition-all duration-500 ease-in-out group-hover:border-[#D4AF37]/80 group-hover:shadow-[0_0_50px_rgba(212,175,55,0.4)]"
+                  style={{
+                    transform: 'scale(1)',
+                    transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                  }}
+                >
+                  <img
+                    src={founderPortrait}
+                    alt="Vijay Kumar — Founder & Creative Director"
+                    width={600}
+                    height={600}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover rounded-full group-hover:scale-105 transition-transform duration-500 ease-in-out"
+                    style={{
+                      transform: 'scale(1)',
+                      transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                    }}
+                  />
+                </div>
+                <style>{`
+                  @keyframes fadeInFounder {
+                    from { opacity: 0; transform: translateY(12px); }
+                    to { opacity: 1; transform: translateY(0); }
+                  }
+                  @media (prefers-reduced-motion: reduce) {
+                    .founder-reduced-motion, [style*="fadeInFounder"] {
+                      animation: none !important;
+                      opacity: 1 !important;
+                      transform: none !important;
+                    }
+                  }
+                `}</style>
+              </div>
             </div>
             <div className="flex-1 sm:w-1/2">
               <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-4">Founder</h2>
