@@ -15,10 +15,12 @@ import { getStorefrontSlug } from '../shared/seo';
 import { Navbar } from './components/Navbar';
 import { PremiumHomepage } from './components/PremiumHomepage';
 import { TemplateMarketplace } from './components/TemplateMarketplace';
+import { TEMPLATES_DATA } from './lib/templatesData';
 import { CategoriesPage } from './components/CategoriesPage';
 import { PackagesPage } from './components/PackagesPage';
 import { OffersPage } from './components/OffersPage';
 import { TemplateDetailPage } from './components/TemplateDetailPage';
+import { TemplateSalesPage } from './components/TemplateSalesPage';
 import { HowItWorksPage } from './components/HowItWorksPage';
 import { AboutUsPage } from './components/AboutUsPage';
 import { ContactSupportPage } from './components/ContactSupportPage';
@@ -41,7 +43,7 @@ import { OfflineIndicator } from './components/PWAControls';
 import { BackToTop } from './components/BackToTop';
 import { PWAUpdatePrompt } from './components/PWAUpdatePrompt';
 import { AuthModal } from './components/auth/AuthModal';
-import { InteractiveDemoHub } from './components/InteractiveDemoHub';
+import { TemplateDemoPage } from './components/TemplateDemoPage';
 import { DemoBusinessBuilder } from './components/DemoBusinessBuilder';
 import { CustomerProposalView } from './components/CustomerProposalView';
 import { SelfServiceOnboarding } from './components/onboarding/SelfServiceOnboarding';
@@ -123,14 +125,18 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (pathname === '/demo/cinebharat-premium' || pathname.startsWith('/demo/cinebharat-premium/')) {
     return { view: 'cinebharat-demo', slug: 'cinebharat-premium' };
   }
-  if (pathname.startsWith('/demo-builder')) return { view: 'demo-builder', slug: null };
+  const demoMatch = pathname.match(/^\/demo\/([a-z0-9-]+)(\/|$)/);
+  if (demoMatch) return { view: 'demo', slug: demoMatch[1] };
   if (pathname.startsWith('/demo')) return { view: 'demo', slug: null };
+  if (pathname.startsWith('/demo-builder')) return { view: 'demo-builder', slug: null };
   if (pathname.startsWith('/builder')) return { view: 'builder', slug: null };
   if (pathname.startsWith('/marketplace')) return { view: 'marketplace', slug: null };
   if (pathname === '/templates') return { view: 'templates', slug: null };
   if (pathname === '/categories') return { view: 'categories', slug: null };
   const templateDetailMatch = pathname.match(/^\/template\/([a-z0-9-]+)$/);
   if (templateDetailMatch) return { view: 'template-detail', slug: templateDetailMatch[1] };
+  const templateSalesMatch = pathname.match(/^\/template-sales\/([a-z0-9-]+)$/);
+  if (templateSalesMatch) return { view: 'template-sales', slug: templateSalesMatch[1] };
   if (pathname === '/packages') return { view: 'packages', slug: null };
   if (pathname === '/offers') return { view: 'offers', slug: null };
   if (pathname === '/my-account') return { view: 'my-account', slug: null };
@@ -374,7 +380,9 @@ function PlatformShell() {
             ? '/templates/cinebharat-premium'
             : view === 'cinebharat-demo'
               ? '/demo/cinebharat-premium'
-              : view === 'proposal' && slug
+              : view === 'demo' && slug
+                ? `/demo/${slug}`
+                : view === 'proposal' && slug
                 ? `/proposal/${slug}`
                 : view === 'package-detail' && slug
                   ? `/packages/${slug}`
@@ -384,9 +392,11 @@ function PlatformShell() {
                       ? '/'
                       : view === 'owner-dashboard'
                         ? '/dashboards/platform-owner'
-                        : view === 'template-detail' && slug
-                          ? `/template/${slug}`
-                          : view === 'how-it-works'
+                          : view === 'template-detail' && slug
+                            ? `/template/${slug}`
+                            : view === 'template-sales' && slug
+                              ? `/template-sales/${slug}`
+                              : view === 'how-it-works'
                             ? '/how-it-works'
                             : view === 'about'
                               ? '/about'
@@ -666,6 +676,19 @@ function PlatformShell() {
           </ErrorBoundary>
         )}
 
+        {activeView === 'template-sales' && (
+          <ErrorBoundary sectionName="Template Sales Page">
+            <TemplateSalesPage
+              templateId={activeSlug || ''}
+              lang={lang}
+              onBack={() => navigateTo('marketplace')}
+              onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
+              onNavigateDemo={(slug) => navigateTo('demo', slug)}
+              onNotify={showToast}
+            />
+          </ErrorBoundary>
+        )}
+
         {activeView === 'my-account' && (
           <ErrorBoundary sectionName="My Account">
             <CustomerDashboard
@@ -753,16 +776,15 @@ function PlatformShell() {
         )}
 
         {activeView === 'demo' && (
-          <ErrorBoundary sectionName="Interactive Demo Hub">
-            <InteractiveDemoHub
-              onNavigatePlan={(planCode) => {
-                navigateTo('studio');
-                showToast(`Selected package: ${planCode}. Review it in Studio; checkout stays blocked until Owner approval and Live payment authorization are verified.`);
+          <ErrorBoundary sectionName="Template Demo">
+            <TemplateDemoPage
+              slug={activeSlug || null}
+              onBack={() => navigateTo('marketplace')}
+              onReturnToSales={() => {
+                const matched = activeSlug ? TEMPLATES_DATA.find((t) => t.demo_slug === activeSlug) : null;
+                if (matched) navigateTo('template-sales', matched.id);
               }}
-              onGoBuilder={(tId?: number) => {
-                setBuilderTenantId(tId ?? null);
-                navigateTo('builder');
-              }}
+              onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
               onNotify={showToast}
             />
           </ErrorBoundary>

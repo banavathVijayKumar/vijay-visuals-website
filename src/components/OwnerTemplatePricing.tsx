@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, LockKeyhole, RefreshCw, Save } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { TEMPLATES_DATA } from '../lib/templatesData';
+import {
+  APPROVED_PACKAGE_CODES,
+  TEMPLATE_PACKAGE_ASSIGNMENTS,
+  type ApprovedPackageCode,
+} from '../lib/templatePackageMapping';
 
 interface PremiumTemplateRow {
   code: string;
@@ -164,6 +169,25 @@ const inr = new Intl.NumberFormat('en-IN', {
   currency: 'INR',
   maximumFractionDigits: 0,
 });
+
+function getRecommendedPackage(templateId: string): {
+  packageCode: ApprovedPackageCode;
+  packageName: string;
+  basePrice: number;
+} | null {
+  const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
+  if (!assignment) return null;
+  const pkg = APPROVED_PACKAGE_CODES[assignment.packageCode];
+  return {
+    packageCode: assignment.packageCode,
+    packageName: pkg.name,
+    basePrice: pkg.price,
+  };
+}
+
+function gstAmount(basePrice: number, gstPercent: number): number {
+  return Math.round((basePrice * gstPercent) / 100);
+}
 
 /**
  * Owner-only pricing workspace. It uses the same server-authoritative endpoint
@@ -344,19 +368,35 @@ export const OwnerTemplatePricing: React.FC<Props> = ({ onNotify }) => {
             const rowSaving = Boolean(saving[row.templateId]);
             const rowError = errors[row.templateId];
             const rowSavedAt = savedAt[row.templateId];
+            const pkg = getRecommendedPackage(row.templateId);
+            const gstPct = 18;
+            const gstAmt = pkg ? gstAmount(pkg.basePrice, gstPct) : 0;
+            const finalPrice = pkg ? pkg.basePrice + gstAmt : 0;
             return (
               <article key={row.code} className="rounded-xl border border-[#242433] bg-[#101019] p-3 sm:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-white">{row.name}</p>
                     <p className="font-mono text-[10px] text-[#7E7E92]">{row.code}</p>
+                    {pkg && (
+                      <p className="mt-1 text-[10px] text-[#B8B8C8]">
+                        Recommended: <span className="text-[#D4AF37]">{pkg.packageName}</span>
+                        &nbsp;·&nbsp; Base: <span className="text-[#D5D5E2]">{inr.format(pkg.basePrice)}</span>
+                      </p>
+                    )}
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold text-[#F5E2AC]">
                       {row.active ? `${inr.format(row.priceInr)} one-time` : 'Not available yet'}
                     </p>
+                    {pkg && (
+                      <p className="mt-1 text-xs text-[#8E8EA2]">
+                        GST {gstPct}%: <span className="text-[#B8B8C8]">+{inr.format(gstAmt)}</span> &nbsp;·&nbsp;
+                        Final: <span className="text-[#F5E2AC] font-semibold">{inr.format(finalPrice)}</span>
+                      </p>
+                    )}
                     <span
-                      className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] ${
+                      className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] ${
                         row.active
                           ? 'bg-emerald-500/10 text-emerald-200'
                           : 'bg-amber-500/10 text-amber-200'
@@ -389,6 +429,26 @@ export const OwnerTemplatePricing: React.FC<Props> = ({ onNotify }) => {
                     <span className="font-semibold text-[#D5D5E2]">Support:</span>{' '}
                     {row.supportPeriodMonths} months
                   </p>
+                  {pkg && (
+                    <>
+                      <p>
+                        <span className="font-semibold text-[#D5D5E2]">Package:</span>{' '}
+                        {pkg.packageName} <span className="text-[#B8B8C8]">({pkg.packageCode})</span>
+                      </p>
+                      <p>
+                        <span className="font-semibold text-[#D5D5E2]">Base Price:</span>{' '}
+                        {inr.format(pkg.basePrice)}
+                      </p>
+                      <p>
+                        <span className="font-semibold text-[#D5D5E2]">GST 18%:</span>{' '}
+                        {inr.format(gstAmt)}
+                      </p>
+                      <p>
+                        <span className="font-semibold text-[#D5D5E2]">Final Price:</span>{' '}
+                        {inr.format(finalPrice)}
+                      </p>
+                    </>
+                  )}
                   <p className="md:col-span-2">
                     <span className="font-semibold text-[#D5D5E2]">Maintenance:</span>{' '}
                     {row.paidMaintenanceAfterSupport

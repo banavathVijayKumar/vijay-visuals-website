@@ -30,6 +30,8 @@ import {
   TEMPLATE_UPDATE_TERMS,
   type TemplatePriceView,
 } from '../lib/templatePricing';
+import { getTemplatePackage, APPROVED_PACKAGE_CODES, TEMPLATE_PACKAGE_ASSIGNMENTS } from '../lib/templatePackageMapping';
+import { formatInr } from '../lib/customerPricing';
 import type { PlatformPlanRecord } from '../types/platform';
 
 interface TemplateMarketplaceProps {
@@ -54,6 +56,31 @@ for (const [slug, templateId] of Object.entries(DEMO_STORE_TEMPLATE_MAP)) {
 }
 
 const templateThumbnail = (template: BusinessTemplate): string => getTemplateVisual(template.id).hero;
+
+function getPackageName(templateId: string): string {
+  const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
+  if (!assignment) return '—';
+  return APPROVED_PACKAGE_CODES[assignment.packageCode]?.name || '—';
+}
+
+function getPackagePrice(templateId: string): string {
+  const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
+  if (!assignment) return '—';
+  return formatInr(APPROVED_PACKAGE_CODES[assignment.packageCode].price);
+}
+
+function getFinalPrice(templateId: string): string {
+  const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
+  if (!assignment) return '—';
+  const base = APPROVED_PACKAGE_CODES[assignment.packageCode].price;
+  const gst = Math.round((base * 18) / 100);
+  return formatInr(base + gst);
+}
+
+function navigateToTemplateSales(templateId: string): void {
+  window.history.pushState({}, '', `/template-sales/${templateId}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
 
 function templatePlanCode(templateId: string): string {
   const normalized = String(templateId || '')
@@ -406,13 +433,37 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                       ))}
                     </div>
                     <div className="mt-auto space-y-3 border-t border-[#20202E] pt-3">
-                      <div className="grid grid-cols-2 gap-2">
+                      {/* Package price and BUY NOW */}
+                      <div className="rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
+                        <div className="flex items-baseline justify-between gap-2 mb-2">
+                          <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
+                            Recommended Package
+                          </span>
+                          <span className="text-xs font-bold text-white">
+                            {getPackageName(template.id)}
+                          </span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-2 mb-2">
+                          <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
+                            Price (one-time)
+                          </span>
+                          <span className="text-sm font-bold text-[#D4AF37]">
+                            {getPackagePrice(template.id)}
+                          </span>
+                          <span className="text-[9px] text-[#8E8EA2] ml-1">+ GST 18%</span>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-2 text-[9px] text-[#8E8EA2]">
+                          <span>Final payable</span>
+                          <span className="text-[#C5C5D6]">{getFinalPrice(template.id)}</span>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 mt-3">
                         <button
                           type="button"
                           disabled={!demoSlug}
                           onClick={() => {
                             if (!demoSlug) {
-                              onNotify('No live demo is available for this template yet. You can still customize the design.');
+                              onNotify('No live demo is available for this template yet. You can still view full details.');
                               return;
                             }
                             onOpenStorefront(demoSlug);
@@ -425,35 +476,18 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            const planCode = templatePlanCode(template.id);
-                            if (ownedTemplatePlanCodes.has(planCode)) {
-                              onNotify('You already own this template. It is available in your dashboard.');
-                              return;
-                            }
-                            setDetailTemplateId(template.id);
+                            navigateToTemplateSales(template.id);
                           }}
-                          className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-[11px] font-bold ${
-                            ownedTemplatePlanCodes.has(templatePlanCode(template.id))
-                              ? 'border border-[#2B2B3C] bg-[#101018] text-[#8E8EA2] cursor-not-allowed opacity-60'
-                              : 'border border-[#2B2B3C] bg-[#101018] text-[#C5C5D6]'
-                          }`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
                         >
-                          {ownedTemplatePlanCodes.has(templatePlanCode(template.id)) ? (
-                            <>
-                              Already Owned
-                            </>
-                          ) : (
-                            <>
-                              Request Activation
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </>
-                          )}
+                          <ArrowRight className="w-3.5 h-3.5" />
+                          Buy Now
                         </button>
                       </div>
                       <button
                         type="button"
                         onClick={() => setDetailTemplateId(template.id)}
-                        className="w-full text-center text-[11px] text-[#B8B8C8] hover:text-[#ECC86A] hover:underline"
+                        className="w-full text-center text-[11px] text-[#B8B8C8] hover:text-[#ECC86A] hover:underline mt-2"
                       >
                         See features & terms
                       </button>

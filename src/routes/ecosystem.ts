@@ -77,7 +77,10 @@ async function assertTenantOwnership(req: AuthRequest, tenantId: number) {
 // =========================================================================
 /** Kept as a function so legacy handlers remain type-checkable while disabled. */
 function isRazorpayRetired(): boolean {
-  return true;
+  const status = getRazorpayStatus();
+  // Retired when Razorpay is not configured or locked in live mode without approval.
+  // Configured Test Mode means Razorpay is available for preview/test flows.
+  return !status.configured || status.mode === 'live_locked';
 }
 
 export async function handleRazorpayRawWebhook(req: Request, res: Response) {
