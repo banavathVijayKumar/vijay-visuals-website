@@ -42,12 +42,9 @@ import { PackageLimitEngine } from './PackageLimitEngine';
 import { TenantRecord } from '../../types/platform';
 
 export const PACKAGE_TIER_ORDER: Record<string, number> = {
-  'starter-preview': 0,
-  'starter-website': 1,
-  'business-website': 2,
-  'ecommerce-website': 3,
-  'website-pwa': 4,
-  'enterprise-ai': 5,
+  'starter-website': 0,
+  'business-website': 1,
+  'ecommerce-website': 2,
 };
 
 interface DashboardSection {

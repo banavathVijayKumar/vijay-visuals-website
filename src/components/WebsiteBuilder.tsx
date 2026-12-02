@@ -45,7 +45,6 @@ import { apiFetch } from '../lib/api';
 import { getTenantFontStack } from '../lib/fontStacks';
 import { PLAN_TIERS, type PlanTier } from '@/functions/api/_planTiers';
 import { CustomerLogoCustomizer } from './CustomerLogoCustomizer';
-import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { generateSlugFromName, validateSlug } from '../lib/slug';
 import { optimizeImageFileToDataUrl } from '../lib/imageUpload';
 import { useAuth } from '../hooks/useAuth';
@@ -2872,36 +2871,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               <p>• <strong>Tenant Isolation:</strong> You receive exclusive management access to your website. No access to other tenants or platform admin controls.</p>
             </div>
 
-            (
-              <RazorpayTestCheckout
-                planCode={PLAN_TIER_CONFIG[planTier].code}
-                itemName={PLAN_TIER_CONFIG[planTier].name}
-                purpose="website_purchase"
-                websiteId={purchaseModalWebsiteId || undefined}
-                prefill={{
-                  name: profile?.name || '',
-                  email: profile?.email || '',
-                  contact: profile?.phone || '',
-                }}
-                disabled={
-                  checkoutBusy || !paymentReadiness.testReady || !checkoutPrice
-                }
-                disabledReason={
-                  !paymentReadiness.testReady
-                    ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
-                    : !checkoutPrice
-                      ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                      : 'Razorpay Test checkout is unavailable in this state.'
-                }
-                onVerified={() =>
-                  onNotify(
-                    'Razorpay Test signature verified. Publishing/entitlement remains pending until the verified server webhook; do not pay again.'
-                  )
-                }
-              />
-            )
-
-            {/* Action Buttons */}
+            {/* Checkout — server-verified Razorpay, entitlement activated on verified webhook */}
             <div className="space-y-2">
               {/* Legacy free-start UI branch retained: {planTier === 'free_start' ? (
                 <button>Launch Free</button>
@@ -2918,7 +2888,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>Use Razorpay Test Mode above — the only Preview platform checkout option.</span>
+                    <span>Secure checkout — payment verified server-side.</span>
                   </>
                 )}
               </div>

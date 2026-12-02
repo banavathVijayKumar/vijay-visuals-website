@@ -22,12 +22,9 @@ const PACKAGE_LIMITS: PackageLimit[] = [
     icon: Globe,
     unit: 'sites',
     limits: {
-      'free-start': 1,
-      'starter-website': 3,
-      'business-website': 10,
-      'ecommerce-website': 25,
-      'website-pwa': 50,
-      'enterprise-ai': 100,
+      'starter-website': 1,
+      'business-website': 3,
+      'ecommerce-website': 10,
     },
   },
   {
@@ -37,27 +34,21 @@ const PACKAGE_LIMITS: PackageLimit[] = [
     icon: Monitor,
     unit: 'pages',
     limits: {
-      'free-start': 5,
-      'starter-website': 15,
-      'business-website': 50,
-      'ecommerce-website': 100,
-      'website-pwa': 200,
-      'enterprise-ai': 500,
+      'starter-website': 7,
+      'business-website': 7,
+      'ecommerce-website': 10,
     },
   },
   {
     id: 'products',
     label: 'Products',
-    te: 'ఉತ్పత్తులు',
+    te: 'ఉత్పత్తులు',
     icon: Package,
     unit: 'items',
     limits: {
-      'free-start': 10,
       'starter-website': 50,
       'business-website': 200,
       'ecommerce-website': 1000,
-      'website-pwa': 5000,
-      'enterprise-ai': 20000,
     },
   },
   {
@@ -67,12 +58,9 @@ const PACKAGE_LIMITS: PackageLimit[] = [
     icon: TrendingUp,
     unit: 'orders',
     limits: {
-      'free-start': 50,
       'starter-website': 500,
       'business-website': 2000,
       'ecommerce-website': 10000,
-      'website-pwa': 50000,
-      'enterprise-ai': 200000,
     },
   },
   {
@@ -82,12 +70,9 @@ const PACKAGE_LIMITS: PackageLimit[] = [
     icon: HardDrive,
     unit: 'GB',
     limits: {
-      'free-start': 1,
       'starter-website': 5,
       'business-website': 20,
       'ecommerce-website': 100,
-      'website-pwa': 500,
-      'enterprise-ai': 2000,
     },
   },
   {
@@ -97,23 +82,17 @@ const PACKAGE_LIMITS: PackageLimit[] = [
     icon: Users,
     unit: 'members',
     limits: {
-      'free-start': 1,
       'starter-website': 3,
       'business-website': 10,
       'ecommerce-website': 25,
-      'website-pwa': 50,
-      'enterprise-ai': 100,
     },
   },
 ];
 
 const UPGRADE_PATH: Record<string, string> = {
-  'free-start': 'starter-website',
   'starter-website': 'business-website',
   'business-website': 'ecommerce-website',
-  'ecommerce-website': 'website-pwa',
-  'website-pwa': 'enterprise-ai',
-  'enterprise-ai': 'enterprise-ai',
+  'ecommerce-website': 'ecommerce-website',
 };
 
 interface PackageLimitEngineProps {

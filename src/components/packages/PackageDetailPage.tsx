@@ -3,7 +3,6 @@ import { ArrowRight, ChevronRight, Crown, ExternalLink, Globe, Layers, LayoutGri
 import { Lang } from '../../data/content';
 import { formatInr } from '../../lib/customerPricing';
 import { getPackageDetail, PackageDetail } from '../../lib/packageDetails';
-import { TEMPLATE_TIER_BASIC_PRICE, TEMPLATE_TIER_STANDARD_PRICE, TEMPLATE_TIER_PROFESSIONAL_PRICE, TEMPLATE_TIER_PREMIUM_PRICE, TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE } from '../../lib/customerPricing';
 import { PackageCheckoutFlow } from '../../components/customer/PackageCheckoutFlow';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -162,30 +161,14 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                         <p className="text-2xl font-bold text-[#D4AF37]">{detail.priceEn}</p>
                         <p className="text-[11px] text-[#A3A3B5] mt-1">{translate(lang, 'One-time setup price. GST included where applicable.', 'ఒకసారి సెటప్ ధర. వర్తిస్తే GST చేర్చబడింది.')}</p>
                       </div>
-                      <div className="rounded-xl border border-[#242433] bg-[#101018] p-4">
-                        <p className="text-xs uppercase tracking-widest text-[#8E8EA2] mb-1">{translate(lang, 'Template Price Tiers', 'టెంప్లేట్ ధర టైర్లు')}</p>
-                        <ul className="space-y-1 text-sm text-[#C5C5D6]">
-                          <li className="flex justify-between">
-                            <span>Basic (₹{TEMPLATE_TIER_BASIC_PRICE})</span>
-                            <span className="text-[#8E8EA2]">10 templates</span>
-                          </li>
-                          <li className="flex justify-between">
-                            <span>Standard (₹{TEMPLATE_TIER_STANDARD_PRICE})</span>
-                            <span className="text-[#8E8EA2]">10 templates</span>
-                          </li>
-                          <li className="flex justify-between">
-                            <span>Professional (₹{TEMPLATE_TIER_PROFESSIONAL_PRICE})</span>
-                            <span className="text-[#8E8EA2]">7 templates</span>
-                          </li>
-                          <li className="flex justify-between">
-                            <span>Premium (₹{TEMPLATE_TIER_PREMIUM_PRICE})</span>
-                            <span className="text-[#8E8EA2]">5 templates</span>
-                          </li>
-                          <li className="flex justify-between">
-                            <span>Advanced E-Commerce (₹{TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE})</span>
-                            <span className="text-[#8E8EA2]">3 templates</span>
-                          </li>
-                        </ul>
+                    <div className="rounded-xl border border-[#242433] bg-[#101018] p-4">
+                      <p className="text-xs uppercase tracking-widest text-[#8E8EA2] mb-1">{translate(lang, 'Template Price Tiers', 'టెంప్లేట్ ధర టైర్లు')}</p>
+                      <ul className="space-y-1 text-sm text-[#C5C5D6]">
+                        <li className="flex justify-between">
+                          <span>One eligible demo template included</span>
+                          <span className="text-[#8E8EA2]">With every package</span>
+                        </li>
+                      </ul>
                       </div>
                     </div>
                   ) : sectionKey === 'D' && detail.templatesEn.length > 0 ? (
@@ -286,7 +269,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-3 text-[#08080A] font-bold text-sm uppercase tracking-wide hover:filter hover:brightness-110 transition-all"
                 >
                   <ShoppingCart className="w-4 h-4" />
-                  {translate(lang, 'Buy Now — Razorpay Test', 'ఇప్పుడు కొనుగోలు చేయండి — రజర్పేయ్ టెస్ట్')}
+                  {translate(lang, 'Buy Now — Secure Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
                 </button>
                 <button
                   type="button"

@@ -1,12 +1,15 @@
 // ============================================================================
 // Customer-facing purchase clarity.
-// Proposed template prices are an exact source/report mirror of
-// reports/vijay-visuals-36-template-pricing-schedule.md. They are DISPLAY ONLY
-// until an Owner explicitly configures and activates the corresponding SKU.
-// No price is written to D1 here and no purchase is started from this module.
+// Approved public packages:
+//   STARTER   ₹2,999
+//   GOLD      ₹7,999
+//   PREMIUM   ₹14,999
+// GST: 18% where applicable. Final amount calculated server-side.
+// Template purchase inclusions are one eligible demo template per package.
+// No additional template prices (₹50–₹199, ₹50–₹1,499) are advertised.
+// CineBharat ₹8,999 remains the only standalone template exception.
 // ============================================================================
 
-import { planCodeForTemplate } from '@/functions/api/_planTiers';
 import type { PlatformPlanRecord } from '../types/platform';
 import {
   GST_NOT_CHARGED_NOTE,
@@ -15,154 +18,108 @@ import {
   resolveEffectiveGstPercent,
 } from './gstConfig';
 
-/**
- * Approved 5-tier template pricing (35 templates).
- * Keyed by catalogue template id; the SKU is always `tpl-<templateId>`.
- * Prices are DISPLAY ONLY until an Owner explicitly configures and activates the corresponding SKU.
- * No price is written to D1 here and no purchase is started from this module.
- *
- * Tier mapping:
- *   Basic     ₹50   x 10: bakery, pet-store, florist-gift-store, dairy-business, organic-farming,
- *                          gym-fitness, spa-wellness, beauty-salon, bike-garage, hardware-store
- *   Standard  ₹199  x 10: grocery-store, supermarket, mobile-store, medical-store, pharmacy,
- *                          cloud-kitchen, restaurant, travel-agency, furniture-store, digital-marketing
- *   Professional ₹499 x 7: clothing-store, fashion-boutique, electronics-store, event-management,
- *                          real-estate, automobile-showroom, interior-design
- *   Premium   ₹999  x 5: hospital-clinic, hotel, jewellery-store, photography-studio, wedding-photography
- *   Advanced E-Commerce ₹1,499 x 3: education-coaching, video-editing-studio, custom-business
- */
-export const TEMPLATE_TIER_BASIC_PRICE = 50;
-export const TEMPLATE_TIER_STANDARD_PRICE = 199;
-export const TEMPLATE_TIER_PROFESSIONAL_PRICE = 499;
-export const TEMPLATE_TIER_PREMIUM_PRICE = 999;
-export const TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE = 1499;
-
-export const TEMPLATE_TIER_BASIC: ReadonlySet<string> = new Set([
-  'bakery', 'pet-store', 'florist-gift-store', 'dairy-business', 'organic-farming',
-  'gym-fitness', 'spa-wellness', 'beauty-salon', 'bike-garage', 'hardware-store',
-]);
-
-export const TEMPLATE_TIER_STANDARD: ReadonlySet<string> = new Set([
-  'grocery-store', 'supermarket', 'mobile-store', 'medical-store', 'pharmacy',
-  'cloud-kitchen', 'restaurant', 'travel-agency', 'furniture-store', 'digital-marketing',
-]);
-
-export const TEMPLATE_TIER_PROFESSIONAL: ReadonlySet<string> = new Set([
-  'clothing-store', 'fashion-boutique', 'electronics-store', 'event-management',
-  'real-estate', 'automobile-showroom', 'interior-design', 'legal-financial',
-]);
-
-export const TEMPLATE_TIER_PREMIUM: ReadonlySet<string> = new Set([
-  'hospital-clinic', 'hotel', 'jewellery-store', 'photography-studio', 'wedding-photography',
-]);
-
-export const TEMPLATE_TIER_ADVANCED_ECOMMERCE: ReadonlySet<string> = new Set([
-  'education-coaching', 'video-editing-studio', 'custom-business',
-]);
-
-export type TemplatePriceTier = 'basic' | 'standard' | 'professional' | 'premium' | 'advanced-ecommerce';
-
-export function templatePriceTier(templateId: string): TemplatePriceTier | null {
-  if (TEMPLATE_TIER_BASIC.has(templateId)) return 'basic';
-  if (TEMPLATE_TIER_STANDARD.has(templateId)) return 'standard';
-  if (TEMPLATE_TIER_PROFESSIONAL.has(templateId)) return 'professional';
-  if (TEMPLATE_TIER_PREMIUM.has(templateId)) return 'premium';
-  if (TEMPLATE_TIER_ADVANCED_ECOMMERCE.has(templateId)) return 'advanced-ecommerce';
-  return null;
-}
-
-export function templatePriceTierInr(tier: TemplatePriceTier): number {
-  switch (tier) {
-    case 'basic': return TEMPLATE_TIER_BASIC_PRICE;
-    case 'standard': return TEMPLATE_TIER_STANDARD_PRICE;
-    case 'professional': return TEMPLATE_TIER_PROFESSIONAL_PRICE;
-    case 'premium': return TEMPLATE_TIER_PREMIUM_PRICE;
-    case 'advanced-ecommerce': return TEMPLATE_TIER_ADVANCED_ECOMMERCE_PRICE;
-  }
-}
-
-export const PROPOSED_TEMPLATE_PRICE_BY_ID: Readonly<Record<string, number>> = Object.freeze({
-  // Basic tier — ₹50
-  bakery: 50,
-  'pet-store': 50,
-  'florist-gift-store': 50,
-  'dairy-business': 50,
-  'organic-farming': 50,
-  'gym-fitness': 50,
-  'spa-wellness': 50,
-  'beauty-salon': 50,
-  'bike-garage': 50,
-  'hardware-store': 50,
-  // Standard tier — ₹199
-  'grocery-store': 199,
-  supermarket: 199,
-  'mobile-store': 199,
-  'medical-store': 199,
-  pharmacy: 199,
-  'cloud-kitchen': 199,
-  restaurant: 199,
-  'travel-agency': 199,
-  'furniture-store': 199,
-  'digital-marketing': 199,
-  // Professional tier — ₹499
-  'clothing-store': 499,
-  'fashion-boutique': 499,
-  'electronics-store': 499,
-  'event-management': 499,
-  'real-estate': 499,
-  'automobile-showroom': 499,
-  'interior-design': 499,
-  'legal-financial': 499,
-  // Premium tier — ₹999
-  'hospital-clinic': 999,
-  hotel: 999,
-  'jewellery-store': 999,
-  'photography-studio': 999,
-  'wedding-photography': 999,
-  // Advanced E-Commerce tier — ₹1,499
-  'education-coaching': 1499,
-  'video-editing-studio': 1499,
-  'custom-business': 1499,
+export const APPROVED_PACKAGE_PRICES: Readonly<Record<string, number>> = Object.freeze({
+  'starter-website': 2999,
+  'business-website': 7999,
+  'ecommerce-website': 14999,
 });
 
-export interface ProposedTemplatePrice {
-  templateId: string;
-  sku: string;
-  priceInr: number;
+export const TEMPLATE_TAX_NOTE =
+  `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`;
+
+export const TEMPLATE_PURCHASE_INCLUSIONS = [
+  'One-time website template purchase for one website.',
+  'Editable responsive design: colours, fonts, banners, images, logo, header, footer, text and section order.',
+  'Product or service catalogue editor with names, descriptions, categories, prices, availability and inventory fields.',
+  'Live responsive preview on desktop, tablet and mobile before purchase.',
+  'Published white-label customer site using the customer brand only, once eligible.',
+  'Domain connection guidance; the customer supplies and controls their own domain.',
+] as const;
+
+export const TEMPLATE_PURCHASE_EXCLUSIONS = [
+  'Domain registration/renewal fees, hosting beyond the included platform allowance, and third-party app or API charges.',
+  'Merchant payment-gateway approval, gateway commissions, refunds, payouts and delivery charges.',
+  'Razorpay Live credentials or Live payments in Preview; only SANDBOX is usable for development testing.',
+  'Unlimited storage, unlimited products, unlimited revisions, lifetime support, or guaranteed search rankings.',
+  'Content creation, photography, logo design, marketing campaigns and ongoing business operations.',
+] as const;
+
+export const TEMPLATE_UPDATE_TERMS = [
+  'Compatibility and bug-fix updates are included only for the published update period stated by the Owner for the purchased template.',
+  'Security fixes are applied when available and technically compatible with the delivered website.',
+  'Optional new features may be quoted separately and are never promised as free forever.',
+  'After the support period, continued maintenance is available only as a separately accepted paid maintenance plan.',
+] as const;
+
+export const TEMPLATE_PURCHASE_DETAILS = [
+  { label: 'Pages', value: 'Home, catalogue/services, gallery, contact and editable custom pages where supported by the selected template.' },
+  { label: 'Edit capabilities', value: 'No-code brand, text, media, layout, catalogue, pricing, inventory, SEO, policies and publish controls.' },
+  { label: 'Domain & hosting', value: 'Platform subdomain included; custom domain connection guided. Customer pays registrar and any separately quoted hosting overages.' },
+  { label: 'Payment gateway', value: 'Merchant online payments require the merchant’s own approved Razorpay setup or an approved marketplace settlement arrangement. COD is recorded only after actual collection.' },
+  { label: 'Renewal', value: 'One-time base price. Renewal is not automatic; optional maintenance after the stated support period is quoted separately.' },
+  { label: 'Support', value: 'Support covers template usage and delivery issues for the stated support period; business outcomes are not guaranteed.' },
+] as const;
+
+export function findTemplatePlan(plans: PlatformPlanRecord[], templateId: string): PlatformPlanRecord | null {
+  const code = `tpl-${String(templateId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
+  return plans.find((plan) => plan.code === code) || null;
 }
 
-export function getProposedTemplatePrice(templateId: string): ProposedTemplatePrice | null {
-  const priceInr = PROPOSED_TEMPLATE_PRICE_BY_ID[templateId];
-  if (!Number.isFinite(priceInr)) return null;
-  return { templateId, sku: planCodeForTemplate(templateId), priceInr };
+export function describeTemplatePrice(plans: PlatformPlanRecord[], templateId: string): TemplatePriceView {
+  const code = `tpl-${String(templateId || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
+  const plan = findTemplatePlan(plans, templateId);
+  if (!plan) {
+    return {
+      code,
+      configured: false,
+      active: false,
+      priceInr: null,
+      label: 'Owner pricing pending',
+    };
+  }
+  if (!plan.active) {
+    return {
+      code,
+      configured: true,
+      active: false,
+      priceInr: Number(plan.priceInr || 0),
+      label: 'Not available yet',
+    };
+  }
+  return {
+    code,
+    configured: true,
+    active: true,
+    priceInr: Number(plan.priceInr || 0),
+    label: Number(plan.priceInr || 0) === 0 ? 'Free · ₹0 total' : `₹${Number(plan.priceInr).toLocaleString('en-IN')} base price`,
+  };
 }
+
+export interface TemplatePriceView {
+  code: string;
+  configured: boolean;
+  active: boolean;
+  priceInr: number | null;
+  label: string;
+}
+
+// ----- Restored exports needed by other modules (tier pricing data removed) -----
 
 export function formatInr(value: number): string {
   return `₹${Math.round(value).toLocaleString('en-IN')}`;
 }
 
-/**
- * The ₹7,999 plan remains the existing D1-backed Business Website Package.
- * We do not rename, duplicate or re-price it.
- */
-export const BUSINESS_WEBSITE_PACKAGE_CODE = 'business-website';
 export const TAX_CONFIRMATION_NOTE = 'Applicable taxes will be confirmed before payment.';
+
 export const PAYMENT_READINESS = Object.freeze({
-  // No Owner-approved refund/cancellation policy has been documented. Live
-  // payments stay blocked until written terms are published by the Owner.
   refundPolicyApproved: false,
-  // Test Mode readiness is fetched server-side via /api/payments/readiness.
-  // This constant is the default-false initial state; the authoritative value
-  // comes from the server and is never hardcoded here.
   testReady: false,
-  // Merchant/KYC approval and explicit Live payment authorization are
-  // provider/Owner facts. They are default-false here and must never be assumed
-  // from a configured key pair, a production mode flag, or a support ticket reply.
   merchantApprovalVerified: false,
   livePaymentAuthorizationVerified: false,
   note:
     'Payment readiness: Test Mode availability is confirmed server-side via /api/payments/readiness. No approved refund/cancellation policy is published, so Live payments remain blocked until written terms are published by the Owner. Razorpay test-mode verification and explicit Live payment authorization are also required for Live Mode.',
 });
+
 export const DOMAIN_AND_HOSTING_NOTE =
   'Custom domain connection/setup does not include a free domain. Domain registration, renewal and any hosting charges are shown or paid separately wherever applicable.';
 
@@ -180,7 +137,6 @@ export interface PackagePriceBreakdown {
   gstRegistrationStatus: GstRegistrationStatus;
 }
 
-/** Mirrors the server create-order formula; never invents a tax rate. */
 export function calculatePriceWithConfiguredTax(input: {
   basePriceInr: number;
   setupFeeInr?: number;
@@ -201,10 +157,6 @@ export function calculatePriceWithConfiguredTax(input: {
   };
 }
 
-/**
- * Uses only server-configured values so browser and platform totals agree.
- * NOT_REGISTERED always resolves to 0% even when a legacy rate is configured.
- */
 export function describePlanCheckoutPrice(plan: PlatformPlanRecord | null | undefined): PackagePriceBreakdown | null {
   if (!plan || !plan.active) return null;
   const basePriceInr = Math.max(0, Math.round(Number(plan.priceInr) || 0));
@@ -231,6 +183,8 @@ export function describePlanCheckoutPrice(plan: PlatformPlanRecord | null | unde
   };
 }
 
+export const BUSINESS_WEBSITE_PACKAGE_CODE = 'business-website';
+
 export function describeBusinessPackagePrice(plans: PlatformPlanRecord[]): PackagePriceBreakdown | null {
   const plan = plans.find((item) => item.code === BUSINESS_WEBSITE_PACKAGE_CODE);
   return describePlanCheckoutPrice(plan);
@@ -242,11 +196,6 @@ export interface PackageScopeItem {
   kind: 'verified-platform-capability' | 'owner-service-scope';
 }
 
-/**
- * Exact ₹7,999 package scope requested for Owner approval.
- * Items marked `owner-service-scope` are proposed deliverables that require a
- * written, approved scope; they are not advertised as automatic software.
- */
 export const BUSINESS_PACKAGE_SCOPE: readonly PackageScopeItem[] = Object.freeze([
   {
     label: 'One selected premium template',
@@ -344,7 +293,6 @@ export const PACKAGE_EXCLUSIONS = [
 
 export const CUSTOM_REQUIREMENT_MESSAGE = 'Custom Requirement — Quote Required';
 
-/** Detects work that is outside the bounded ₹7,999 scope without inventing a price. */
 export function detectCustomRequirement(input: {
   pageCount: number;
   specialFeatures: string;
@@ -373,4 +321,16 @@ export function detectCustomRequirement(input: {
     reasons.push(`Requested work is outside the package: ${matched.join(', ')}.`);
   }
   return { outsidePackage: reasons.length > 0, reasons };
+}
+
+export interface ProposedTemplatePrice {
+  templateId: string;
+  sku: string;
+  priceInr: number;
+}
+
+export const PROPOSED_TEMPLATE_PRICE_BY_ID: Readonly<Record<string, number>> = Object.freeze({});
+
+export function getProposedTemplatePrice(templateId: string): ProposedTemplatePrice | null {
+  return null;
 }

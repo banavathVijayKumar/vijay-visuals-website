@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Clock, CreditCard, Package, RefreshCw, Truck } from 'lucide-react';
+import { ArrowRight, Clock, CreditCard, Package, RefreshCw } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { apiFetch } from '../lib/api';
 
@@ -206,10 +206,6 @@ export function CustomerOrdersPage({ lang, onNavigate }: CustomerOrdersPageProps
             <li className="flex items-start gap-2">
               <Package className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
               <span>Every payment is verified server-side via Razorpay signature verification.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <Truck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
-              <span>No Cashfree is used anywhere in the customer payment experience.</span>
             </li>
             <li className="flex items-start gap-2">
               <Clock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />

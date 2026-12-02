@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  APPROVED_PACKAGE_PRICES,
   BUSINESS_PACKAGE_SCOPE,
   CUSTOM_REQUIREMENT_MESSAGE,
   CUSTOMER_RESPONSIBILITIES,
@@ -73,46 +74,21 @@ const supabase = read('src/lib/supabase.ts');
 const report = read('reports/vijay-visuals-36-template-pricing-schedule.md');
 const packageDisclosure = read('src/lib/packageCheckoutDisclosure.ts');
 
-it('all 36 catalogue templates have an exact proposed price and tpl-* SKU', () => {
-  assert.equal(Object.keys(PROPOSED_TEMPLATE_PRICE_BY_ID).length, 36);
+it('no template tier prices exist (₹50–₹1,499 removed)', () => {
+  assert.equal(Object.keys(PROPOSED_TEMPLATE_PRICE_BY_ID).length, 0);
   for (const template of TEMPLATES_DATA) {
-    const row = getProposedTemplatePrice(template.id);
-    assert.ok(row, `Missing proposed price for ${template.id}`);
-    assert.equal(row.sku, `tpl-${template.id}`);
-    assert.ok([50, 199, 499, 999, 1499].includes(row.priceInr));
+    assert.equal(getProposedTemplatePrice(template.id), null, `${template.id} must not have a proposed tier price`);
   }
 });
 
-it('client price schedule matches the approved tier pricing', () => {
-  const expected: Record<string, number> = {
-    // Basic tier — ₹50
-    'tpl-bakery': 50, 'tpl-pet-store': 50, 'tpl-florist-gift-store': 50, 'tpl-dairy-business': 50,
-    'tpl-organic-farming': 50, 'tpl-gym-fitness': 50, 'tpl-spa-wellness': 50, 'tpl-beauty-salon': 50,
-    'tpl-bike-garage': 50, 'tpl-hardware-store': 50,
-    // Standard tier — ₹199
-    'tpl-grocery-store': 199, 'tpl-supermarket': 199, 'tpl-mobile-store': 199, 'tpl-medical-store': 199,
-    'tpl-pharmacy': 199, 'tpl-cloud-kitchen': 199, 'tpl-restaurant': 199, 'tpl-travel-agency': 199,
-    'tpl-furniture-store': 199, 'tpl-digital-marketing': 199,
-    // Professional tier — ₹499
-    'tpl-clothing-store': 499, 'tpl-fashion-boutique': 499, 'tpl-electronics-store': 499,
-    'tpl-event-management': 499, 'tpl-real-estate': 499, 'tpl-automobile-showroom': 499,
-    'tpl-interior-design': 499, 'tpl-legal-financial': 499,
-    // Premium tier — ₹999
-    'tpl-hospital-clinic': 999, 'tpl-hotel': 999, 'tpl-jewellery-store': 999,
-    'tpl-photography-studio': 999, 'tpl-wedding-photography': 999,
-    // Advanced E-Commerce — ₹1,499
-    'tpl-education-coaching': 1499, 'tpl-video-editing-studio': 1499, 'tpl-custom-business': 1499,
-  };
-  for (const template of TEMPLATES_DATA) {
-    const sku = `tpl-${template.id}`;
-    const price = getProposedTemplatePrice(template.id)?.priceInr;
-    assert.equal(price, expected[sku], `Price mismatch for ${sku}: expected ${expected[sku]}, got ${price}`);
-  }
-});
-
-it('proposed schedule total is Rs 15,974 across 36 templates', () => {
+it('approved package prices only: Starter ₹2,999, Gold ₹7,999, Premium ₹14,999', () => {
+  assert.deepEqual(APPROVED_PACKAGE_PRICES, {
+    'starter-website': 2999,
+    'business-website': 7999,
+    'ecommerce-website': 14999,
+  });
   const total = Object.values(PROPOSED_TEMPLATE_PRICE_BY_ID).reduce((sum, value) => sum + value, 0);
-  assert.equal(total, 15974);
+  assert.equal(total, 0);
 });
 
 it('₹7,999 package breakdown keeps template at zero and separates recurring costs', () => {
