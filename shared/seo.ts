@@ -35,6 +35,9 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
   '/refund',
   '/shipping',
   '/cancellation',
+  '/template-sales',
+  '/template-detail',
+  '/owner',
 ]);
 const PUBLIC_OR_APP_PREFIXES = [
   '/builder/',
@@ -47,6 +50,9 @@ const PUBLIC_OR_APP_PREFIXES = [
   '/admin',
   '/proposal/',
   '/proposals/',
+  '/template-sales/',
+  '/template-detail/',
+  '/owner/',
 ];
 const PRIVATE_PLATFORM_PREFIXES = [
   '/dashboards',

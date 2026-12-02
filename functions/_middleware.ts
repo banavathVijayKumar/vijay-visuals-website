@@ -71,6 +71,9 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/refund',
   '/shipping',
   '/cancellation',
+  '/template-sales',
+  '/template-detail',
+  '/owner',
 ]);
 
 export function shouldServeSpaShellDirectly(

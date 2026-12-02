@@ -32,5 +32,14 @@
 /refund/                      /index.html  200
 /shipping                     /index.html  200
 /shipping/                    /index.html  200
-/cancellation                 /index.html  200
+/cancellation                     /index.html  200
+/template-sales                   /index.html  200
+/template-sales/                  /index.html  200
+/template-sales/*                 /index.html  200
+/template-detail                  /index.html  200
+/template-detail/                 /index.html  200
+/template-detail/*                /index.html  200
+/owner                            /index.html  200
+/owner/                           /index.html  200
+/owner/*                          /index.html  200
 /cancellation/                /index.html  200
