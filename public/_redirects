@@ -43,3 +43,16 @@
 /owner/                           /index.html  200
 /owner/*                          /index.html  200
 /cancellation/                /index.html  200
+
+# Customer-facing SPA routes (no trailing-slash variant needed; client-side
+# router handles sub-routes). All return the SPA shell; unknown paths still 404.
+/categories                   /index.html  200
+/packages                     /index.html  200
+/login                        /index.html  200
+/my-account                   /index.html  200
+/my-orders                    /index.html  200
+/templates                    /index.html  200
+/offers                       /index.html  200
+/how-it-works                 /index.html  200
+/about                        /index.html  200
+/contact                      /index.html  200

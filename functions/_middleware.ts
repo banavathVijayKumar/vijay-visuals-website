@@ -74,6 +74,16 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/template-sales',
   '/template-detail',
   '/owner',
+  '/categories',
+  '/packages',
+  '/login',
+  '/my-account',
+  '/my-orders',
+  '/templates',
+  '/offers',
+  '/how-it-works',
+  '/about',
+  '/contact',
 ]);
 
 export function shouldServeSpaShellDirectly(
