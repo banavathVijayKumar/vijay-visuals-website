@@ -65,6 +65,16 @@ export function isRazorpayPreviewRequest(env: CloudflareEnv, request: Request): 
 
 export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean {
   if (isRazorpayPreviewRequest(env, request)) return true;
+  return isRazorpayProductionRequest(env, request);
+}
+
+/**
+ * Returns true only for the Production host. Live Mode must never run on a
+ * Preview host, and Test Mode must never run on the Production host. The actual
+ * Cloudflare Pages Production branch is `master` (legacy projects may still
+ * report `main`), so both are accepted for hash deployments.
+ */
+export function isRazorpayProductionRequest(env: CloudflareEnv, request: Request): boolean {
   let hostname = '';
   try {
     hostname = new URL(request.url).hostname.toLowerCase();
@@ -72,8 +82,15 @@ export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean
     return false;
   }
   const branch = envValue(env, 'CF_PAGES_BRANCH');
-  return hostname === PRODUCTION_HOST ||
-    (branch === 'main' && hostname.endsWith('.pages.dev') && hostname !== RAZORPAY_PREVIEW_HOST);
+  // A request tagged with the Preview branch is never a Production request,
+  // even if it is replayed against the Production hostname.
+  if (branch === RAZORPAY_PREVIEW_BRANCH) return false;
+  if (hostname === PRODUCTION_HOST) return true;
+  return (
+    (branch === 'master' || branch === 'main') &&
+    hostname.endsWith('.pages.dev') &&
+    hostname !== RAZORPAY_PREVIEW_HOST
+  );
 }
 
 export function razorpayPreviewBlockedResponse(): Response {

@@ -7,6 +7,7 @@ import type { PagesContext } from '../_shared';
 import { json } from '../_shared';
 import {
   getRazorpayPreviewStatus,
+  isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
 } from './_shared';
@@ -20,6 +21,20 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const status = getRazorpayPreviewStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ gateway: 'Razorpay', available: false, mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
+  }
+  if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
+    return json(
+      {
+        gateway: 'Razorpay',
+        available: false,
+        mode: 'live_locked',
+        keyIdPrefix: status.keyIdPrefix,
+        webhookConfigured: status.webhookConfigured,
+        productionBlocked: false,
+        message: 'Live Razorpay keys are authorized only on the Production host.',
+      },
+      403
+    );
   }
   const safeStatus = {
     gateway: 'Razorpay',

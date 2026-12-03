@@ -16,6 +16,12 @@ const RESERVED_GLOBAL_RAZORPAY_ENV_NAMES = new Set([
   'RAZORPAY_WEBHOOK_SECRET',
 ]);
 
+// No seller-owned provider adapter is approved in this build. This set stays
+// empty on purpose: a row that names an unapproved or legacy provider must
+// never be accepted just because it exists. Add a provider here only with a
+// written adapter, provider confirmation and CA/legal review.
+const APPROVED_SELLER_GATEWAY_PROVIDERS = new Set<string>();
+
 export function getTrimmedEnvVar(env: Record<string, any> | undefined | null, key: string): string | null {
   const value = env?.[key];
   if (value === undefined || value === null) return null;
@@ -132,8 +138,8 @@ export async function getSellerOwnedGatewayAuthorization(
     if (String(row.owner_id || '').trim() !== normalizedOwnerId) {
       reasons.push('Seller gateway owner does not match the storefront publication owner.');
     }
-    if (String(row.provider || '').trim().toLowerCase() !== 'cashfree') {
-      reasons.push('Only an explicitly configured seller-owned provider may be used.');
+    if (!APPROVED_SELLER_GATEWAY_PROVIDERS.has(String(row.provider || '').trim().toLowerCase())) {
+      reasons.push('Seller-owned gateway provider is not approved for this build.');
     }
     if (String(row.status || '').trim().toLowerCase() !== 'verified') {
       reasons.push('Seller-owned gateway status is not verified.');

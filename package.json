@@ -40,6 +40,7 @@
     "test:gst-unregistered": "tsx scripts/test-gst-unregistered-config.ts",
     "test:direct-seller-architecture": "tsx scripts/test-direct-seller-payment-architecture.ts",
     "test:seller-owned-payment": "tsx scripts/test-seller-owned-payment-remediation.ts",
+    "test:razorpay-mode-boundaries": "tsx scripts/test-razorpay-mode-boundaries.ts",
     "test:custom-pages": "tsx scripts/test-custom-pages.ts",
     "test:service-return": "tsx scripts/test-service-return-completion.ts",
     "test:template-visuals": "tsx scripts/test-template-visual-completion.ts",
@@ -72,6 +73,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",

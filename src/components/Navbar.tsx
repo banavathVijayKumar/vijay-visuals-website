@@ -172,6 +172,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           </a>
 
           <a
+            href="/#services"
+            onClick={(event) => handleSectionClick(event, 'services')}
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+          >
+            Our Platform
+          </a>
+
+          <a
             href="/#offers"
             onClick={(event) => handleSectionClick(event, 'offers')}
             className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
@@ -188,19 +196,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
                 : 'hover:text-white hover:bg-white/5'
             }`}
           >
-            Demo Business
-          </a>
-
-          <a
-            href={viewHref('demo-builder')}
-            onClick={(event) => handleViewClick(event, 'demo-builder')}
-            className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-full transition-all ${
-              activeView === 'demo-builder'
-                ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
-                : 'hover:text-white hover:bg-white/5'
-            }`}
-          >
-            Demo Business
+            Explore What Your Business Can Become
           </a>
 
           <a
@@ -413,7 +409,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
               onClick={() => handleNavigateView('demo-builder')}
               className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-xs font-semibold text-[#ECC86A] bg-[#221B0F] border border-[#D4AF37]/40"
             >
-              Demo Business
+              Explore What Your Business Can Become
             </button>
             <button
               type="button"

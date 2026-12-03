@@ -143,6 +143,8 @@ function mapRow(row: PlanRow, gst: PlatformGstConfig): Record<string, unknown> {
     code,
     name: String(row.name || ''),
     priceInr: Number(row.monthly_price_inr || 0),
+    ownerCostInr: 0, // Platform Owner never pays for template access
+    isFreeForOwner: true,
     active: Boolean(row.is_active),
     category: 'template',
     billingCycle: 'one_time',
@@ -214,6 +216,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       category: 'template',
       billingCycle: 'one_time',
       writeMode: 'owner_authorized',
+      ownerFreeAccess: true,
+      message: 'All templates are free for the Platform Owner to access and customize.',
     });
   } catch {
     return errorJson('Unable to load template pricing.', 500);

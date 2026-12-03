@@ -21,6 +21,7 @@ import {
 } from '../payments/_packageActivationEmail';
 import {
   getRazorpayPreviewStatus,
+  isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
   verifyRazorpayWebhookSignature,
@@ -107,6 +108,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const status = getRazorpayPreviewStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ status: 'test_key_blocked', message: 'Test keys are blocked in Production.' }, 410);
+  }
+  if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
+    return json(
+      { status: 'live_host_blocked', message: 'Razorpay Live Mode webhooks are accepted only on the Production host.' },
+      410
+    );
   }
   if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
     return json({ status: 'setup_required', message: status.message }, 503);

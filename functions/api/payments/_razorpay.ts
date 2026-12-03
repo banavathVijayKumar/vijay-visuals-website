@@ -1,16 +1,29 @@
 // ============================================================================
-// VIJAY VISUALS — RAZORPAY EDGE MODULE (ACTIVE PLATFORM GATEWAY)
+// VIJAY VISUALS - RAZORPAY EDGE MODULE (ACTIVE PLATFORM GATEWAY)
 // Razorpay is the sole platform payment gateway.
-// Preview Test Mode only. Live payments remain disabled.
+// - Test Mode is authorized only on the Preview host.
+// - Live Mode is fail-closed until every readiness flag AND the webhook secret
+//   are present. It is authorized only on the Production host.
+// - Only fixed key prefixes and booleans are reported. No secret is ever read
+//   into output.
 // ============================================================================
 
-import { CloudflareEnv } from '../_shared';
+import type { CloudflareEnv } from '../_shared';
+import { getPaymentReadiness } from './_readiness';
+
+export interface EdgeRazorpayLiveReadiness {
+  refundPolicyApproved: boolean;
+  testModeVerified: boolean;
+  livePaymentAuthorized: boolean;
+}
 
 export interface EdgeRazorpayStatus {
   configured: boolean;
-  mode: 'unconfigured' | 'test' | 'live_locked';
+  mode: 'unconfigured' | 'test' | 'live' | 'live_locked' | 'invalid_key';
+  keyIdPrefix: '' | 'rzp_test_' | 'rzp_live_';
   webhookConfigured: boolean;
   routeEnabled: boolean;
+  readiness: EdgeRazorpayLiveReadiness;
   message: string;
 }
 
@@ -22,44 +35,73 @@ export function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): EdgeRazor
   const keyId = envValue(env, 'RAZORPAY_KEY_ID');
   const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
   const webhookSecret = envValue(env, 'RAZORPAY_WEBHOOK_SECRET');
+  const webhookConfigured = Boolean(webhookSecret);
+
+  const readiness = getPaymentReadiness(env);
+  const liveReadiness: EdgeRazorpayLiveReadiness = {
+    refundPolicyApproved: readiness.refundPolicyApproved,
+    testModeVerified: readiness.merchantApprovalVerified,
+    livePaymentAuthorized: readiness.livePaymentAuthorizationVerified,
+  };
 
   if (!keyId || !keySecret) {
     return {
       configured: false,
       mode: 'unconfigured',
-      webhookConfigured: Boolean(webhookSecret),
+      keyIdPrefix: '',
+      webhookConfigured,
       routeEnabled: false,
+      readiness: liveReadiness,
       message:
-        'Razorpay Test Mode keys (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) are not configured. No payments are accepted.',
+        'Razorpay API keys (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET) are not configured. No payments are accepted.',
     };
   }
 
   if (keyId.startsWith('rzp_live_')) {
+    if (webhookConfigured && readiness.readyForLivePayments) {
+      return {
+        configured: true,
+        mode: 'live',
+        keyIdPrefix: 'rzp_live_',
+        webhookConfigured: true,
+        routeEnabled: true,
+        readiness: liveReadiness,
+        message: 'Razorpay Live Mode is verified and enabled.',
+      };
+    }
     return {
       configured: false,
       mode: 'live_locked',
-      webhookConfigured: Boolean(webhookSecret),
+      keyIdPrefix: 'rzp_live_',
+      webhookConfigured,
       routeEnabled: false,
+      readiness: liveReadiness,
       message:
-        'Live Razorpay key detected, but Live Mode is disabled. Use rzp_test_ keys for Preview Test Mode only.',
+        'Live Razorpay keys detected, but Live Mode remains locked until the owner-approved refund policy, Razorpay test-mode verification, explicit Live payment authorization, and the webhook secret are all present.',
     };
   }
 
   if (!keyId.startsWith('rzp_test_')) {
     return {
       configured: false,
-      mode: 'unconfigured',
-      webhookConfigured: Boolean(webhookSecret),
+      mode: 'invalid_key',
+      keyIdPrefix: '',
+      webhookConfigured,
       routeEnabled: false,
-      message: 'RAZORPAY_KEY_ID must start with rzp_test_ in Preview Test Mode.',
+      readiness: liveReadiness,
+      message: 'RAZORPAY_KEY_ID must start with rzp_test_ or rzp_live_.',
     };
   }
 
   return {
     configured: true,
     mode: 'test',
-    webhookConfigured: Boolean(webhookSecret),
-    routeEnabled: Boolean(webhookSecret),
-    message: 'Razorpay Test Mode is the sole platform payment gateway. Live payments are disabled.',
+    keyIdPrefix: 'rzp_test_',
+    webhookConfigured,
+    routeEnabled: webhookConfigured,
+    readiness: liveReadiness,
+    message: webhookConfigured
+      ? 'Razorpay Test Mode is the sole platform payment gateway. Live payments are disabled.'
+      : 'Razorpay Test keys are configured, but RAZORPAY_WEBHOOK_SECRET is missing, so orders cannot be created.',
   };
 }

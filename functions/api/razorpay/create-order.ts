@@ -9,7 +9,6 @@ import { requireVerifiedEmail, requireWebsiteAccess } from '../_auth';
 import { getPlatformGstConfig } from '../_gst';
 import {
   AUTHORIZED_WEBSITE_PACKAGE_CODES,
-  CINEBHARAT_PLAN_CODE,
   isAuthorizedWebsitePackageCode,
   isTemplatePlanCode,
   TEMPLATE_PLAN_CODE_PREFIX,
@@ -33,6 +32,7 @@ import {
   createRazorpayOrder,
   getRazorpayCheckoutKeyId,
   getRazorpayPreviewStatus,
+  isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
 } from './_shared';
@@ -71,13 +71,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ status: 'test_key_blocked', mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
+  if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
+    return json(
+      {
+        status: 'live_host_blocked',
+        mode: 'live_blocked',
+        message: 'Razorpay Live Mode is authorized only on the Production host.',
+      },
+      410
+    );
+  }
 
   const readiness = getPaymentReadiness(context.env);
 
   // Test Mode: gated by test key configuration only, NOT by refund policy approval.
   // Test Mode is sandbox-only and never moves real money.
   if (status.mode === 'test') {
-    if (!readiness.readyForTestPayments) {
+    if (!getPaymentReadiness(context.env).readyForTestPayments) {
       return json(
         {
           status: 'checkout_blocked_test_mode',
@@ -386,17 +396,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
   const effectiveBillingCycle = billingCycle;
 
-  if (plan.code === CINEBHARAT_PLAN_CODE) {
-    const gstConfig = await getPlatformGstConfig(context.env);
-    plan.gst_percent = resolveEffectiveGstPercent(
-      gstConfig.registrationStatus,
-      gstConfig.taxRatePercent || plan.gst_percent
-    );
-  }
+  // The platform GST status is authoritative for every plan. When the platform
+  // is not GST-registered, the listed price is the final price; no tax is added
+  // even if a legacy catalog row still carries an 18% value.
+  const gstConfig = await getPlatformGstConfig(context.env);
+  const effectiveGstPercent = resolveEffectiveGstPercent(
+    gstConfig.registrationStatus,
+    plan.gst_percent
+  );
   const baseAmountInr =
     effectiveBillingCycle === 'yearly' ? plan.yearly_price_inr : plan.monthly_price_inr;
   const setupFeeInr = plan.setup_fee_inr;
-  const gstAmountInr = Math.round(((baseAmountInr + setupFeeInr) * plan.gst_percent) / 100);
+  const gstAmountInr = Math.round(((baseAmountInr + setupFeeInr) * effectiveGstPercent) / 100);
   const totalAmountInr = baseAmountInr + setupFeeInr + gstAmountInr;
   if (totalAmountInr <= 0) {
     return errorJson('Invalid package pricing calculated.', 400);
@@ -475,7 +486,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           billingCycle: effectiveBillingCycle,
           baseAmountInr,
           setupFeeInr,
-          gstPercent: plan.gst_percent,
+          gstPercent: effectiveGstPercent,
           gstAmountInr,
         },
         message:
