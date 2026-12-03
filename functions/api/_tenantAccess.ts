@@ -631,7 +631,7 @@ export interface SubscriptionEntitlement {
   isFreeStart: boolean;
 }
 
-export type LifetimeEntitlementType = 'free_start' | 'one_time_purchase';
+export type LifetimeEntitlementType = 'free_start' | 'one_time_purchase' | 'owner_comp';
 
 interface LifetimeEntitlementRow {
   id: number;

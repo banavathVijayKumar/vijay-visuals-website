@@ -61,7 +61,7 @@ interface TemplateSalesPageProps {
   onNotify: (msg: string) => void;
 }
 
-  const GST_PERCENT = 18;
+  const GST_PERCENT = 0;
 
 function translate(lang: Lang, en: string, te: string): string {
   return lang === 'te' ? te : en;
@@ -874,7 +874,7 @@ export function TemplateSalesPage({
               <button
                 type="button"
                 onClick={() => setShowPurchaseFlow(true)}
-                disabled={!packageInfo || checkoutUnavailable === true}
+                disabled={(!packageInfo && !isCineBharat) || checkoutUnavailable === true}
                 className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg transition-all ${
                   packageInfo && checkoutUnavailable !== true
                     ? 'bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110'
