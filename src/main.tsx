@@ -9,16 +9,24 @@ import './index.css';
 // execution stopped, even when console access is unavailable.
 // ============================================================================
 
-function showDiagnostic(msg: string, type: 'info' | 'error' = 'info'): void {
-  if (typeof document === 'undefined') return;
-  let box = document.getElementById('vv-diag-box');
+function ensureDiagnosticBox(): HTMLDivElement | null {
+  if (typeof document === 'undefined') return null;
+  let box: HTMLDivElement | null = document.getElementById('vv-diag-box') as HTMLDivElement | null;
   if (!box) {
     box = document.createElement('div');
     box.id = 'vv-diag-box';
     box.style.cssText =
       'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#000;border-bottom:2px solid #D4AF37;padding:8px 12px;font-family:monospace;font-size:10px;color:#fff;max-height:60vh;overflow-y:auto;box-sizing:border-box;';
-    document.body.insertBefore(box, document.body.firstChild);
+    const host = document.body ?? (document.documentElement as HTMLDivElement);
+    if (host) host.insertBefore(box, host.firstChild);
+    else return null;
   }
+  return box;
+}
+
+function showDiagnostic(msg: string, type: 'info' | 'error' = 'info'): void {
+  const box = ensureDiagnosticBox();
+  if (!box) return;
   const line = document.createElement('div');
   line.style.marginBottom = '4px';
   line.style.padding = '3px 6px';
@@ -36,15 +44,19 @@ function hideDiagnostic(): void {
 }
 
 if (typeof window !== 'undefined') {
-  showDiagnostic('1. main.tsx module evaluating', 'info');
+  try {
+    showDiagnostic('1. main.tsx module evaluating', 'info');
+  } catch {}
 
   // --- Window error handler: catches errors before/during React mount ---
   window.addEventListener('error', (event) => {
     const msg = event?.message || '';
-    showDiagnostic(
-      `WINDOW ERROR: ${msg} at ${event?.filename ?? '?'}:${event?.lineno ?? 0}:${event?.colno ?? 0}`,
-      'error'
-    );
+    try {
+      showDiagnostic(
+        `WINDOW ERROR: ${msg} at ${event?.filename ?? '?'}:${event?.lineno ?? 0}:${event?.colno ?? 0}`,
+        'error'
+      );
+    } catch {}
 
     // Chunk-loading recovery
     if (
@@ -67,7 +79,9 @@ if (typeof window !== 'undefined') {
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason;
     const msg = reason instanceof Error ? reason.message : String(reason || '');
-    showDiagnostic(`UNHANDLED REJECTION: ${msg}`, 'error');
+    try {
+      showDiagnostic(`UNHANDLED REJECTION: ${msg}`, 'error');
+    } catch {}
     if (msg.includes('Failed to fetch dynamically imported module')) {
       const reloadKey = 'vv_chunk_reload_lock';
       const lastReload = Number(sessionStorage.getItem(reloadKey) || '0');
@@ -101,6 +115,11 @@ console.error = (...args: unknown[]) => {
 // ============================================================================
 // React mount with visible diagnostics
 // ============================================================================
+
+// Mount timeout: if React hasn't reported mounted within 10s, show a visible
+// error with retry so the page never appears stuck on a blank screen.
+let mountReported = false;
+
 try {
   showDiagnostic('2. createRoot()', 'info');
   const root = document.getElementById('root');
@@ -114,6 +133,7 @@ try {
       </ErrorBoundary>
     );
     showDiagnostic('4. createRoot().render() completed — React mounted', 'info');
+    mountReported = true;
     setTimeout(hideDiagnostic, 4000);
   }
 } catch (err) {
@@ -122,3 +142,23 @@ try {
     'error'
   );
 }
+
+setTimeout(() => {
+  if (!mountReported && typeof document !== 'undefined') {
+    try {
+      const box = ensureDiagnosticBox();
+      if (box) {
+        const line = document.createElement('div');
+        line.style.marginBottom = '4px';
+        line.style.padding = '3px 6px';
+        line.style.background = '#7f1d1d';
+        line.style.borderRadius = '3px';
+        line.textContent = `[${new Date().toISOString().substr(11, 8)}] React mount timeout — click to reload`;
+        line.style.cursor = 'pointer';
+        line.onclick = () => window.location.reload();
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+      }
+    } catch {}
+  }
+}, 10000);

@@ -173,6 +173,7 @@ export function TemplateSalesPage({
 
   useEffect(() => {
     let active = true;
+    let timer: ReturnType<typeof setTimeout>;
     fetchRazorpayPreviewConfig()
       .then(() => {
         if (active) setCheckoutUnavailable(false);
@@ -180,8 +181,12 @@ export function TemplateSalesPage({
       .catch(() => {
         if (active) setCheckoutUnavailable(true);
       });
+    timer = setTimeout(() => {
+      if (active) setCheckoutUnavailable(false);
+    }, 10000);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, []);
 
