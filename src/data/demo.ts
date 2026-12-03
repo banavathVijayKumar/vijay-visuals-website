@@ -283,12 +283,45 @@ const DEMO_STOREFRONTS: Readonly<Record<string, DemoStorefrontData>> = {
   },
 };
 
-// Align the three safe, frontend-only demo fixtures with the exact template
+// Align all frontend-only demo fixtures with the exact template
 // visuals shown in the marketplace. No database row or checkout is created.
 const DEMO_TEMPLATE_BY_SLUG: Readonly<Record<string, string>> = {
-  'deccan-royal-couture': 'fashion-boutique',
-  'nocturne-audio-tech': 'electronics-store',
-  'nizam-heritage-kitchen': 'restaurant',
+  'krishna-grocery': 'grocery-store',
+  'megamart-super': 'supermarket',
+  'vastra-clothing': 'clothing-store',
+  'vogue-couture': 'fashion-boutique',
+  'apex-mobiles': 'mobile-store',
+  'electrovision': 'electronics-store',
+  'sanjeevani-medico': 'medical-store',
+  'auracare-pharmacy': 'pharmacy',
+  'prana-hospital': 'hospital-clinic',
+  'royal-feast': 'restaurant',
+  'spiceroute-kitchen': 'cloud-kitchen',
+  'grand-heritage': 'hotel',
+  'velvet-bakery': 'bakery',
+  'kalyan-jewelry': 'jewellery-store',
+  'portrait-business': 'photography-studio',
+  'creator-portfolio': 'video-editing-studio',
+  'wedding-photography-business': 'wedding-photography',
+  'shree-utsav': 'event-management',
+  'apex-properties': 'real-estate',
+  'speedcraft-cars': 'automobile-showroom',
+  'motofix-garage': 'bike-garage',
+  'luxe-salon': 'beauty-salon',
+  'ananda-spa': 'spa-wellness',
+  'spartan-fitness': 'gym-fitness',
+  'chanakya-academy': 'education-coaching',
+  'wanderlust-travel': 'travel-agency',
+  'teakwood-furniture': 'furniture-store',
+  'sylvan-interiors': 'interior-design',
+  'buildtech-hardware': 'hardware-store',
+  'happypaws-pets': 'pet-store',
+  'dharti-organic': 'organic-farming',
+  'prakriti-dairy': 'dairy-business',
+  'blossom-petals': 'florist-gift-store',
+  'nyaya-legal': 'legal-financial',
+  'elevate-marketing': 'digital-marketing',
+  'custom-portal': 'custom-business',
 };
 
 for (const [slug, templateId] of Object.entries(DEMO_TEMPLATE_BY_SLUG)) {
@@ -336,7 +369,69 @@ export function getDemoStorefront(
   slug: string | null | undefined
 ): DemoStorefrontData | null {
   if (!slug) return null;
-  const entry = DEMO_STOREFRONTS[slug];
-  if (!entry) return null;
-  return JSON.parse(JSON.stringify(entry)) as DemoStorefrontData;
+
+  const existing = DEMO_STOREFRONTS[slug];
+  if (existing) return JSON.parse(JSON.stringify(existing)) as DemoStorefrontData;
+
+  // Generate a minimal demo entry for any mapped template slug.
+  // The marketplace for-loop (demo.ts:294) overrides tenant data from the
+  // template visual, so only a valid shell is needed here.
+  const templateId = DEMO_TEMPLATE_BY_SLUG[slug];
+  if (!templateId) return null;
+  const template = TEMPLATES_DATA.find((candidate) => candidate.id === templateId);
+  if (!template) return null;
+  const visual = getTemplateVisual(templateId);
+
+  return {
+    tenant: {
+      id: -1,
+      websiteId: `demo-${slug}`,
+      ownerUserId: null,
+      name: `${template.name} (Sample)`,
+      slug,
+      category: template.category,
+      templateId: template.id,
+      templateName: template.name,
+      tagline: '',
+      heroHeadline: visual.headline,
+      heroSubheadline: `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`,
+      ctaText: '',
+      description: `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`,
+      logoText: template.name.slice(0, 6).toUpperCase(),
+      logoImage: visual.logo,
+      bannerImage: visual.hero,
+      galleryImages: [...visual.gallery],
+      primaryColor: visual.palette.accent,
+      accentColor: visual.palette.from,
+      fontFamily: visual.fontFamily,
+      customDomain: '',
+      seoTitle: `${template.name} — Sample Storefront`,
+      seoDescription: `${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`,
+      currency: 'INR',
+      phone: '',
+      whatsapp: '',
+      address: '',
+      businessHours: '',
+      deliveryInfo: '',
+      returnPolicy: '',
+      enabledModules: DEMO_MODULES,
+      published: false,
+      status: 'demo_sample',
+      planTier: 'website_only',
+      pwaEnabled: false,
+      pwaAppName: '',
+      pwaShortName: '',
+      pwaThemeColor: visual.palette.from,
+      pwaLicenseKey: '',
+      aiCreditsLimit: 0,
+      aiCreditsUsed: 0,
+      deliveryFee: 0,
+      deliveryCommissionPct: 0,
+      codEnabled: false,
+      upiId: '',
+    },
+    products: [],
+    coupons: [],
+    reviews: [],
+  };
 }

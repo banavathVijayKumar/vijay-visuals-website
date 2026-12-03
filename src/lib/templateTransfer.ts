@@ -61,11 +61,46 @@ export const LEGACY_THEME_TEMPLATE_MAP: Readonly<Record<string, string>> = {
   'botanical-modern': 'organic-farming',
 };
 
-/** Explicit mapping for the three frontend-only safe demo storefronts. */
+/** Explicit mapping for all frontend-only safe demo storefronts.
+ *  Every catalogue template has a demo so customers can explore before purchase.
+ */
 export const DEMO_STORE_TEMPLATE_MAP: Readonly<Record<string, string>> = {
-  'deccan-royal-couture': 'fashion-boutique',
-  'nocturne-audio-tech': 'electronics-store',
-  'nizam-heritage-kitchen': 'restaurant',
+  'krishna-grocery': 'grocery-store',
+  'megamart-super': 'supermarket',
+  'vastra-clothing': 'clothing-store',
+  'vogue-couture': 'fashion-boutique',
+  'apex-mobiles': 'mobile-store',
+  'electrovision': 'electronics-store',
+  'sanjeevani-medico': 'medical-store',
+  'auracare-pharmacy': 'pharmacy',
+  'prana-hospital': 'hospital-clinic',
+  'royal-feast': 'restaurant',
+  'spiceroute-kitchen': 'cloud-kitchen',
+  'grand-heritage': 'hotel',
+  'velvet-bakery': 'bakery',
+  'kalyan-jewelry': 'jewellery-store',
+  'portrait-business': 'photography-studio',
+  'creator-portfolio': 'video-editing-studio',
+  'wedding-photography-business': 'wedding-photography',
+  'shree-utsav': 'event-management',
+  'apex-properties': 'real-estate',
+  'speedcraft-cars': 'automobile-showroom',
+  'motofix-garage': 'bike-garage',
+  'luxe-salon': 'beauty-salon',
+  'ananda-spa': 'spa-wellness',
+  'spartan-fitness': 'gym-fitness',
+  'chanakya-academy': 'education-coaching',
+  'wanderlust-travel': 'travel-agency',
+  'teakwood-furniture': 'furniture-store',
+  'sylvan-interiors': 'interior-design',
+  'buildtech-hardware': 'hardware-store',
+  'happypaws-pets': 'pet-store',
+  'dharti-organic': 'organic-farming',
+  'prakriti-dairy': 'dairy-business',
+  'blossom-petals': 'florist-gift-store',
+  'nyaya-legal': 'legal-financial',
+  'elevate-marketing': 'digital-marketing',
+  'custom-portal': 'custom-business',
 };
 
 const STOREFRONT_SECTION_IDS = new Set(['hero', 'catalog', 'gallery', 'booking', 'reviews', 'contact']);
