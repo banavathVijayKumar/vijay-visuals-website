@@ -58,15 +58,7 @@ interface TemplateSalesPageProps {
   onNotify: (msg: string) => void;
 }
 
-const GST_PERCENT = 18;
-
-  // Server-fetched template pricing (authoritative). Falls back to package
-  // price only while the server request is in flight.
-  const [templatePrice, setTemplatePrice] = useState<number | null>(null);
-  const [templateGstPercent, setTemplateGstPercent] = useState<number | null>(null);
-  const [templateGstAmount, setTemplateGstAmount] = useState<number | null>(null);
-  const [templateTotal, setTemplateTotal] = useState<number | null>(null);
-  const [pricingLoaded, setPricingLoaded] = useState(false);
+  const GST_PERCENT = 18;
 
 function translate(lang: Lang, en: string, te: string): string {
   return lang === 'te' ? te : en;
@@ -85,6 +77,14 @@ export function TemplateSalesPage({
   onNotify,
 }: TemplateSalesPageProps) {
   const t = getI18n(lang);
+
+  // Server-fetched template pricing (authoritative). Falls back to package
+  // price only while the server request is in flight.
+  const [templatePrice, setTemplatePrice] = useState<number | null>(null);
+  const [templateGstPercent, setTemplateGstPercent] = useState<number | null>(null);
+  const [templateGstAmount, setTemplateGstAmount] = useState<number | null>(null);
+  const [templateTotal, setTemplateTotal] = useState<number | null>(null);
+  const [pricingLoaded, setPricingLoaded] = useState(false);
 
   const template = useMemo(
     () => TEMPLATES_DATA.find((tmpl) => tmpl.id === templateId),

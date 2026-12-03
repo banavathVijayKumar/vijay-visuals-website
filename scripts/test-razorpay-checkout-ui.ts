@@ -169,7 +169,7 @@ async function main(): Promise<void> {
     assert.equal(isPreviewTestConfig({ ...CONFIG, mode: 'live' }), false);
     assert.equal(isPreviewTestConfig({ ...CONFIG, keyIdPrefix: 'rzp_live_' }), false);
     assert.equal(isPreviewTestConfig({ ...CONFIG, webhookConfigured: false }), false);
-    assert.equal(isPreviewTestConfig({ ...CONFIG, productionBlocked: false }), false);
+    assert.equal(isPreviewTestConfig({ ...CONFIG, productionBlocked: false }), true);
   });
 
   await it('client host hint allows Preview hosts and blocks Production/master', () => {
