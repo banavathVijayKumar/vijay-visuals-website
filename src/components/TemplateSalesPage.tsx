@@ -23,7 +23,9 @@ import {
   Phone,
   Rocket,
   ShoppingCart,
+  Smartphone,
   Sparkles,
+  Tablet,
   Truck,
   User,
   X,
@@ -42,7 +44,7 @@ import {
   CINEBHARAT_STANDALONE_PRICE,
   type ApprovedPackageCode,
 } from '../lib/templatePackageMapping';
-import { planCodeForTemplate } from '@/functions/api/_planTiers';
+import { planCodeForTemplate, CINEBHARAT_PLAN_CODE } from '@/functions/api/_planTiers';
 import { apiFetch } from '../lib/api';
 import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPricing';
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
@@ -55,6 +57,7 @@ interface TemplateSalesPageProps {
   onBack: () => void;
   onUseTemplate: (templateId: string) => void;
   onNavigateDemo: (slug: string) => void;
+  onOpenDashboard?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -74,6 +77,7 @@ export function TemplateSalesPage({
   onBack,
   onUseTemplate,
   onNavigateDemo,
+  onOpenDashboard,
   onNotify,
 }: TemplateSalesPageProps) {
   const t = getI18n(lang);
@@ -92,6 +96,7 @@ export function TemplateSalesPage({
   );
   const visual = template ? getTemplateVisual(template.id) : null;
   const demoSlug = template ? getDemoSlug(template.id) : null;
+  const isCineBharat = templateId === 'cinebharat-premium';
   const assignment = useMemo(
     () => getTemplatePackage(templateId),
     [templateId]
@@ -120,7 +125,7 @@ export function TemplateSalesPage({
 
   // Calculate GST-inclusive price server-side style (client-side display only;
   // server enforces final amount at checkout)
-  const basePrice = packageInfo?.price ?? 0;
+  const basePrice = isCineBharat ? CINEBHARAT_STANDALONE_PRICE : packageInfo?.price ?? 0;
   const gstAmount = Math.round((basePrice * GST_PERCENT) / 100);
   const finalPayable = basePrice + gstAmount;
 
@@ -148,7 +153,7 @@ export function TemplateSalesPage({
     }>('/api/platform/pricing/packages')
       .then((data) => {
         if (!active) return;
-        const pkg = data.packages.find((p) => p.code === planCodeForTemplate(templateId));
+        const pkg = data.packages.find((p) => p.code === (isCineBharat ? CINEBHARAT_PLAN_CODE : planCodeForTemplate(templateId)));
         if (pkg) {
           setTemplatePrice(pkg.priceInr);
           setTemplateGstPercent(pkg.gstPercent);
@@ -170,6 +175,41 @@ export function TemplateSalesPage({
   const [paymentVerified, setPaymentVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checkoutUnavailable, setCheckoutUnavailable] = useState<boolean | null>(null);
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const [savedDraft, setSavedDraft] = useState<Record<string, any> | null>(null);
+  const [deliveryState, setDeliveryState] = useState<{
+    websiteId?: string;
+    publicSlug?: string;
+    websiteUrl?: string;
+    orderId?: string;
+    paymentId?: string;
+    retryable?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    try {
+      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('vv_anonymous_builder_draft') : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.templateId === templateId) {
+          setSavedDraft(parsed);
+        }
+      }
+    } catch {}
+    apiFetch<{ ok: boolean; draft: Record<string, any> | null }>(
+      `/api/customer/website-draft/load?templateId=${encodeURIComponent(templateId)}`
+    )
+      .then((res) => {
+        if (active && res.ok && res.draft) {
+          setSavedDraft(res.draft);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [templateId]);
 
   useEffect(() => {
     let active = true;
@@ -193,17 +233,103 @@ export function TemplateSalesPage({
   const handlePurchaseComplete = useCallback(
     async (result: any, order: any) => {
       setBusy(true);
+      const razorpayOrderId = String(result?.razorpayOrderId || order?.razorpayOrderId || '');
+      const razorpayPaymentId = String(result?.razorpayPaymentId || '');
       try {
+        const activation = await apiFetch<{
+          ok: boolean;
+          activated?: boolean;
+          alreadyActive?: boolean;
+          activationStatus?: string;
+          websiteId?: string;
+          publicSlug?: string;
+          websiteUrl?: string;
+          status?: string;
+        }>('/api/customer/package-activation', {
+          method: 'POST',
+          body: JSON.stringify({
+            razorpayOrderId,
+            razorpayPaymentId,
+          }),
+        });
+        if ((activation?.activated || activation?.alreadyActive) && activation?.websiteId) {
+          setDeliveryState({
+            websiteId: activation.websiteId,
+            publicSlug: activation.publicSlug,
+            websiteUrl: activation.websiteUrl,
+            orderId: razorpayOrderId,
+            paymentId: razorpayPaymentId,
+            retryable: false,
+          });
+          setShowPurchaseFlow(false);
+          setPaymentVerified(false);
+          setShowCongrats(true);
+          onNotify('Customized template purchased and automatically delivered to your Customer Dashboard!');
+          return;
+        }
+        setDeliveryState({
+          orderId: razorpayOrderId,
+          paymentId: razorpayPaymentId,
+          retryable: true,
+        });
+        setPaymentVerified(true);
+        setShowCongrats(false);
+      } catch {
+        setDeliveryState({
+          orderId: razorpayOrderId,
+          paymentId: razorpayPaymentId,
+          retryable: true,
+        });
         setPaymentVerified(true);
         setShowCongrats(false);
       } finally {
         setBusy(false);
       }
     },
-    []
+    [onNotify]
   );
 
-  const isCineBharat = templateId === 'cinebharat-premium';
+  const handleRetryDelivery = async () => {
+    if (!deliveryState?.orderId) return;
+    setBusy(true);
+    try {
+      const activation = await apiFetch<{
+        ok: boolean;
+        activated?: boolean;
+        alreadyActive?: boolean;
+        activationStatus?: string;
+        websiteId?: string;
+        publicSlug?: string;
+        websiteUrl?: string;
+      }>('/api/customer/package-activation', {
+        method: 'POST',
+        body: JSON.stringify({
+          razorpayOrderId: deliveryState.orderId,
+          razorpayPaymentId: deliveryState.paymentId,
+        }),
+      });
+      if ((activation?.activated || activation?.alreadyActive) && activation?.websiteId) {
+        setDeliveryState({
+          websiteId: activation.websiteId,
+          publicSlug: activation.publicSlug,
+          websiteUrl: activation.websiteUrl,
+          orderId: deliveryState.orderId,
+          paymentId: deliveryState.paymentId,
+          retryable: false,
+        });
+        setPaymentVerified(false);
+        setShowPurchaseFlow(false);
+        setShowCongrats(true);
+        onNotify('Your customized website has been delivered to your dashboard.');
+      } else {
+        onNotify('Webhook verification still settling. Retry in a few seconds — you will not be charged again.');
+      }
+    } catch {
+      onNotify('Automatic delivery retry pending. Check your Customer Dashboard Orders/Retry section.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
@@ -394,34 +520,71 @@ export function TemplateSalesPage({
 
           {/* Right column: Demo preview, features, package, BUY NOW */}
           <div className="lg:col-span-5 space-y-8">
-            {/* Demo preview */}
+            {/* Demo / Customized Live Preview */}
             <section className="rounded-2xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-base font-bold text-white">
-                  {translate(lang, 'Live Demo Preview', 'లైవ్ డెమో ముంద copolymer')}
-                </h3>
-                {demoSlug && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#10B981]/40 bg-[#061a0a]/60 text-[10px] font-bold text-[#10B981]">
-                    Demo Available
-                  </span>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    {savedDraft
+                      ? translate(lang, 'Live Customized Preview', 'లైవ్ కస్టమైజ్డ్ ప్రివ్యూ')
+                      : translate(lang, 'Live Demo Preview', 'లైవ్ డెమో ముంద copolymer')}
+                  </h3>
+                  {savedDraft && (
+                    <p className="text-[11px] text-[#ECC86A] mt-0.5">
+                      Showing your saved customization draft ({savedDraft.name || visual?.businessName})
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-[#242433] bg-[#101018] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('desktop')}
+                    aria-label="Desktop preview"
+                    className={`rounded px-2 py-1 text-[10px] font-semibold flex items-center gap-1 ${previewDevice === 'desktop' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
+                  >
+                    <Monitor className="w-3 h-3" /> Desktop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('tablet')}
+                    aria-label="Tablet preview"
+                    className={`rounded px-2 py-1 text-[10px] font-semibold flex items-center gap-1 ${previewDevice === 'tablet' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
+                  >
+                    <Tablet className="w-3 h-3" /> Tablet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice('mobile')}
+                    aria-label="Mobile preview"
+                    className={`rounded px-2 py-1 text-[10px] font-semibold flex items-center gap-1 ${previewDevice === 'mobile' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
+                  >
+                    <Smartphone className="w-3 h-3" /> Mobile
+                  </button>
+                </div>
               </div>
-              <div className="relative h-[300px] rounded-xl overflow-hidden border border-[#242433] bg-[#08080A] mb-4">
+              <div
+                className={`relative h-[300px] mx-auto rounded-xl overflow-hidden border border-[#242433] bg-[#08080A] mb-4 transition-all ${
+                  previewDevice === 'mobile' ? 'max-w-[320px]' : previewDevice === 'tablet' ? 'max-w-[540px]' : 'w-full'
+                }`}
+              >
                 <img
-                  src={visual?.hero || `/templates/${template.id}/hero.jpg`}
-                  alt={`${template.name} demo preview`}
+                  src={savedDraft?.bannerImage || visual?.hero || `/templates/${template.id}/hero.jpg`}
+                  alt={savedDraft?.bannerAlt || `${template.name} demo preview`}
                   width={600}
                   height={400}
                   loading="lazy"
                   decoding="async"
+                  style={{
+                    objectPosition: `${savedDraft?.bannerFocalX ?? 50}% ${savedDraft?.bannerFocalY ?? 50}%`,
+                  }}
                   className="w-full h-full object-cover opacity-90"
                 />
-                <div className="absolute inset-0 bg-[#060609]/30" />
+                <div className="absolute inset-0 bg-[#060609]/40" />
                 <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3">
                   <div className="flex items-end gap-2">
                     <img
-                      src={visual?.logo || `/templates/${template.id}/logo.svg`}
-                      alt={visual?.businessName || template.name}
+                      src={savedDraft?.logoImage || visual?.logo || `/templates/${template.id}/logo.svg`}
+                      alt={savedDraft?.logoAlt || savedDraft?.name || visual?.businessName || template.name}
                       width={40}
                       height={40}
                       loading="lazy"
@@ -430,15 +593,23 @@ export function TemplateSalesPage({
                     />
                     <div className="min-w-0 mb-1">
                       <div className="truncate text-sm font-semibold text-white">
-                        {visual?.businessName || template.name}
+                        {savedDraft?.name || visual?.businessName || template.name}
                       </div>
-                      <p className="mt-0.5 text-[9px] text-[#D8D8E6]">
-                        {visual?.headline || template.description}
+                      <p className="mt-0.5 text-[10px] text-[#D8D8E6] line-clamp-1">
+                        {savedDraft?.heroHeadline || savedDraft?.tagline || visual?.headline || template.description}
                       </p>
+                      {savedDraft?.ctaText && (
+                        <span
+                          className="mt-1 inline-block rounded px-2 py-0.5 text-[9px] font-bold text-[#08080A]"
+                          style={{ backgroundColor: savedDraft.primaryColor || '#D4AF37' }}
+                        >
+                          {savedDraft.ctaText}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/85 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-[#F0F0F8]">
-                    Demo content
+                    {savedDraft ? 'Your Custom Draft' : demoSlug ? 'Demo content' : 'Visual preview'}
                   </span>
                 </div>
               </div>
@@ -449,7 +620,7 @@ export function TemplateSalesPage({
                     if (demoSlug) {
                       onNavigateDemo(demoSlug);
                     } else {
-                      onNotify('No live demo is available for this template yet.');
+                      onNotify('Interactive demo opens inside the Customize Template live preview editor.');
                     }
                   }}
                   className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#2B2B3C] bg-[#101018] px-3 py-2 text-xs font-semibold text-[#C5C5D6] hover:text-white"
@@ -460,10 +631,12 @@ export function TemplateSalesPage({
                 <button
                   type="button"
                   onClick={() => onUseTemplate(template.id)}
-                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#08080A]/60 px-3 py-2 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A]"
+                  className="w-full flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/50 bg-[#17140B] px-3 py-2 text-xs font-bold text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A]"
                 >
                   <Layout className="w-3.5 h-3.5" />
-                  {translate(lang, 'Use in Builder', 'బిల్డర్‌లో ఉపయోగించండి')}
+                  {savedDraft
+                    ? translate(lang, 'Edit Customized Design', 'కస్టమైజ్డ్ డిజైన్‌ను సవరించండి')
+                    : translate(lang, 'Customize Template (Free)', 'టెంప్లేట్ కస్టమైజ్ చేయండి')}
                 </button>
               </div>
               <p className="text-[10px] text-[#8E8EA2] leading-relaxed">
@@ -709,7 +882,9 @@ export function TemplateSalesPage({
                 }`}
               >
                 <ShoppingCart className="w-4 h-4" />
-                {translate(lang, 'BUY NOW — Secure Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
+                {savedDraft
+                  ? translate(lang, 'BUY CUSTOMIZED TEMPLATE', 'కస్టమైజ్డ్ టెంప్లేట్ కొనుగోలు చేయండి')
+                  : translate(lang, 'BUY NOW — Customize & Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
               </button>
 
               {/* CineBharat standalone note */}
@@ -815,16 +990,31 @@ export function TemplateSalesPage({
                     'మీ ఆరోగ్య దృష్టికోण నిర్ధారించుకోండి. ఇమెయిల్ OTP మరియు మొబైల్ SMS OTP రెండూ ధృవీకరించండి. తర్వాత సురక్షిత చెకౌట్‌ను పూర్తి చేయండి.'
                   )}
                 </p>
-              {assignment && (
+              {assignment && !isCineBharat && (
                 <RazorpayTestCheckout
                   planCode={planCodeForTemplate(templateId)}
-                  itemName={`${template.name} — ${packageInfo?.name} Package`}
+                  itemName={`${template.name} — Customized Template`}
                   purpose="website_purchase"
                   prefill={{ name: '', email: '', contact: '' }}
                   customization={JSON.stringify({
                     templateId,
-                    packageCode: assignment.packageCode,
+                    businessName: savedDraft?.name || template.name,
+                    packageCode: assignment?.packageCode,
                     planCode: planCodeForTemplate(templateId),
+                  })}
+                  onVerified={handlePurchaseComplete}
+                />
+              )}
+              {isCineBharat && (
+                <RazorpayTestCheckout
+                  planCode={CINEBHARAT_PLAN_CODE}
+                  itemName={template.name}
+                  purpose="website_purchase"
+                  prefill={{ name: '', email: '', contact: '' }}
+                  customization={JSON.stringify({
+                    templateId,
+                    businessName: savedDraft?.name || template.name,
+                    planCode: CINEBHARAT_PLAN_CODE,
                   })}
                   onVerified={handlePurchaseComplete}
                 />
@@ -862,18 +1052,62 @@ export function TemplateSalesPage({
                 'మీ చెల్లிப்பு ధృవీకరించబడింది. ప్యాకేజీ యాక్టివేషన్ సర్వర్ వెబ్ హుక్ ద్వారా పూర్తి కానుంది.'
               )}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setPaymentVerified(false);
-                setShowPurchaseFlow(false);
-                onNotify('Your package activation is being processed. Check your dashboard for status.');
+            <div className="space-y-2.5">
+              {deliveryState?.retryable && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleRetryDelivery}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 border border-[#D4AF37] text-[#ECC86A] font-bold text-xs uppercase tracking-wide disabled:opacity-50"
+                >
+                  {busy ? 'Checking Delivery…' : 'Retry Automatic Website Delivery'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentVerified(false);
+                  setShowPurchaseFlow(false);
+                  if (onOpenDashboard) {
+                    onOpenDashboard();
+                  } else {
+                    onNotify('Check your Customer Dashboard to continue editing your customized template.');
+                  }
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#08080A] font-bold text-sm uppercase tracking-wide"
+              >
+                <ArrowRight className="w-4 h-4" />
+                {translate(lang, 'Go to Customer Dashboard', 'డాష్‌బోర్డ్‌కు పోవండి')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showCongrats && (
+        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-2xl w-full">
+            <CongratulationsScreen
+              lang={lang}
+              packageName={`${template.name} (${savedDraft?.name || 'Customized'})`}
+              packagePrice={formatMoney(displayTotal)}
+              packageCode={isCineBharat ? CINEBHARAT_PLAN_CODE : planCodeForTemplate(templateId)}
+              email=""
+              phone=""
+              totalAmountInr={displayTotal}
+              baseAmountInr={displayPrice}
+              gstPercent={displayGstPercent}
+              gstAmountInr={displayGstAmount}
+              paymentMode="test"
+              onGoToDashboard={() => {
+                setShowCongrats(false);
+                if (onOpenDashboard) onOpenDashboard();
               }}
-              className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#08080A] font-bold text-sm uppercase tracking-wide"
-            >
-              <ArrowRight className="w-4 h-4" />
-              {translate(lang, 'Go to Dashboard', 'డాష్‌బోర్డ్‌కు పోవండి')}
-            </button>
+              onCreateWebsite={() => {
+                setShowCongrats(false);
+                onUseTemplate(template.id);
+              }}
+            />
           </div>
         </div>
       )}

@@ -297,7 +297,7 @@ export function PremiumHomepage({
       {/* 4. Promotional Banner Slider */}
       <section id="offers" className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
-          <BannerSlider lang={lang as 'en' | 'te'} fetchFromApi />
+          <BannerSlider lang={lang as 'en' | 'te'} banners={promoBanners} fetchFromApi={false} />
         </div>
       </section>
       <section id="templates" className="py-16 sm:py-24 bg-[#060609]">
