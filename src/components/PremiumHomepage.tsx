@@ -21,7 +21,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { BannerSlider } from './BannerSlider';
+import { BannerSlider, type PromoBanner } from './BannerSlider';
+import { SecurityTrustSlider } from './SecurityTrustSlider';
 import { FeatureExplanation } from './FeatureExplanation';
 import {
   BUSINESS_CATEGORIES,
@@ -81,6 +82,8 @@ export function PremiumHomepage({
   const t = getI18n(lang);
   const [searchQuery, setSearchQuery] = useState('');
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const [promoBanners, setPromoBanners] = useState<PromoBanner[]>([]);
+  const [promoLoading, setPromoLoading] = useState(false);
 
   const featuredTemplates = useMemo(() => {
     return TEMPLATES_DATA.filter((t) => FEATURED_TEMPLATE_IDS.includes(t.id));
@@ -93,6 +96,24 @@ export function PremiumHomepage({
       c.te?.includes(searchQuery)
     );
   }, [searchQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPromoLoading(true);
+    apiFetch<{ banners: PromoBanner[] }>('/api/public/promotional-banners')
+      .then((res) => {
+        if (!cancelled) {
+          setPromoBanners(res.banners || []);
+          setPromoLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPromoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleBuyTemplate = (templateId: string) => {
     // Persist target template so TemplateMarketplace can scroll to it after mount.
@@ -231,15 +252,25 @@ export function PremiumHomepage({
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#D4AF37]/30 bg-[#0A0A0F]/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-6">
             <Sparkles className="w-3 h-3" /> Premium Website Marketplace
           </span>
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-serif font-bold text-white mb-6 tracking-tight leading-tight">
-            Build Your Business<br />
-            <span className="text-transparent bg-gradient-to-r from-[#D4AF37] via-[#F5E2AC] to-[#C29729] bg-clip-text">Online, Your Way</span>
-          </h1>
-          <p className="text-lg sm:text-xl text-[#B8B8C8] mb-10 max-w-2xl mx-auto leading-relaxed">
-            Choose from 36 industry-approved templates across 16 business categories. Transparent package pricing.
-            Secure checkout with server-side verification.
+          <p className="text-xl sm:text-2xl text-[#ECC86A] font-serif font-bold mb-6 max-w-2xl mx-auto leading-tight">
+            Build Your Business Online, Your Way
           </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          {promoLoading ? (
+            <div className="flex flex-col items-center justify-center gap-2 min-h-[300px] sm:min-h-[360px]">
+              <div className="w-full h-16 sm:h-20 rounded-full bg-[#121218] animate-pulse" />
+              <div className="w-3/4 h-10 sm:h-12 rounded-full bg-[#121218] animate-pulse" />
+            </div>
+          ) : promoBanners.length > 0 ? (
+            <BannerSlider lang={lang as 'en' | 'te'} banners={promoBanners} fetchFromApi={false} />
+          ) : (
+            <div className="text-center pt-2">
+              <p className="text-lg sm:text-xl text-[#B8B8C8] mb-6 max-w-2xl mx-auto leading-relaxed">
+                Choose from 36 industry-approved templates across 16 business categories. Transparent package pricing.
+                Secure checkout with server-side verification.
+              </p>
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-4 justify-center mt-10">
             <button
               type="button"
               onClick={() => { document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' }); }}
@@ -258,7 +289,12 @@ export function PremiumHomepage({
         </div>
       </section>
 
-      {/* 3. Promotional Banner Slider */}
+      {/* 3. Security & Customer Trust Banner Slider */}
+      <section id="security-trust-banner" className="py-0 sm:py-0 bg-[#050507]">
+        <SecurityTrustSlider lang={lang as 'en' | 'te'} autoAdvanceMs={5500} />
+      </section>
+
+      {/* 4. Promotional Banner Slider */}
       <section id="offers" className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <BannerSlider lang={lang as 'en' | 'te'} fetchFromApi />
