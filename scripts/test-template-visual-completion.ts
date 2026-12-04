@@ -154,7 +154,7 @@ function main(): void {
       && entry?.photography.credits.length === 4);
 
     const price = getProposedTemplatePrice(id);
-    check(`${id}: SKU boundary unchanged`, Boolean(price) && price?.sku === `tpl-${id}`);
+    check(`${id}: no customer-facing template price (SKU boundary intact)`, price === null);
 
     const draft = createDraftFromTemplate(template);
     check(`${id}: draft uses sample business name`, draft.identity.businessName === visual.businessName);
@@ -186,7 +186,7 @@ function main(): void {
     failures.slice(0, 20).forEach((failure) => console.error(`FAIL: ${failure}`));
     process.exit(1);
   }
-  console.log('PASS — 36 templates each have category-specific licensed photography, 3-panel galleries, typographic sample logos, attributable provenance and unchanged commercial boundaries.');
+  console.log('PASS — 36 templates each have category-specific licensed photography, 3-panel galleries, typographic sample logos, attributable provenance and no customer-facing template prices (only approved packages).');
 }
 
 main();
