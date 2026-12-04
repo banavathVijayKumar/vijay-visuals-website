@@ -123,6 +123,16 @@ class MockD1 {
             status: 'active',
           };
         }
+        if (normalized.includes('from platform_tax_settings')) {
+          return {
+            id: 1,
+            registration_status: 'REGISTERED',
+            tax_rate_percent: 18,
+            gstin: 'MOCK_GSTIN',
+            updated_by: 'mock',
+            updated_at: '2026-01-01T00:00:00.000Z',
+          };
+        }
         return null;
       },
       async run() {

@@ -1094,11 +1094,6 @@ export function TemplateSalesPage({
               packageCode={isCineBharat ? CINEBHARAT_PLAN_CODE : planCodeForTemplate(templateId)}
               email=""
               phone=""
-              totalAmountInr={displayTotal}
-              baseAmountInr={displayPrice}
-              gstPercent={displayGstPercent}
-              gstAmountInr={displayGstAmount}
-              paymentMode="test"
               onGoToDashboard={() => {
                 setShowCongrats(false);
                 if (onOpenDashboard) onOpenDashboard();

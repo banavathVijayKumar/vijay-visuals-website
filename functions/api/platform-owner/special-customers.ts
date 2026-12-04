@@ -173,6 +173,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Verified customer account not found. The customer must have an active account.', 404);
   }
 
+  // Self-grant prevention: Owner cannot grant to their own account.
+  // Compare immutable Supabase UIDs (auth.user.id is the Owner's Supabase UID,
+  // customer.auth_subject is the target customer's Supabase UID).
+  if (customer.auth_subject === auth.user.id) {
+    return errorJson('Cannot grant special access to your own account.', 403);
+  }
+
   // Validate plan code
   const planCode = typeof body.planCode === 'string' ? body.planCode.trim().toLowerCase() : '';
   if (!planCode) {

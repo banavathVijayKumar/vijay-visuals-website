@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowRight, CheckCircle2, Mail, Lock, Phone, ShieldCheck, User, Zap } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { AuthModal } from './auth/AuthModal';
+import { useAuth } from '../hooks/useAuth';
 
 interface LoginRegisterPageProps {
   lang: Lang;
@@ -12,6 +13,18 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
   const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
+  const { isPlatformOwner, loading, refreshProfile } = useAuth();
+
+  // After login, wait for auth to settle and navigate to correct dashboard
+  useEffect(() => {
+    if (!loading && authOpen === false) {
+      if (isPlatformOwner) {
+        onNavigate('owner-dashboard');
+      } else {
+        onNavigate('customer-dashboard');
+      }
+    }
+  }, [loading, authOpen, isPlatformOwner, onNavigate]);
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
@@ -41,9 +54,8 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
             isOpen={authOpen}
             initialMode={authMode}
             onClose={() => setAuthOpen(false)}
-            onSuccess={(user) => {
+            onSuccess={() => {
               setAuthOpen(false);
-              onNavigate('customer-dashboard');
             }}
           />
         </div>

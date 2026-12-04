@@ -20,6 +20,7 @@ import {
   Globe2,
   LockKeyhole,
   Mail,
+  Monitor,
   Package,
   Phone,
   RefreshCw,
@@ -27,6 +28,7 @@ import {
   ShoppingBag,
   Sliders,
   Store,
+  UserCheck,
   Users,
   WalletCards,
   WifiOff,
@@ -38,7 +40,7 @@ import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { OwnerTemplatePricing } from './OwnerTemplatePricing';
 import { OwnerTemplateDemos } from './OwnerTemplateDemos';
 import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
-import { Monitor } from 'lucide-react';
+import { SpecialCustomersPanel } from './SpecialCustomersPanel';
 
 const OWNER_EMAIL = 'vk66278@gmail.com';
 
@@ -181,7 +183,8 @@ type ModuleKey =
   | 'team'
   | 'settings'
   | 'security'
-  | 'template_demos';
+  | 'template_demos'
+  | 'special_customers';
 
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
@@ -195,6 +198,7 @@ const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<
   { key: 'team', label: 'Team & Staff', icon: BadgeCheck },
   { key: 'settings', label: 'Pricing & Offers', icon: ClipboardList },
   { key: 'security', label: 'Security', icon: ShieldCheck },
+  { key: 'special_customers', label: 'Special Customers', icon: UserCheck },
 ];
 
 const inr = new Intl.NumberFormat('en-IN', {
@@ -773,6 +777,10 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 </div>
               </Panel>
             </div>
+          ) : null}
+
+          {module === 'special_customers' ? (
+            <SpecialCustomersPanel onNotify={onNotify} />
           ) : null}
 
           {module === 'reseller_earnings' ? (

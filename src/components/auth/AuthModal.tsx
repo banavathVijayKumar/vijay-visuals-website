@@ -12,7 +12,7 @@ import {
   savePasswordResetRequestTimestamp,
   type PasswordRecoveryClient,
 } from '../../lib/authRecovery';
-import { X, Lock, Mail, User, Phone, KeyRound, CheckCircle2, ShieldCheck, ArrowLeft, RefreshCw } from 'lucide-react';
+import { X, Lock, Mail, User, Phone, KeyRound, CheckCircle2, ShieldCheck, ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { VijayVisualsLogo } from '../VijayVisualsLogo';
 
 const EMAIL_DELIVERY_UNAVAILABLE_MESSAGE =
@@ -48,6 +48,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [lastResetRequestAt, setLastResetRequestAt] = useState<number | null>(null);
   const [hourlyBlockUntil, setHourlyBlockUntil] = useState<number | null>(null);
   const [hourlyRemainingSeconds, setHourlyRemainingSeconds] = useState<number>(0);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // 6-Digit Email OTP States
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
@@ -1229,11 +1231,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       />
                     </div>
                   </label>
-                  <label className="block text-[11px] text-[#B0B0C0]">
+                  <label className="block text-[11px] text-[#B0B0C0]" htmlFor="auth-email-register">
                     Email Address
                     <div className="relative mt-1">
                       <Mail className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
                       <input
+                        id="auth-email-register"
                         required
                         type="email"
                         value={email}
@@ -1264,23 +1267,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <input
                         required
                         minLength={6}
-                        type="password"
+                        type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                        className="w-full pl-8 pr-12 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
                         placeholder="At least 6 characters"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-2.5 text-[#606072] hover:text-white"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
                     </div>
                   </label>
                 </>
               )}
 
               {mode !== 'reset_password' && (
-                <label className="block text-[11px] text-[#B0B0C0]">
+                <label className="block text-[11px] text-[#B0B0C0]" htmlFor="auth-email-signin">
                   Email Address
                   <div className="relative mt-1">
                     <Mail className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
                     <input
+                      id="auth-email-signin"
                       required
                       type="email"
                       value={email}
@@ -1300,12 +1312,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <input
                       required
                       minLength={6}
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                      className="w-full pl-8 pr-12 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
                       placeholder="At least 6 characters"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-2.5 text-[#606072] hover:text-white"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
                 </label>
               )}
@@ -1318,12 +1338,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <input
                       required
                       minLength={6}
-                      type="password"
+                      type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
+                      className="w-full pl-8 pr-12 py-2 rounded bg-[#14141E] border border-[#262636] text-white"
                       placeholder="Re-enter new password"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 top-2.5 text-[#606072] hover:text-white"
+                      aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
                 </label>
               )}
