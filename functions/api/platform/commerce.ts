@@ -23,7 +23,7 @@ import {
   toDbOrderStatus,
 } from '../delivery/_deliveryStatus';
 import { hasDurableOwnerApproval } from '../delivery/_riderState';
-import { createRazorpayRefund } from '../../../../src/lib/razorpay.ts';
+import { createRazorpayGatewayRefund } from '../razorpay/_shared';
 
 interface CouponRow {
   id: number;
@@ -647,7 +647,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         refundId = Number(refRes.meta?.last_row_id || 0) || null;
         if (refundId && gatewayOrderId && Number.isInteger(refundAmount) && refundAmount > 0) {
           try {
-            const result = await createRazorpayRefund({
+            const result = await createRazorpayGatewayRefund(env, {
               paymentId: gatewayOrderId,
               amountInr: refundAmount,
             });
