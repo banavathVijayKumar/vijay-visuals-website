@@ -72,8 +72,10 @@ interface MediaReplaceBody {
 
 function isValidUrl(value: unknown): boolean {
   if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.startsWith('data:')) return true;
   try {
-    const u = new URL(value);
+    const u = new URL(trimmed);
     return u.protocol === 'https:' || u.protocol === 'http:' || u.pathname.startsWith('/');
   } catch {
     return false;

@@ -285,7 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
                       onClick={() => handleNavigateView('owner-dashboard')}
                       className="w-full text-left px-2.5 py-2 rounded-lg bg-[#D4AF37]/10 text-[#F5E2AC] font-semibold hover:bg-[#D4AF37]/20"
                     >
-                      Business Owner Dashboard
+                      Exclusive Founder Workspace
                     </button>
                   )}
                   <button
