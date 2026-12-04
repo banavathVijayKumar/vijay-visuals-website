@@ -36,7 +36,9 @@ import { canAccessBusinessOwnerDashboard } from '../lib/dashboardAccess';
 import { useAuth } from '../hooks/useAuth';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { OwnerTemplatePricing } from './OwnerTemplatePricing';
+import { OwnerTemplateDemos } from './OwnerTemplateDemos';
 import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
+import { Monitor } from 'lucide-react';
 
 const OWNER_EMAIL = 'vk66278@gmail.com';
 
@@ -178,7 +180,8 @@ type ModuleKey =
   | 'ecommerce'
   | 'team'
   | 'settings'
-  | 'security';
+  | 'security'
+  | 'template_demos';
 
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
@@ -187,6 +190,7 @@ const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<
   { key: 'commission_settings', label: 'Commission Settings', icon: Sliders },
   { key: 'customers', label: 'Customers', icon: Users },
   { key: 'websites', label: 'Websites', icon: Globe2 },
+  { key: 'template_demos', label: 'Template Demos', icon: Monitor },
   { key: 'ecommerce', label: 'E-Commerce', icon: ShoppingBag },
   { key: 'team', label: 'Team & Staff', icon: BadgeCheck },
   { key: 'settings', label: 'Pricing & Offers', icon: ClipboardList },
@@ -312,11 +316,13 @@ function RevenueSeries({ title, rows }: { title: string; rows: RevenueChartPoint
 interface BusinessOwnerDashboardProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
   onGoDashboards: () => void;
+  onNavigate?: (view: string) => void;
 }
 
 export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
   onNotify,
   onGoDashboards,
+  onNavigate,
 }) => {
   const { isPlatformOwner, loading, openAuthModal } = useAuth();
   const hasAccess = !loading && canAccessBusinessOwnerDashboard(isPlatformOwner);
@@ -653,6 +659,10 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 <OwnerTemplatePricing onNotify={onNotify} />
               </div>
             </div>
+          ) : null}
+
+          {module === 'template_demos' ? (
+            <OwnerTemplateDemos onNotify={onNotify} />
           ) : null}
 
           {module === 'security' ? (
