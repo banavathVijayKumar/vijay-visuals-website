@@ -345,3 +345,77 @@ export async function createRazorpayTestOrder(
     status: String(data.status || 'created'),
   };
 }
+
+export interface CreateRazorpayRefundInput {
+  paymentId: string;
+  amountInr?: number;
+  receipt?: string;
+  idempotencyKey?: string;
+  notes?: Record<string, string>;
+}
+
+export interface RazorpayGatewayRefund {
+  id: string;
+  status: string;
+  amount: number;
+  currency: string;
+}
+
+/**
+ * Edge-native Razorpay refund using Cloudflare Pages `env` secrets.
+ * Enforces the same Test/Live readiness locks as order creation and
+ * never leaks provider secrets or keys.
+ */
+export async function createRazorpayGatewayRefund(
+  env: CloudflareEnv,
+  input: CreateRazorpayRefundInput
+): Promise<RazorpayGatewayRefund> {
+  const status = getRazorpayPreviewStatus(env);
+  if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
+    throw new Error(status.message);
+  }
+  const paymentId = String(input.paymentId || '').trim();
+  if (!paymentId) {
+    throw new Error('Gateway payment ID is required for refund.');
+  }
+
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const payload: Record<string, unknown> = {};
+  if (Number.isFinite(input.amountInr) && Number(input.amountInr) > 0) {
+    payload.amount = Math.round(Number(input.amountInr) * 100);
+  }
+  if (input.receipt) {
+    payload.receipt = String(input.receipt).slice(0, 40);
+  }
+  if (input.notes) {
+    payload.notes = input.notes;
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+    'Content-Type': 'application/json',
+  };
+  if (input.idempotencyKey) {
+    headers['X-Razorpay-Idempotency'] = String(input.idempotencyKey).slice(0, 128);
+  }
+
+  const response = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/refund`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`Razorpay refund failed (HTTP ${response.status}).`);
+  }
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  return {
+    id: String(data.id || ''),
+    status: String(data.status || 'pending'),
+    amount: Number(data.amount || 0),
+    currency: String(data.currency || 'INR'),
+  };
+}
