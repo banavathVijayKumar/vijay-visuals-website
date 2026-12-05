@@ -4,6 +4,18 @@
 **Requirement:** Both email OTP and SMS OTP are **mandatory** for Business Owner registration. Registration cannot complete when either verification is missing.
 **Action:** Owner must configure provider credentials in Cloudflare Pages → Settings → Environment Variables (encrypted Secrets). Never commit credentials to git.
 
+## Current Preview status (2026-12-05, verified)
+
+| Channel | State | Evidence |
+|---|---|---|
+| Email (Gmail OAuth) | Configured but **failing** | Token endpoint returns `invalid_grant`; refresh token issued under an OAuth app in **Testing** status expires after 7 days (see `reports/PREVIEW-SIGNUP-OTP-ROOT-CAUSE.md`). |
+| Email (Resend) | Configured, **test mode only** | `vijayvisuals.com` / `.in` are NXDOMAIN, so no verified sending domain; Resend only delivers to `vk66278@gmail.com`. |
+| SMS | **Not configured** | No `SMS_PROVIDER_API_KEY` / `SMS_PROVIDER_ENDPOINT` in Preview; all 7 historical `auth_sms_otps` rows were consumed in 0 s (send-failure path). |
+
+**Consequence today:** customer email OTP cannot be delivered, and even after the Gmail token is repaired the signup wizard stops at the SMS step. The Supabase account is created at email verification, so the customer can still sign in with email + password.
+
+**Gmail OAuth ordering:** publish the OAuth consent screen to **In production** *before* generating a new refresh token, otherwise the new token inherits the same 7-day expiry.
+
 ---
 
 ## 1. Dual-OTP Enforcement (already implemented in code)

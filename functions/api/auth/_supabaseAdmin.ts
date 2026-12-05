@@ -344,7 +344,6 @@ export async function provisionVerifiedCustomer(
   }
 
   const { data, error } = await client.auth.admin.createUser(attributes);
-  console.log('DEBUG createUser: data=', JSON.stringify(data), 'error=', JSON.stringify(error));
   if (error) {
     if (isDuplicateEmailError(error)) {
       const retry = await findExistingIdentity(client, email);

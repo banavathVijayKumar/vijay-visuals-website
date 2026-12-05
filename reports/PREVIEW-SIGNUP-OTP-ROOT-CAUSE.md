@@ -30,6 +30,9 @@ From Preview D1 `notification_logs` (`channel = 'email'`), recipients masked:
 | 60 | registration_otp | **failed** | `ba***@gmail.com` | `Gmail OAuth token exchange failed.` | 2026-12-05 09:17:03 |
 | 61 | registration_otp | **failed** | `ka***@gmail.com` | `Gmail OAuth token exchange failed.` | 2026-12-05 10:42:59 |
 | 62 | registration_otp | **failed** | `su***@gmail.com` | `Gmail OAuth token exchange failed.` | 2026-12-05 10:46:04 |
+| 63 | registration_otp | **failed** | `su***@gmail.com` | `Gmail OAuth refresh token was rejected (invalid_grant)… \\| Resend test-mode restriction (recipient not the account owner)` | 2026-12-05 11:14:08 |
+
+Row 63 was produced by the hardened deployment (`ec468d4`) and is the **confirmed** diagnosis: the Gmail token exchange returns `invalid_grant`. It also proves the new fallback ran (it attempted Resend immediately after Gmail failed); Resend rejected the recipient because the account is still in test mode and may only deliver to `vk66278@gmail.com`.
 
 Earlier successful Gmail OAuth deliveries:
 
