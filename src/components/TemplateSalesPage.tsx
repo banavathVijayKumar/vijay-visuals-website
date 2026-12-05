@@ -50,6 +50,7 @@ import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPrici
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { CongratulationsScreen } from '../components/customer/CongratulationsScreen';
+import { AddOnCatalogue } from './AddOnCatalogue';
 
 interface TemplateSalesPageProps {
   templateId: string;
@@ -844,6 +845,16 @@ export function TemplateSalesPage({
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              {/* Add-On Catalogue */}
+              <div className="mt-6">
+                <AddOnCatalogue
+                  lang={lang}
+                  selectedTemplateId={templateId}
+                  onNotify={onNotify}
+                  showGst={true}
+                />
               </div>
 
               {/* Checkout availability notice */}

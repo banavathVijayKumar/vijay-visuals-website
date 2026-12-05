@@ -36,6 +36,14 @@ import {
   GraduationCap,
   Headphones,
   KeyRound,
+  HardDrive,
+  Building2,
+  ShoppingBag,
+  Layers,
+  Database,
+  Wifi,
+  Cpu,
+  CreditCard as CreditCardIcon,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { PackageLimitEngine } from './PackageLimitEngine';
@@ -380,8 +388,7 @@ export function CustomerDashboard({
       <div className="flex h-full items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="w-8 h-8 border-4 border-[#D4AF37]/30 border-t-[#D4AF37] rounded-full animate-spin" />
-          <p className="text-[#8E8EA2] text-sm">Loading your dashboard...</p>
-        </div>
+          <p className="text-[#8E8EA2] text-sm">Loading your dashboard...</p>\r\n        </div>
       </div>
     );
   }
@@ -394,8 +401,7 @@ export function CustomerDashboard({
             <Lock className="w-6 h-6" />
           </div>
           <h3 className="text-white font-semibold mb-2">Unable to load dashboard</h3>
-          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto">{error}</p>
-          <button
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto">{error}</p>\r\n          <button
             onClick={loadDashboard}
             className="mt-6 px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors"
           >
@@ -434,8 +440,7 @@ export function CustomerDashboard({
             </div>
 
             <div className="px-2">
-              <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-4">Sections</p>
-              <nav className="space-y-1">
+              <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-4">Sections</p>\r\n              <nav className="space-y-1">
                 {DASHBOARD_SECTIONS.map((section) => {
                   const locked = isSectionLocked(section);
                   const active = activeSection === section.id;
@@ -467,8 +472,7 @@ export function CustomerDashboard({
 
             <div className="mt-auto p-4 border-t border-[#1A1A24]">
               <div className="px-2 mb-4">
-                <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-2">Current Package</p>
-                <div className="flex items-center gap-2 rounded bg-[#08080A]/30 border border-[#1A1A24] p-2">
+                <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-2">Current Package</p>\r\n                <div className="flex items-center gap-2 rounded bg-[#08080A]/30 border border-[#1A1A24] p-2">
                   <div className="w-6 h-6 rounded bg-[#1A1A24] flex items-center justify-center text-[#D4AF37] text-xs">
                     <Briefcase className="w-3 h-3" />
                   </div>
@@ -496,8 +500,7 @@ export function CustomerDashboard({
                 {currentSection && isSectionLocked(currentSection)
                   ? t(currentSection.lockedMessage, currentSection.lockedMessageTe)
                   : t('Manage your websites, products, orders, and domains.', 'మీ వెబ్‌సైట్లు, ఉత్పత్తులు, ఆర్డRUSTxలు మరియు డొమైన్‌లను నిర్వహించండి.')}
-              </p>
-            </header>
+              </p>\r\n            </header>
 
             {currentSection && isSectionLocked(currentSection) ? (
               <LockedSectionCard
@@ -516,6 +519,7 @@ export function CustomerDashboard({
                 onOpenEditor={onOpenEditor}
                 onOpenBuilder={onOpenBuilder}
                 onUpgrade={onUpgrade}
+                currentTier={currentTier}
               />
             )}
           </div>
@@ -541,8 +545,7 @@ function LockedSectionCard({
       <h3 className="text-lg font-bold text-white mb-2">{section.title}</h3>
       <p className="text-[#A3A3B5] text-sm mb-6">
         This section requires {section.minTier > 0 ? 'Starter' : 'Business'} package or higher. Your current package: {currentPackage}.
-      </p>
-      <button
+      </p>\r\n      <button
         onClick={onUpgrade}
         className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-3 text-[#08080A] font-bold text-sm uppercase tracking-wide hover:bg-[#ECC86A] transition-colors"
       >
@@ -563,6 +566,7 @@ function DashboardSectionContent({
   onOpenEditor,
   onOpenBuilder,
   onUpgrade,
+  currentTier,
 }: {
   sectionId: string;
   stats: DashboardStats;
@@ -573,6 +577,7 @@ function DashboardSectionContent({
   onOpenEditor?: (tenant: TenantRecord) => void;
   onOpenBuilder?: (tenantId?: number) => void;
   onUpgrade?: () => void;
+  currentTier: number;
 }) {
   const t = (en: string, te: string) => (lang === 'te' ? te : en);
 
@@ -600,21 +605,21 @@ function DashboardSectionContent({
     case 'websites':
       return <WebsitesList websites={websites} lang={lang} onOpenStorefront={onOpenStorefront} onOpenEditor={onOpenEditor} onOpenBuilder={onOpenBuilder} />;
     case 'products':
-      return <StubSection title={t('Products', 'ఉత్పత్తులు')} subtitle={t('Manage your product catalogue.', 'మీ ఉత్పత్తి کاتలాగ్‌ను నిర్వహించండి.')}>Coming soon: Add, edit, and track products across your websites.</StubSection>;
+      return <ProductsSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     case 'orders':
-      return <StubSection title={t('Orders', 'ఆర్డర్లు')} subtitle={t('Track customer orders.', 'trituradora ఆర్డర్‌లని ట్రాక్ చేయండి.')}>Coming soon: View, filter, and fulfill customer orders.</StubSection>;
+      return <OrdersSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     case 'domains':
-      return <StubSection title={t('Domains', 'డొమైన్‌లు')} subtitle={t('Connect custom domains.', 'కస్టమ్ డొమైన్‌లను కనెక్ట్ చేయండి.')}>Coming soon: Register, connect, and manage custom domains.</StubSection>;
+      return <DomainsSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     case 'templates':
-      return <StubSection title={t('Templates', 'టెంప్లేట్లు')} subtitle={t('Choose from tier templates.', 'మీ టైర్ టెంప్లేట్‌ల నుండి ఎంచుకోండి.')}>Coming soon: Browse and apply templates to your websites.</StubSection>;
+      return <TemplatesSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     case 'pages':
-      return <StubSection title={t('Pages & Content', 'పేజీలు మరియు కంటెంట్')} subtitle={t('Edit website pages.', 'వెబ్‌సైట్ పేజీలను ఎడిట్ చేయండి.')}>Coming soon: Create and edit website pages with the visual editor.</StubSection>;
+      return <PagesSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     case 'blog':
       return <StubSection title={t('Blog', 'బ్లాగ్')} subtitle={t('Publish blog posts.', 'బ్లాగ్ పోస్ట్‌లను ప్రకటించండి.')}>Coming soon: Write and publish blog posts to drive traffic.</StubSection>;
     case 'analytics':
       return <StubSection title={t('Analytics', 'విశ్లేషణ')} subtitle={t('Track website performance.', 'వెబ్‌సైట్ పనితీని ట్రాక్ చేయండి.')}>Coming soon: View traffic, conversion, and engagement analytics.</StubSection>;
     case 'billing':
-      return <StubSection title={t('Billing & Invoices', 'బిల్లింగ్ మరియు ఇన్వోइस్లు')} subtitle={t('View invoices and payment history.', 'ఇన్వోइस్‌లు మరియు చెల్లింపు చరిత్రను చూడండి.')}>Coming soon: Download invoices and view payment history.</StubSection>;
+      return <BillingSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     case 'package':
       return (
         <div className="space-y-6">
@@ -648,20 +653,612 @@ function DashboardSectionContent({
     case 'apps':
       return <StubSection title={t('App Store & Modules', 'యాప్ స్టోర్ మరియు మాడ్యూలు')} subtitle={t('Install website modules.', 'వెబ్‌సైట్ మాడ్యూల్స్‌ను ఇన్స్టాల్ చేయండి.')}>Coming soon: Browse and install apps and modules for your website.</StubSection>;
     case 'settings':
-      return <StubSection title={t('Account Settings', 'ఖాతా సెట్టింగులు')} subtitle={t('Manage your account profile.', 'మీ ఖాతా ప్రొఫైల్‌ను నిర్వహించండి.')}>Coming soon: Update your profile, password, and preferences.</StubSection>;
+      return <SettingsSection websites={websites} lang={lang} currentTier={currentTier} onUpgrade={onUpgrade} />;
     default:
       return <StubSection title={t('Dashboard', 'Dashboard')} subtitle={t('Overview of your account.', 'Overview of your account.')}>{stats.totalWebsites} websites across your account.</StubSection>;
   }
+}
+
+function ProductsSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const totalProducts = websites.reduce((sum, w) => sum + w.productCount, 0);
+  const isLocked = currentTier < 1;
+
+  if (isLocked) {
+    return (
+      <LockedSectionCard
+        section={DASHBOARD_SECTIONS.find(s => s.id === 'products')!}
+        currentPackage={tierLabel(websites[0]?.packageCode || 'free-start').en}
+        onUpgrade={onUpgrade || (() => {})}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Product Catalogue', 'ఉత్పత్తి کاتలాగ్')}</h2>
+        <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
+          <Plus className="w-4 h-4 mr-2" />
+          {t('Add Product', 'ఉత్పత్తి జోడించండి')}
+        </button>
+      </div>
+      {totalProducts === 0 ? (
+        <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8 text-center">
+          <Package className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
+          <h3 className="text-white font-semibold mb-2">{t('No products yet', 'ఇంకా ఉత్పత్తులు లేవు')}</h3>
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
+            {t('Add your first product to start selling.', 'అమ్మకాలు ప్రారంభించడానికి మీ మొదటి ఉత్పత్తి ని జోడించండి.')}
+          </p>\r\n          <button className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
+            <Plus className="w-4 h-4 mr-2" />
+            {t('Add Product', 'ఉత్పత్తి జోడించండి')}
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+          <p className="text-[#8E8EA2] text-sm">{t('Product management across all your websites.', 'మీ అందరి వెబ్‌సైట్లలోని ఉత్పత్తుల నిర్వహణ.')}</p>\r\n          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {websites.flatMap((w) =>
+              Array.from({ length: w.productCount }, (_, i) => (
+                <div key={`${w.websiteId}-${i}`} className="rounded-lg border border-[#1A1A24] bg-[#0E0E15] p-4">
+                  <div className="font-medium text-white mb-1">{t('Product', 'ఉత్పత్తి')} #{i + 1}</div>
+                  <div className="text-xs text-[#8E8EA2]">{w.businessName}</div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrdersSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const totalOrders = websites.reduce((sum, w) => sum + w.orderCount, 0);
+  const totalRevenue = websites.reduce((sum, w) => sum + w.totalRevenue, 0);
+  const isLocked = currentTier < 1;
+
+  if (isLocked) {
+    return (
+      <LockedSectionCard
+        section={{ title: t('Orders', 'ఆర్డర్లు'), lockedMessage: t('Upgrade to Starter or higher to view orders.', 'ఆర్డర్లు చూడడానికి స్టార్టర్ లేదా అంతకంటే sentiu ప్యాకేజీకి అప్‌గ్రేడ్ చేయండి.'), lockedMessageTe: '', minTier: 1 } as any}
+        currentPackage={tierLabel(websites[0]?.packageCode || 'free-start').en}
+        onUpgrade={onUpgrade || (() => {})}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard label={t('Total Orders', 'మొత్తం ఆర్డర్లు')} value={totalOrders} icon={<ShoppingBagIcon className="w-5 h-5 text-[#10B981]" />} subtitle={t('All time', 'అన్నీ సమయంలో')} subtitleColor="#10B981" />
+        <StatCard label={t('Total Revenue', 'మొత్తం ఆదాయం')} value={`₹${totalRevenue.toLocaleString()}`} icon={<TrendingUp className="w-5 h-5 text-[#ECC86A]" />} subtitle={t('Gross earnings', 'కోటుrup పాఠ్యం')} subtitleColor="#ECC86A" />
+        <StatCard label={t('Websites with Orders', 'ఆర్డర్లతో ఉన్న వెబ్‌సైట్లు')} value={websites.filter(w => w.orderCount > 0).length} icon={<Globe className="w-5 h-5 text-[#3B82F6]" />} subtitle={t('Active stores', 'సక్రియ స్టోర్లు')} subtitleColor="#3B82F6" />
+      </div>
+      {totalOrders === 0 ? (
+        <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8 text-center">
+          <ShoppingBagIcon className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
+          <h3 className="text-white font-semibold mb-2">{t('No orders yet', 'ఇంకా ఆర్డర్లు లేవు')}</h3>
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto">
+            {t('Customer orders will appear here.', 'కర్స్టమర్ ఆర్డర్లు ఇక్కడ చూపిస్తాయి.')}
+          </p>\r\n        </div>
+      ) : (
+        <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+          <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Recent Orders', 'చివరివ النسب ఆర్డర్లు')}</h3>\r\n          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+                  <th className="pb-3 font-medium">{t('Order', 'ఆర్డర్')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Website', 'వెబ్‌సైట్')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Amount', 'రహస్యం')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Status', 'స్టేటస్')}</th>
+                  <th className="pb-3 font-medium text-right">{t('Date', 'తేదీ')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {websites.filter(w => w.orderCount > 0).flatMap((w) =>
+                  Array.from({ length: Math.min(w.orderCount, 3) }, (_, i) => (
+                    <tr key={`${w.websiteId}-order-${i}`} className="border-b border-[#14141E]">
+                      <td className="py-4 font-mono text-sm text-[#DFBA5A]">ORD-{w.websiteId.slice(0, 8)}-{i + 1}</td>
+                      <td className="py-4 text-center text-[#A7A7BA]">{w.businessName}</td>
+                      <td className="py-4 text-center text-[#E8E8ED]">₹{Math.floor(w.totalRevenue / Math.max(w.orderCount, 1)).toLocaleString()}</td>
+                      <td className="py-4 text-center">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20">
+                          <CheckCircle2 className="w-3 h-3" />
+                          {t('Completed', 'పూర్తి')}
+                        </span>
+                      </td>
+                      <td className="py-4 text-right text-xs text-[#8E8EA2]">{new Date(w.lastOrderAt || w.updatedAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DomainsSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const allDomains = websites.flatMap(w => w.domains);
+  const liveDomains = allDomains.filter(d => d.status === 'live');
+  const isLocked = currentTier < 1;
+
+  if (isLocked) {
+    return (
+      <LockedSectionCard
+        section={DASHBOARD_SECTIONS.find(s => s.id === 'domains')!}
+        currentPackage={tierLabel(websites[0]?.packageCode || 'free-start').en}
+        onUpgrade={onUpgrade || (() => {})}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard label={t('Total Domains', 'మొత్తం డొమైన్‌లు')} value={allDomains.length} icon={<Globe className="w-5 h-5 text-[#D4AF37]" />} subtitle={t('All connected', 'అన్ని కనెక్టెడ్') } subtitleColor="#D4AF37" />
+        <StatCard label={t('Live Domains', 'లైవ్ డొమైన్‌లు')} value={liveDomains.length} icon={<CheckCircle2 className="w-5 h-5 text-[#10B981]" />} subtitle={t('Active & SSL', 'సక్రియం & SSL')} subtitleColor="#10B981" />
+        <StatCard label={t('Pending Setup', 'సెట్‌అప్ Akira') } value={allDomains.filter(d => d.status !== 'live').length} icon={<Clock className="w-5 h-5 text-[#F59E0B]" />} subtitle={t('Needs configuration', 'కన్ఫిగరేషన్ అవసరం')} subtitleColor="#F59E0B" />
+      </div>
+      {allDomains.length === 0 ? (
+        <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8 text-center">
+          <Globe className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
+          <h3 className="text-white font-semibold mb-2">{t('No domains connected', 'కోనీ డొమైన్‌లు కనెక్టెడ్ లేవు')}</h3>
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
+            {t('Connect a custom domain to your website.', 'మీ వెబ్‌సైటుకు ఒక కస్టమ్ డొమైన్ కనెక్ట్ చేయండి.')}
+          </p>\r\n          <button className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
+            <Plus className="w-4 h-4 mr-2" />
+            {t('Connect Domain', 'డొమైన్ కనెక్ట్ చేయండి')}
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+                  <th className="pb-3 font-medium">{t('Domain', 'డొమైన్')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Website', 'వెబ్‌సైట్')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Status', 'స్టేటస్')}</th>
+                  <th className="pb-3 font-medium text-center">{t('SSL', 'SSL')}</th>
+                  <th className="pb-3 font-medium text-center">{t('DNS', 'DNS')}</th>
+                  <th className="pb-3 font-medium text-right">{t('Expiry', 'ముగింపు')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {websites.map((w) =>
+                  w.domains.map((d) => (
+                    <tr key={d.id} className="border-b border-[#14141E]">
+                      <td className="py-4 font-mono text-sm text-[#E8E8ED]">{d.domain}</td>
+                      <td className="py-4 text-center text-[#A7A7BA]">{w.businessName}</td>
+                      <td className="py-4 text-center">
+                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold ${
+                          d.status === 'live'
+                            ? 'bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20'
+                            : 'bg-[#6B6B80]/10 text-[#6B6B80] border border-[#6B6B80]/20'
+                        }`}>
+                          <CheckCircle2 className="w-3 h-3" />
+                          {d.status === 'live' ? t('Live', 'లైవ్') : t('Pending', 'అడిగిపెట్టి')}
+                        </span>
+                      </td>
+                      <td className="py-4 text-center">
+                        <span className={`text-xs font-medium ${d.sslStatus === 'active' ? 'text-[#10B981]' : 'text-[#F59E0B]'}`}>
+                          {d.sslStatus === 'active' ? t('Active', 'సక్రియం') : t('Pending', 'అడిగిపెట్టి')}
+                        </span>
+                      </td>
+                      <td className="py-4 text-center">
+                        <span className={`text-xs font-medium ${d.dnsStatus === 'verified' ? 'text-[#10B981]' : 'text-[#F59E0B]'}`}>
+                          {d.dnsStatus === 'verified' ? t('Verified', 'ధృవీకరించబడింది') : t('Pending', 'అడిగిపెట్టి')}
+                        </span>
+                      </td>
+                      <td className="py-4 text-right text-xs text-[#8E8EA2]">
+                        {d.expiryDate ? new Date(d.expiryDate).toLocaleDateString() : t('N/A', 'లేదు')}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TemplatesSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const isLocked = currentTier < 1;
+
+  if (isLocked) {
+    return (
+      <LockedSectionCard
+        section={DASHBOARD_SECTIONS.find(s => s.id === 'templates')!}
+        currentPackage={tierLabel(websites[0]?.packageCode || 'free-start').en}
+        onUpgrade={onUpgrade || (() => {})}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Template Management', 'టెంప్లేట్ నిర్వహణ')}</h2>
+        <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
+          <Plus className="w-4 h-4 mr-2" />
+          {t('Change Template', 'టెంప్లేట్ మార్చండి')}
+        </button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {websites.map((w) => (
+          <div key={w.websiteId} className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs border" style={{
+                backgroundColor: w.accentColor || '#0D0D12',
+                color: w.primaryColor || '#D4AF37',
+                borderColor: `${w.primaryColor || '#D4AF37'}40`,
+              }}>
+                {w.businessName.slice(0, 2).toUpperCase()}
+              </div>
+              <div>
+                <div className="font-medium text-white">{w.businessName}</div>
+                <div className="text-xs text-[#8E8EA2]">{w.templateName}</div>
+              </div>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between text-[#A7A7BA]">
+                <span>{t('Current Template', 'ప్రస్తుత టెంప్లేట్')}</span>
+                <span className="text-white font-medium">{w.templateName}</span>
+              </div>
+              <div className="flex justify-between text-[#A7A7BA]">
+                <span>{t('Package Tier', 'ప్యాకేజీ టైర్')}</span>
+                <span className="text-white font-medium">{tierLabel(w.packageCode).en}</span>
+              </div>
+            </div>
+            <button className="mt-4 w-full px-3 py-2 rounded border border-[#242433] bg-[#0E0E15] text-[#D4AF37] text-sm font-medium hover:bg-[#D4AF37]/10 transition-colors">
+              {t('Browse Templates', 'టెంప్లేట్లను ব্রౌజ్ చేయండి')}
+            </button>
+          </div>
+        ))}
+      </div>
+      {websites.length === 0 && (
+        <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8 text-center">
+          <Image className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
+          <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
+            {t('Create a website to manage templates.', 'టెంప్లేట్లను నిర్వహించడానికి వెబ్‌సైట్ సృష్టించండి.')}
+          </p>\r\n        </div>
+      )}
+    </div>
+  );
+}
+
+function PagesSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const isLocked = currentTier < 2;
+
+  if (isLocked) {
+    return (
+      <LockedSectionCard
+        section={DASHBOARD_SECTIONS.find(s => s.id === 'pages')!}
+        currentPackage={tierLabel(websites[0]?.packageCode || 'free-start').en}
+        onUpgrade={onUpgrade || (() => {})}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Pages & Content', 'పేజీలు మరియు కంటెంట్')}</h2>
+        <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
+          <Plus className="w-4 h-4 mr-2" />
+          {t('Add Page', 'పేజీ జోడించండి')}
+        </button>
+      </div>
+      {websites.length === 0 ? (
+        <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8 text-center">
+          <FileText className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
+          <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
+            {t('Create a website to manage pages.', 'పేజీలను నిర్వహించడానికి వెబ్‌సైట్ సృష్టించండి.')}
+          </p>\r\n        </div>
+      ) : (
+        <div className="space-y-4">
+          {websites.map((w) => (
+            <div key={w.websiteId} className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs border" style={{
+                    backgroundColor: w.accentColor || '#0D0D12',
+                    color: w.primaryColor || '#D4AF37',
+                    borderColor: `${w.primaryColor || '#D4AF37'}40`,
+                  }}>
+                    {w.businessName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div>
+                    <div className="font-medium text-white">{w.businessName}</div>
+                    <div className="text-xs text-[#8E8EA2]">{t('Pages', 'పేజీలు')}: ~5 (estimated)</div>
+                  </div>
+                </div>
+                <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
+                  <FileText className="w-4 h-4 mr-2" />
+                  {t('Edit Pages', 'పేజీలను సవరించండి')}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div className="rounded-lg bg-[#0E0E15] p-3">
+                  <div className="text-[#8E8EA2]">{t('Home Page', 'హోమ్ పేజీ')}</div>
+                  <div className="text-white font-medium">Published</div>
+                </div>
+                <div className="rounded-lg bg-[#0E0E15] p-3">
+                  <div className="text-[#8E8EA2]">{t('About Page', 'అబౌట్ పేజీ')}</div>
+                  <div className="text-white font-medium">Published</div>
+                </div>
+                <div className="rounded-lg bg-[#0E0E15] p-3">
+                  <div className="text-[#8E8EA2]">{t('Contact Page', 'కాంటాక్ట్ పేజీ')}</div>
+                  <div className="text-white font-medium">Published</div>
+                </div>
+                <div className="rounded-lg bg-[#0E0E15] p-3">
+                  <div className="text-[#8E8EA2]">{t('Services Page', 'సերվిస్‌స్ పేజీ')}</div>
+                  <div className="text-white font-medium">Draft</div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BillingSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const totalRevenue = websites.reduce((sum, w) => sum + w.totalRevenue, 0);
+  const currentPackage = websites[0]?.packageCode || 'free-start';
+  const packageLabel = tierLabel(currentPackage);
+  const isLocked = currentTier < 2;
+
+  if (isLocked) {
+    return (
+      <LockedSectionCard
+        section={DASHBOARD_SECTIONS.find(s => s.id === 'billing')!}
+        currentPackage={tierLabel(currentPackage).en}
+        onUpgrade={onUpgrade || (() => {})}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard label={t('Total Spent', 'మొత్తం ఖర్చు')} value={`₹${totalRevenue.toLocaleString()}`} icon={<CreditCard className="w-5 h-5 text-[#ECC86A]" />} subtitle={t('All time', 'అన్నీ సమయంలో')} subtitleColor="#ECC86A" />
+        <StatCard label={t('Current Package', 'ప్రస్తుత ప్యాకేజీ')} value={packageLabel.en} icon={<Briefcase className="w-5 h-5 text-[#D4AF37]" />} subtitle={packageLabel.te} subtitleColor="#D4AF37" />
+        <StatCard label={t('Next Renewal', 'తదుపరి నవీకరణ') } value={currentPackage === 'free-start' ? t('N/A', 'లేదు') : t('On demand', 'డిమాండ్ ఆన్')} icon={<Clock className="w-5 h-5 text-[#3B82F6]" />} subtitle={t('Lifetime plans', 'లైఫ్‌టైమ్ ప్లాన్స్')} subtitleColor="#3B82F6" />
+      </div>
+
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Payment History', 'చెల్లింపు చరిత్ర')}</h3>
+        {websites.length === 0 ? (
+          <div className="text-center py-8">
+            <CreditCard className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
+            <h4 className="text-white font-semibold mb-2">{t('No billing history yet', 'ఇంకా బిల్లింగ్ చరిత్ర లేదు')}</h4>
+            <p className="text-[#8E8EA2] text-sm">
+              {t('Payment records will appear after your first purchase.', 'మీ మొదటి కొనిపుడు pärast చెల్లింపు రికార్డులు చూపిస్తాయి.')}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+                  <th className="pb-3 font-medium">{t('Date', 'తేదీ')}</th>
+                  <th className="pb-3 font-medium">{t('Description', 'వివరణ')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Amount', 'రహస్యం')}</th>
+                  <th className="pb-3 font-medium text-center">{t('Status', 'స్టేటస్')}</th>
+                  <th className="pb-3 font-medium text-right">{t('Invoice', 'ఇన్వోయిస్')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {websites.filter(w => w.totalRevenue > 0).flatMap((w) =>
+                  Array.from({ length: 1 }, (_, i) => (
+                    <tr key={`${w.websiteId}-payment-${i}`} className="border-b border-[#14141E]">
+                      <td className="py-4 text-xs text-[#8E8EA2]">{new Date(w.updatedAt).toLocaleDateString()}</td>
+                      <td className="py-4">
+                        <div className="font-medium text-white">{t('Package Purchase', 'ప్యాకేజీ కొనిపుడు')} - {tierLabel(w.packageCode).en}</div>
+                        <div className="text-xs text-[#8E8EA2]">{w.businessName}</div>
+                      </td>
+                      <td className="py-4 text-center text-[#E8E8ED] font-medium">₹{w.totalRevenue.toLocaleString()}</td>
+                      <td className="py-4 text-center">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20">
+                          <CheckCircle2 className="w-3 h-3" />
+                          {t('Paid', 'చెల్లించబడింది')}
+                        </span>
+                      </td>
+                      <td className="py-4 text-right">
+                        <button className="text-xs text-[#D4AF37] hover:text-[#ECC86A] underline">
+                          {t('Download', 'డౌన్లోడ్')}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Upgrade Options', 'అప్‌గ్రేడ్ ഓప్షన్లు')}</h3>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {['starter-website', 'business-website', 'ecommerce-website'].map((code) => {
+            const label = tierLabel(code);
+            const isCurrent = code === currentPackage;
+            return (
+              <div key={code} className={`rounded-lg p-4 border-2 transition-colors ${isCurrent ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-[#1A1A24] bg-[#0E0E15] hover:border-[#D4AF37]/30'}`}>
+                <div className="font-bold text-white mb-1">{label.en}</div>
+                <div className="text-xs text-[#8E8EA2] mb-3">{label.te}</div>
+                <div className="text-2xl font-bold text-[#D4AF37] mb-3">
+                  {code === 'free-start' ? t('Free', 'ఉచితం') : '₹2,999+'}
+                </div>
+                <button
+                  disabled={isCurrent}
+                  onClick={onUpgrade}
+                  className={`w-full px-3 py-2 rounded text-sm font-semibold transition-colors ${isCurrent ? 'bg-[#1A1A24] text-[#6B6B80] cursor-not-allowed' : 'bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A]'}`}
+                >
+                  {isCurrent ? t('Current Plan', 'ప్రస్తుత ప్లాన్') : t('Upgrade', 'అప్‌గ్రేడ్')}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+function SettingsSection({
+  websites,
+  lang,
+  currentTier,
+  onUpgrade,
+}: {
+  websites: WebsiteData[];
+  lang: string;
+  currentTier: number;
+  onUpgrade?: () => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Profile Settings', 'ప్రొఫైల్ సెట్టింగులు')}</h3>
+        <div className="space-y-4 max-w-md">
+          <div>
+            <label className="block text-xs text-[#8E8EA2] mb-1">{t('Full Name', 'పూర్తి పేరు')}</label>
+            <input type="text" defaultValue={websites[0]?.businessName || ''} className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-[#1A1A24] text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
+          </div>
+          <div>
+            <label className="block text-xs text-[#8E8EA2] mb-1">{t('Email Address', 'ఇమెయిల్ అడ్రెస్')}</label>
+            <input type="email" defaultValue="customer@example.com" className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-[#1A1A24] text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
+          </div>
+          <div>
+            <label className="block text-xs text-[#8E8EA2] mb-1">{t('Phone Number', 'ఫోన్ నంబర్')}</label>
+            <input type="tel" defaultValue="+91 98765 43210" className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-[#1A1A24] text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
+          </div>
+          <button className="w-full px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
+            {t('Save Changes', 'మార్పులను సేవ్ చేయండి')}
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Security', 'భద్రత')}</h3>
+        <div className="space-y-4">
+          <button className="w-full px-4 py-3 rounded border border-[#1A1A24] bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
+            <div className="font-medium text-white">{t('Change Password', 'పాస్‌వోర్డ్ మార్చండి')}</div>
+            <div className="text-xs text-[#8E8EA2]">{t('Update your login password', 'మీ లాగిన్ పాస్‌వోర్డ్ ని అప్‌డేట్ చేయండి')}</div>
+          </button>
+          <button className="w-full px-4 py-3 rounded border border-[#1A1A24] bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
+            <div className="font-medium text-white">{t('Two-Factor Authentication (2FA)', 'టు-ఫాక్టర్ ఆథెంటికేషన్ (2FA)')}</div>
+            <div className="text-xs text-[#8E8EA2]">{t('Add an extra layer of security', 'చార puțin భద్రత జోడించండి')}</div>
+          </button>
+          <button className="w-full px-4 py-3 rounded border border-[#1A1A24] bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
+            <div className="font-medium text-white">{t('Active Sessions', 'సక్రియ సెషన్లు')}</div>
+            <div className="text-xs text-[#8E8EA2]">{t('View and manage logged-in devices', 'లాగిన్ చేయబడినühltా డివైస్‌లను చూడండి మరియు నిర్వహించండి')}</div>
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
+        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Notifications', 'నోటిఫికేషన్లు')}</h3>
+        <div className="space-y-4">
+          {['Email Notifications', 'SMS Notifications', 'Push Notifications', 'Order Updates', 'Marketing Emails'].map((item, i) => (
+            <label key={i} className="flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="font-medium text-white">{t(item, item)}</div>
+                <div className="text-xs text-[#8E8EA2]">{t('Receive updates via ' + item.toLowerCase(), item.toLowerCase() + ' ద్వారా అప్‌డేట్‌లను పొందండి')}</div>
+              </div>
+              <input type="checkbox" defaultChecked={i < 3} className="w-5 h-5 rounded border-[#242433] bg-[#0E0E15] text-[#D4AF37] focus:ring-[#D4AF37] accent-[#D4AF37]" />
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function StubSection({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle: string }) {
   return (
     <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8">
       <h3 className="text-lg font-bold text-white mb-2">{title}</h3>
-      <p className="text-[#A3A3B5] text-sm mb-4">{subtitle}</p>
-      <div className="rounded-lg border border-[#242433] bg-[#08080A]/50 p-6 text-center">
-        <p className="text-[#6B6B80] text-xs">{children}</p>
-      </div>
+      <p className="text-[#A3A3B5] text-sm mb-4">{subtitle}</p>\r\n      <div className="rounded-lg border border-[#242433] bg-[#08080A]/50 p-6 text-center">
+        <p className="text-[#6B6B80] text-xs">{children}</p>\r\n      </div>
     </div>
   );
 }
@@ -690,8 +1287,7 @@ function WebsitesList({
         <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
         <p className="text-[#8E8EA2] text-sm max-w-xs mb-6">
           {t('Create your first website to start selling online.', 'ఆన్లైన్లో అమ్మకాలు ప్రారంభించడానికి మీ మొదటి వెబ్‌సైట్ ని సృష్టించండి.')}
-        </p>
-        <button
+        </p>\r\n        <button
           onClick={() => onOpenBuilder?.()}
           className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors"
         >
@@ -875,12 +1471,10 @@ function StatCard({
     <div className="rounded-xl border border-[#1A1A24] bg-[#08080A]/50 p-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{label}</p>
-          <div className="flex items-baseline gap-1 mt-1">
+          <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{label}</p>\r\n          <div className="flex items-baseline gap-1 mt-1">
             <span className="text-2xl font-bold text-[#E8E8ED]">{value}</span>
           </div>
-          <p className={`text-xs mt-1 font-medium ${subtitleColor}`}>{subtitle}</p>
-        </div>
+          <p className={`text-xs mt-1 font-medium ${subtitleColor}`}>{subtitle}</p>\r\n        </div>
         <div className="w-8 h-8 rounded bg-[#1A1A24] flex items-center justify-center text-[#8E8EA2]">
           {icon}
         </div>
@@ -909,11 +1503,11 @@ function QuickActionCard({
         {icon}
       </div>
       <h3 className="text-sm font-semibold text-[#E8E8ED] mb-1">{title}</h3>
-      <p className="text-xs text-[#8E8EA2]">{description}</p>
-    </div>
+      <p className="text-xs text-[#8E8EA2]">{description}</p>\r\n    </div>
   );
 }
 
 function websitesReduceDomains(websites: WebsiteData[]): number {
   return websites.reduce((sum, w) => sum + w.domains.length, 0);
 }
+

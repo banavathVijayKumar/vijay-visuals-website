@@ -113,50 +113,50 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/';
   const policyKey = POLICY_ROUTES[normalizedPath];
   if (policyKey) return { view: 'policy', slug: policyKey };
-  if (pathname.startsWith('/onboard')) return { view: 'onboard', slug: null };
+  if (normalizedPath.startsWith('/onboard')) return { view: 'onboard', slug: null };
   const storefrontSlug = getStorefrontSlug(pathname);
   if (storefrontSlug) return { view: 'storefront', slug: storefrontSlug };
   if (pathname.startsWith('/site/') || pathname.startsWith('/sites/')) {
     return { view: 'storefront', slug: null };
   }
-  if (pathname === '/templates/cinebharat-premium' || pathname.startsWith('/templates/cinebharat-premium/')) {
+  if (normalizedPath === '/templates/cinebharat-premium' || pathname.startsWith('/templates/cinebharat-premium/')) {
     return { view: 'cinebharat-sales', slug: 'cinebharat-premium' };
   }
-  if (pathname === '/demo/cinebharat-premium' || pathname.startsWith('/demo/cinebharat-premium/')) {
+  if (normalizedPath === '/demo/cinebharat-premium' || pathname.startsWith('/demo/cinebharat-premium/')) {
     return { view: 'cinebharat-demo', slug: 'cinebharat-premium' };
   }
   const demoMatch = pathname.match(/^\/demo\/([a-z0-9-]+)(\/|$)/);
   if (demoMatch) return { view: 'demo', slug: demoMatch[1] };
-  if (pathname.startsWith('/demo')) return { view: 'demo', slug: null };
-  if (pathname.startsWith('/demo-builder')) return { view: 'demo-builder', slug: null };
-  if (pathname.startsWith('/builder')) return { view: 'builder', slug: null };
-  if (pathname.startsWith('/marketplace')) return { view: 'marketplace', slug: null };
-  if (pathname === '/templates') return { view: 'templates', slug: null };
-  if (pathname === '/categories') return { view: 'categories', slug: null };
-  const templateDetailMatch = pathname.match(/^\/template\/([a-z0-9-]+)$/);
+  if (normalizedPath.startsWith('/demo')) return { view: 'demo', slug: null };
+  if (normalizedPath.startsWith('/demo-builder')) return { view: 'demo-builder', slug: null };
+  if (normalizedPath.startsWith('/builder')) return { view: 'builder', slug: null };
+  if (normalizedPath.startsWith('/marketplace')) return { view: 'marketplace', slug: null };
+  if (normalizedPath === '/templates') return { view: 'templates', slug: null };
+  if (normalizedPath === '/categories') return { view: 'categories', slug: null };
+  const templateDetailMatch = normalizedPath.match(/^\/template\/([a-z0-9-]+)$/);
   if (templateDetailMatch) return { view: 'template-detail', slug: templateDetailMatch[1] };
-  const templateSalesMatch = pathname.match(/^\/template-sales\/([a-z0-9-]+)$/);
+  const templateSalesMatch = normalizedPath.match(/^\/template-sales\/([a-z0-9-]+)$/);
   if (templateSalesMatch) return { view: 'template-sales', slug: templateSalesMatch[1] };
-  if (pathname === '/packages') return { view: 'packages', slug: null };
-  if (pathname === '/offers') return { view: 'offers', slug: null };
-  if (pathname === '/my-account') return { view: 'my-account', slug: null };
-  if (pathname === '/how-it-works') return { view: 'how-it-works', slug: null };
-  if (pathname === '/about') return { view: 'about', slug: null };
-  if (pathname === '/contact') return { view: 'contact', slug: null };
-  if (pathname === '/login') return { view: 'login', slug: null };
-  if (pathname === '/my-orders') return { view: 'my-orders', slug: null };
-  if (pathname === '/owner/banners') return { view: 'owner-banners', slug: null };
-  if (pathname === '/owner/banner-studio') return { view: 'owner-banner-studio', slug: null };
-  if (pathname === '/owner/customers') return { view: 'owner-customers', slug: null };
-  if (pathname === '/owner/packages-templates') return { view: 'owner-packages-templates', slug: null };
-  if (pathname === '/packages/compare' || pathname.startsWith('/packages/compare/')) return { view: 'package-compare', slug: null };
-  const packageMatch = pathname.match(/^\/packages\/([a-z0-9-]+)$/);
+  if (normalizedPath === '/packages') return { view: 'packages', slug: null };
+  if (normalizedPath === '/offers') return { view: 'offers', slug: null };
+  if (normalizedPath === '/my-account') return { view: 'my-account', slug: null };
+  if (normalizedPath === '/how-it-works') return { view: 'how-it-works', slug: null };
+  if (normalizedPath === '/about') return { view: 'about', slug: null };
+  if (normalizedPath === '/contact') return { view: 'contact', slug: null };
+  if (normalizedPath === '/login') return { view: 'login', slug: null };
+  if (normalizedPath === '/my-orders') return { view: 'my-orders', slug: null };
+  if (normalizedPath === '/owner/banners') return { view: 'owner-banners', slug: null };
+  if (normalizedPath === '/owner/banner-studio') return { view: 'owner-banner-studio', slug: null };
+  if (normalizedPath === '/owner/customers') return { view: 'owner-customers', slug: null };
+  if (normalizedPath === '/owner/packages-templates') return { view: 'owner-packages-templates', slug: null };
+  if (normalizedPath === '/packages/compare' || normalizedPath.startsWith('/packages/compare/')) return { view: 'package-compare', slug: null };
+  const packageMatch = normalizedPath.match(/^\/packages\/([a-z0-9-]+)$/);
   if (packageMatch) return { view: 'package-detail', slug: packageMatch[1] };
-  if (pathname.startsWith('/dashboards/platform-owner')) return { view: 'owner-dashboard', slug: null };
-  if (pathname.startsWith('/dashboards/customer') || pathname.startsWith('/customer-dashboard')) return { view: 'customer-dashboard', slug: null };
-  if (pathname.startsWith('/dashboards')) return { view: 'dashboards', slug: null };
-  if (pathname.startsWith('/ai')) return { view: 'ai', slug: null };
-  if (pathname.startsWith('/access-denied')) return { view: 'access-denied', slug: null };
+  if (normalizedPath.startsWith('/dashboards/platform-owner')) return { view: 'owner-dashboard', slug: null };
+  if (normalizedPath.startsWith('/dashboards/customer') || normalizedPath.startsWith('/customer-dashboard')) return { view: 'customer-dashboard', slug: null };
+  if (normalizedPath.startsWith('/dashboards')) return { view: 'dashboards', slug: null };
+  if (normalizedPath.startsWith('/ai')) return { view: 'ai', slug: null };
+  if (normalizedPath.startsWith('/access-denied')) return { view: 'access-denied', slug: null };
   return { view: 'not-found', slug: null };
 }
 
@@ -654,7 +654,7 @@ function PlatformShell() {
 
         {activeView === 'packages' && (
           <ErrorBoundary sectionName="All Packages">
-            <PackagesPage lang={lang} onNavigate={(v: string) => navigateTo(v as any)} onNotify={showToast} />
+            <PackagesPage lang={lang} onNavigate={navigateTo} onNotify={showToast} />
           </ErrorBoundary>
         )}
 

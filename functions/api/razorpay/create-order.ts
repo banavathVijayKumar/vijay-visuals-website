@@ -12,8 +12,11 @@ import {
   isAuthorizedWebsitePackageCode,
   isTemplatePlanCode,
   TEMPLATE_PLAN_CODE_PREFIX,
+  CINEBHARAT_PLAN_CODE,
+  isPremiumPortalPlanCode,
 } from '../_planTiers';
 import { APPROVED_PACKAGE_CODES, getTemplatePackage } from '../../../src/lib/templatePackageMapping';
+import { CINEBHARAT_BASE_PRICE_INR } from '../../../src/data/cinebharatData';
 import type { PagesContext } from '../_shared';
 import {
   checkRateLimit,
@@ -342,6 +345,24 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         gst_percent: gstPercent,
       } as PlanRow;
     }
+  }
+
+  // CineBharat standalone portal SKU (portal-cinebharat-premium) — fixed ₹8,999
+  // one-time price. Not in subscription_plans; resolve from catalog constant.
+  if (!plan && isPremiumPortalPlanCode(planCode)) {
+    const gstConfig = await getPlatformGstConfig(context.env);
+    const gstPercent = resolveEffectiveGstPercent(
+      gstConfig.registrationStatus,
+      gstConfig.taxRatePercent ?? 18
+    );
+    plan = {
+      code: planCode,
+      name: 'CineBharat – Premium Movie & Entertainment Portal',
+      monthly_price_inr: CINEBHARAT_BASE_PRICE_INR,
+      yearly_price_inr: CINEBHARAT_BASE_PRICE_INR,
+      setup_fee_inr: 0,
+      gst_percent: gstPercent,
+    } as PlanRow;
   }
 
   if (!plan) {

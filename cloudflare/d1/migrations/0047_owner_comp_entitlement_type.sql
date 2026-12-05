@@ -60,7 +60,7 @@ CREATE INDEX IF NOT EXISTS idx_tenant_lifetime_lookup
 CREATE INDEX IF NOT EXISTS idx_tenant_lifetime_owner
   ON tenant_lifetime_entitlements(owner_id, entitlement_type, status);
 
-CREATE INDEX IF NOT EXISTS idx_tenant_lifetime_payment_reference
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tenant_lifetime_payment_reference
   ON tenant_lifetime_entitlements(payment_reference)
   WHERE payment_reference <> '';
 

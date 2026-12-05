@@ -2,10 +2,11 @@ import React from 'react';
 import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { getPackageDetail, PACKAGE_DETAILS } from '../lib/packageDetails';
+import type { AppView } from '../types/platform';
 
 interface PackagesPageProps {
   lang: Lang;
-  onNavigate: (view: string) => void;
+  onNavigate: (view: AppView, slug?: string | null) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -73,13 +74,10 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
                 <div className="border-t border-[#242433] p-4">
                   <button
                     type="button"
-                    onClick={() => {
-                      onNavigate('studio');
-                      onNotify(`Selected ${detail.nameEn}. Review details and proceed to checkout.`);
-                    }}
+                    onClick={() => onNavigate('package-detail', code)}
                     className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60 transition-colors"
                   >
-                    Choose {detail.nameEn}
+                    View Details
                   </button>
                   <p className="text-[10px] text-[#6B6B84] mt-3 text-center">
                     Upgrade anytime from your dashboard

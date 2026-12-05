@@ -84,6 +84,9 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/how-it-works',
   '/about',
   '/contact',
+  '/customer-dashboard',
+  '/onboard',
+  '/access-denied',
 ]);
 
 export function shouldServeSpaShellDirectly(

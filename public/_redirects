@@ -44,10 +44,19 @@
 /owner/*                          /index.html  200
 /cancellation/                /index.html  200
 
-# Customer-facing SPA routes (no trailing-slash variant needed; client-side
-# router handles sub-routes). All return the SPA shell; unknown paths still 404.
+# Customer-facing SPA routes. Explicit entries only: unknown paths still 404,
+# and each route must survive a direct load or refresh.
 /categories                   /index.html  200
 /packages                     /index.html  200
+/packages/*                   /index.html  200
+/templates/*                  /index.html  200
+/template/*                   /index.html  200
+/customer-dashboard           /index.html  200
+/customer-dashboard/          /index.html  200
+/customer-dashboard/*         /index.html  200
+/onboard                      /index.html  200
+/onboard/*                    /index.html  200
+/access-denied                /index.html  200
 /login                        /index.html  200
 /my-account                   /index.html  200
 /my-orders                    /index.html  200
