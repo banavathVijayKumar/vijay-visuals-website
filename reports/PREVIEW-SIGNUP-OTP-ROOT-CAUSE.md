@@ -85,14 +85,20 @@ Seven days after the token was issued lands exactly between the last success (De
 
 1. `functions/api/_gmailOAuth.ts`
    - Token-endpoint failures are classified into safe machine codes (`invalid_grant`, `invalid_client`, `invalid_scope`, `rate_limited`, `server_error`, `network_error`, …).
-   - Only the safe code is retained; the provider response body (which could contain details) is still discarded.
-   - `invalid_grant` now records: *“Gmail OAuth refresh token was rejected (invalid_grant); the Preview sender authorization expired or was revoked.”*
+   - Sanitized Google `error_description` is now retained (control characters, emails and token-like values removed), plus safe refresh-token shape flags (`token_shape`, `len`, `whitespace`, `quotes`, `label`) and the public OAuth client project prefix. The token value itself is never logged.
+   - Clearly wrong values fail fast with an actionable message instead of an opaque `invalid_grant`: an access token (`ya29.…`), a quoted value, an internal line break, or a pasted `NAME=value` label.
+   - After a successful exchange the adapter calls Gmail `users.getProfile` (read-only `gmail.metadata`) and **refuses to send** unless the authenticated account equals `GMAIL_SENDER_EMAIL`.
+   - `verifyGmailProvider()` performs a real token exchange + sender check and caches only safe fields in D1 (`gmail_provider_health_checks`) for 5 minutes, keyed by a non-reversible token fingerprint.
 2. `functions/api/_email.ts`
    - Registration OTP previously used **Gmail OAuth only** and hard-failed if Gmail failed.
    - Delivery now falls back **Gmail → Resend → SendGrid** when another provider is configured, and records every provider’s failure in one audit entry.
+   - Audit redaction now removes email addresses in addition to phone numbers, OTP-like digit sequences and credential patterns.
    - Non-OTP mail behaviour is unchanged (Resend primary, SendGrid fallback).
-3. `scripts/test-gmail-oauth-provider.ts`
-   - Added coverage for `invalid_grant` classification, `invalid_client` classification, secret non-leakage, and Gmail→Resend fallback. **12/12 pass.**
+3. `functions/api/health.ts`
+   - `hasGmailOAuth` / `integrations.gmailOAuth` remain presence flags.
+   - `integrations.gmailOtp` and the new `gmailProvider` block are a **real, cached provider check** (`verified`, `senderVerified`, `failure`, `httpStatus`, `tokenShape`, `checkedAt`, `cached`). A broken token no longer reports a false-positive health pass.
+4. `scripts/test-gmail-oauth-provider.ts`
+   - Added coverage for `invalid_grant`, `invalid_client`, `invalid_scope`, malformed/access-token shape, sender mismatch, sender-verification failure, successful exchange, dispatch failure, health cache, and secret non-leakage. **20/20 pass.**
 
 ---
 
@@ -108,10 +114,14 @@ The expired refresh token cannot be renewed from inside the repository or Cloudf
    - An “unverified app” warning during authorization is expected; publishing (not verification) is what removes the 7-day refresh-token expiry.
 2. Open <https://developers.google.com/oauthplayground>.
    - Gear icon → check **Use your own OAuth credentials** → enter the same Client ID / Client Secret already stored as `GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET`.
-   - Step 1: scope `https://www.googleapis.com/auth/gmail.send` → **Authorize APIs** → sign in as the `GMAIL_SENDER_EMAIL` account → allow.
-   - Step 2: **Exchange authorization code for tokens** → copy the **Refresh token**.
+   - Step 1: authorize **both** scopes:
+     - `https://www.googleapis.com/auth/gmail.send`
+     - `https://www.googleapis.com/auth/gmail.metadata` (read-only sender identity check)
+     - → **Authorize APIs** → sign in as the `GMAIL_SENDER_EMAIL` account → allow.
+   - Step 2: **Exchange authorization code for tokens** → copy the **Refresh token** (starts with `1//`, never `ya29.`).
 3. Cloudflare Pages → project `vijay-visuals-site` → **Settings → Environment variables → Preview** → update `GMAIL_OAUTH_REFRESH_TOKEN` with the new value → Save.
 4. Trigger a fresh Preview deployment so the new secret is read.
+5. After deployment, open `/api/health` and confirm `gmailProvider.verified: true`, `gmailProvider.senderVerified: true`, `integrations.gmailOtp: true`. The first call performs the real exchange; later calls are cached for 5 minutes.
 
 > Do not paste the refresh token, client secret, or any OTP into chat or source control.
 

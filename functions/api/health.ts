@@ -6,7 +6,11 @@
 
 import { PagesContext, handleOptions, jsonResponse } from './_shared';
 import { resolveSupabaseBootstrap } from './_previewSupabase';
-import { isGmailOAuthConfigured } from './_gmailOAuth';
+import {
+  isGmailOAuthConfigured,
+  verifyGmailProvider,
+  type GmailProviderVerification,
+} from './_gmailOAuth';
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -36,6 +40,29 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const hasGmailOAuth = isGmailOAuthConfigured(env);
   const hasWhatsApp = Boolean(env.WHATSAPP_CLOUD_API_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
 
+  // Presence-only flags are not proof that the provider works. This performs a
+  // real (cached, bounded) refresh-token exchange + sender identity check and
+  // exposes only safe machine detail. A check failure never fails /api/health.
+  const gmailProvider: GmailProviderVerification = hasGmailOAuth
+    ? await verifyGmailProvider(env).catch(() => ({
+        configured: true,
+        ok: false,
+        senderVerified: false,
+        failure: 'unknown_error' as const,
+        checkedAt: nowIso,
+        cached: false,
+      }))
+    : {
+        configured: false,
+        ok: false,
+        senderVerified: false,
+        failure: 'not_configured' as const,
+        checkedAt: nowIso,
+        cached: false,
+      };
+
+  const gmailReady = Boolean(gmailProvider.configured && gmailProvider.ok && gmailProvider.senderVerified);
+
   return jsonResponse({
     status: 'online',
     runtime: 'cloudflare-pages-edge',
@@ -55,6 +82,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     hasGmailOAuth,
     hasWhatsApp,
     hasGoogleMaps: Boolean(env.GOOGLE_MAPS_API_KEY || env.VITE_GOOGLE_MAPS_API_KEY),
+    gmailProvider: {
+      configured: gmailProvider.configured,
+      verified: gmailReady,
+      senderVerified: gmailProvider.senderVerified,
+      failure: gmailProvider.failure || null,
+      httpStatus: gmailProvider.httpStatus ?? null,
+      errorDescription: gmailProvider.errorDescription || null,
+      tokenShape: gmailProvider.tokenShape || null,
+      checkedAt: gmailProvider.checkedAt,
+      cached: gmailProvider.cached,
+    },
     integrations: {
       supabaseAuth: hasSupabaseAuth,
       cloudflareD1: dbReachable,
@@ -68,7 +106,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       resend: hasResend,
       resendEmail: hasResend,
       gmailOAuth: hasGmailOAuth,
-      gmailOtp: hasGmailOAuth,
+      // Real provider verification (not env presence). Requires both the token
+      // exchange and the authenticated sender identity to succeed.
+      gmailOtp: gmailReady,
     },
     serverTime: nowIso,
     timestamp: nowIso,

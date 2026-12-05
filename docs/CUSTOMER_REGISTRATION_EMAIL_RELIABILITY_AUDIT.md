@@ -32,7 +32,7 @@
 | **Per-User Rate Limit** | ~1 email/second sustained; burst allows short bursts |
 | **Rate Limit Response** | HTTP 429 with `retry-after` header; quota exceeded error |
 | **Verified Domain Required** | **NO** — Uses Gmail's own domain (`gmail.com`) |
-| **Scope Required** | `https://www.googleapis.com/auth/gmail.send` (narrow scope) |
+| **Scope Required** | `https://www.googleapis.com/auth/gmail.send` (send) + `https://www.googleapis.com/auth/gmail.metadata` (read-only sender identity check) |
 | **Cost** | Free for personal Gmail; Google Workspace starts at $6/user/month |
 | **Configuration** | `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REFRESH_TOKEN`, `GMAIL_SENDER_EMAIL` |
 
@@ -42,10 +42,12 @@
 3. Configure OAuth consent screen (Internal or External)
 4. Create OAuth 2.0 Client ID (Web application)
 5. Add authorized redirect URI: `https://developers.google.com/oauthplayground` (for token generation)
-6. Generate refresh token using OAuth Playground with `gmail.send` scope
+6. Generate refresh token using OAuth Playground with **both** `gmail.send` and `gmail.metadata` scopes
 7. Set all four Gmail OAuth variables in Cloudflare Pages secrets (Preview only)
 
-> **Critical:** if the consent screen is External and its publishing status is **Testing**, Google expires the refresh token after **7 days** (only `name`/`email`/`profile` scopes are exempt, and `gmail.send` is not one of them). Publish the app (**In production**) **before** generating the refresh token, or Preview OTP delivery will stop every week with `invalid_grant`. See `reports/PREVIEW-SIGNUP-OTP-ROOT-CAUSE.md`.
+> **Sender verification:** before sending, the adapter calls Gmail `users.getProfile` and refuses to send unless the authenticated account matches `GMAIL_SENDER_EMAIL`. That call requires the read-only `gmail.metadata` scope, so a token minted with only `gmail.send` will fail `invalid_scope`. No message content is read.
+
+> **Critical:** if the consent screen is External and its publishing status is **Testing**, Google expires the refresh token after **7 days** (only `name`/`email`/`profile` scopes are exempt, and neither Gmail scope is one of them). Publish the app (**In production**) **before** generating the refresh token, or Preview OTP delivery will stop every week with `invalid_grant`. See `reports/PREVIEW-SIGNUP-OTP-ROOT-CAUSE.md`.
 
 ### SendGrid (Fallback)
 

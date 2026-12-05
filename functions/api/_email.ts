@@ -279,8 +279,9 @@ export async function resolveVerifiedTenantSender(
  * OTP codes are numeric, so standalone 4-8 digit sequences are always masked.
  */
 export function redactSensitiveLogText(raw: unknown): string {
-  const text = sanitizeText(String(raw || ''), 500);
+  const text = sanitizeText(String(raw || ''), 400);
   return text
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
     .replace(/\+91[\s()-]*(?:\d[\s()-]*){10}/g, '[REDACTED]')
     .replace(/\b\d{9,12}\b/g, '[REDACTED]')
     .replace(/\b\d{4,8}\b/g, '[REDACTED]')
@@ -288,7 +289,7 @@ export function redactSensitiveLogText(raw: unknown): string {
       /\b(reset[_-]?link|reset[_-]?token|token|otp|code|password)\s*[=:]\s*\S+/gi,
       '$1=[REDACTED]'
     )
-    .slice(0, 200);
+    .slice(0, 400);
 }
 
 /**
