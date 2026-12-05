@@ -307,6 +307,7 @@ interface CustomerDashboardProps {
   onOpenStorefront?: (slug: string) => void;
   onOpenEditor?: (tenant: TenantRecord) => void;
   onOpenBuilder?: (tenantId?: number) => void;
+  onUpgrade?: () => void;
 }
 
 export function CustomerDashboard({
@@ -314,6 +315,7 @@ export function CustomerDashboard({
   onOpenStorefront,
   onOpenEditor,
   onOpenBuilder,
+  onUpgrade,
 }: CustomerDashboardProps) {
   const [stats, setStats] = useState<DashboardStats>({
     totalWebsites: 0,
@@ -326,7 +328,7 @@ export function CustomerDashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string>('overview');
-  const [userPackage, setUserPackage] = useState<string>('starter-preview');
+  const [userPackage, setUserPackage] = useState<string>('free-start');
 
   const tierOf = (code: string): number => PACKAGE_TIER_ORDER[code] ?? 0;
 
@@ -475,10 +477,10 @@ export function CustomerDashboard({
                 </div>
               </div>
               <button
-                onClick={() => setActiveSection('package')}
+                onClick={onUpgrade}
                 className="w-full px-3 py-2 rounded bg-[#D4AF37] text-[#08080A] text-xs font-bold uppercase tracking-wide hover:bg-[#ECC86A] transition-colors"
               >
-                {t('Upgrade Package', 'ప్యాకేజీ ಅಪ్‌ಗ್ರೇడ్ ಮಾಡండి')}
+                {t('Upgrade Package', 'ప్యాకేజీ అప్‌గ్రామ్ చేయండి')}
               </button>
             </div>
           </div>
@@ -501,7 +503,7 @@ export function CustomerDashboard({
               <LockedSectionCard
                 section={currentSection}
                 currentPackage={tierLabel(userPackage).en}
-                onUpgrade={() => setActiveSection('package')}
+                onUpgrade={onUpgrade || (() => setActiveSection('package'))}
               />
             ) : (
               <DashboardSectionContent
@@ -513,6 +515,7 @@ export function CustomerDashboard({
                 onOpenStorefront={onOpenStorefront}
                 onOpenEditor={onOpenEditor}
                 onOpenBuilder={onOpenBuilder}
+                onUpgrade={onUpgrade}
               />
             )}
           </div>
@@ -559,6 +562,7 @@ function DashboardSectionContent({
   onOpenStorefront,
   onOpenEditor,
   onOpenBuilder,
+  onUpgrade,
 }: {
   sectionId: string;
   stats: DashboardStats;
@@ -568,6 +572,7 @@ function DashboardSectionContent({
   onOpenStorefront?: (slug: string) => void;
   onOpenEditor?: (tenant: TenantRecord) => void;
   onOpenBuilder?: (tenantId?: number) => void;
+  onUpgrade?: () => void;
 }) {
   const t = (en: string, te: string) => (lang === 'te' ? te : en);
 
@@ -615,16 +620,16 @@ function DashboardSectionContent({
         <div className="space-y-6">
           <PackageLimitEngine
             lang={lang}
-            currentPackage={websites.length > 0 ? websites[0].packageCode : 'starter-preview'}
+            currentPackage={websites.length > 0 ? (websites[0].packageCode || 'free-start') : 'free-start'}
             usage={{
               websites: websites.length,
               pages: websites.reduce((sum, w) => sum + 5, 0),
               products: stats.totalProducts,
               orders_monthly: stats.totalOrders,
-              storage: websites.reduce((sum, w) => sum + 2, 0),
+              storage: Math.round(websites.reduce((sum, w) => sum + 2, 0) * 100) / 100,
               team_members: 1,
             }}
-            onUpgrade={() => setActiveSection('package')}
+            onUpgrade={onUpgrade || (() => setActiveSection('package'))}
           />
         </div>
       );

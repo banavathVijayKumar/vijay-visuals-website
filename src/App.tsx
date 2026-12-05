@@ -696,6 +696,7 @@ function PlatformShell() {
               onOpenStorefront={(slug) => navigateTo('storefront', slug)}
               onOpenEditor={() => navigateTo('builder')}
               onOpenBuilder={() => navigateTo('builder')}
+              onUpgrade={() => navigateTo('packages')}
             />
           </ErrorBoundary>
         )}
@@ -880,6 +881,7 @@ function PlatformShell() {
                 navigateTo('builder');
               }}
               onOpenBuilder={() => navigateTo('builder')}
+              onUpgrade={() => navigateTo('packages')}
             />
           </ErrorBoundary>
         )}
