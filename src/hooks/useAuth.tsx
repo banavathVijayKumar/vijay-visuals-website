@@ -190,60 +190,66 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await syncUserFromSession(data.session);
   }, [syncUserFromSession]);
 
-  useEffect(() => {
-    let mounted = true;
-    let unsubscribe: (() => void) | null = null;
+   useEffect(() => {
+     let mounted = true;
+     let unsubscribe: (() => void) | null = null;
 
-    initSupabaseClient()
-      .then(async (client) => {
-        if (!mounted) return;
-        if (!client) {
-          setSupabaseReady(false);
-          setLoading(false);
-          return;
-        }
-        setSupabaseReady(true);
+     initSupabaseClient()
+       .then(async (client) => {
+         if (!mounted) return;
+         if (!client) {
+           setSupabaseReady(false);
+           setLoading(false);
+           return;
+         }
+         setSupabaseReady(true);
 
-        try {
-          const { data } = await client.auth.getSession();
-          if (mounted) {
-            await syncUserFromSession(data.session);
-          }
-        } catch {
-          // Session lookup failed; continue cleanly
-        } finally {
-          if (mounted) setLoading(false);
-        }
+         try {
+           const { data } = await client.auth.getSession();
+           if (mounted) {
+             await syncUserFromSession(data.session);
+             // If the initial session is a password recovery session, open the reset password modal
+             if (data.session && isRecoverySession(data.session)) {
+               setAuthError(null);
+               setAuthModalMode('reset_password');
+               setAuthModalOpen(true);
+             }
+           }
+         } catch {
+           // Session lookup failed; continue cleanly
+         } finally {
+           if (mounted) setLoading(false);
+         }
 
-        const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
-          if (!mounted) return;
-          if (event === 'PASSWORD_RECOVERY') {
-            if (!isRecoverySession(nextSession)) {
-              setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
-              setAuthModalMode('signin');
-              setAuthModalOpen(false);
-              await syncUserFromSession(null);
-              setLoading(false);
-              return;
-            }
-            setAuthError(null);
-            setAuthModalMode('reset_password');
-            setAuthModalOpen(true);
-          }
-          await syncUserFromSession(nextSession);
-          setLoading(false);
-        });
-        unsubscribe = () => listener.subscription.unsubscribe();
-      })
-      .catch(() => {
-        if (mounted) setLoading(false);
-      });
+         const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
+           if (!mounted) return;
+           if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
+             if (!isRecoverySession(nextSession)) {
+               setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+               setAuthModalMode('signin');
+               setAuthModalOpen(false);
+               await syncUserFromSession(null);
+               setLoading(false);
+               return;
+             }
+             setAuthError(null);
+             setAuthModalMode('reset_password');
+             setAuthModalOpen(true);
+           }
+           await syncUserFromSession(nextSession);
+           setLoading(false);
+         });
+         unsubscribe = () => listener.subscription.unsubscribe();
+       })
+       .catch(() => {
+         if (mounted) setLoading(false);
+       });
 
-    return () => {
-      mounted = false;
-      if (unsubscribe) unsubscribe();
-    };
-  }, [syncUserFromSession]);
+     return () => {
+       mounted = false;
+       if (unsubscribe) unsubscribe();
+     };
+   }, [syncUserFromSession]);
 
   const openAuthModal = useCallback((mode: 'signin' | 'register' | 'forgot' | 'reset_password' = 'signin') => {
     setAuthError(null);
