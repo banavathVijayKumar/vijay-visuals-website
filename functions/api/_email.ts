@@ -423,24 +423,11 @@ export async function sendTransactionalEmail(
   let deliveryStatus: 'sent' | 'failed' = 'failed';
   let providerMessageId = '';
   let errorDetail = '';
+  // A single delivery attempt may try more than one provider. Every failure is
+  // retained so the audit record explains exactly which provider(s) declined.
+  const providerErrors: string[] = [];
 
-  // 1. Preview-only Gmail OAuth dispatch for customer OTP mail.
-  if (gmailOtpConfigured) {
-    try {
-      const gmailResult = await sendGmailOAuthMessage(env, { to: cleanEmail, subject, html, text });
-      if (gmailResult.ok) {
-        deliveryStatus = 'sent';
-        providerMessageId = gmailResult.messageId || `gmail_${Date.now()}`;
-      } else {
-        deliveryStatus = 'failed';
-        errorDetail = gmailResult.error || 'Gmail OAuth dispatch failed.';
-      }
-    } catch {
-      deliveryStatus = 'failed';
-      errorDetail = 'Gmail OAuth dispatch failed.';
-    }
-  } else if (resendApiKey) {
-    // 2. Resend API Dispatch
+  const dispatchViaResend = async (): Promise<void> => {
     const sender = resolveEmailSender(env, {
       audience,
       tenantBrandName,
@@ -476,15 +463,14 @@ export async function sendTransactionalEmail(
         deliveryStatus = 'sent';
         providerMessageId = data.id;
       } else {
-        deliveryStatus = 'failed';
-        errorDetail = data.message || `Resend API returned HTTP ${res.status}`;
+        providerErrors.push(data.message || `Resend API returned HTTP ${res.status}`);
       }
     } catch (err: any) {
-      deliveryStatus = 'failed';
-      errorDetail = err?.message || 'Resend network communication error';
+      providerErrors.push(err?.message || 'Resend network communication error');
     }
-  } else if (sendgridApiKey) {
-    // 3. Fallback to SendGrid if configured
+  };
+
+  const dispatchViaSendGrid = async (): Promise<void> => {
     const sender = resolveEmailSender(env, {
       audience,
       tenantBrandName,
@@ -517,13 +503,43 @@ export async function sendTransactionalEmail(
         providerMessageId = res.headers.get('x-message-id') || `sg_${Date.now()}`;
       } else {
         const sgData = await res.text().catch(() => '');
-        deliveryStatus = 'failed';
-        errorDetail = `SendGrid returned HTTP ${res.status}: ${sgData.slice(0, 100)}`;
+        providerErrors.push(`SendGrid returned HTTP ${res.status}: ${sgData.slice(0, 100)}`);
       }
     } catch (err: any) {
-      deliveryStatus = 'failed';
-      errorDetail = err?.message || 'SendGrid network communication error';
+      providerErrors.push(err?.message || 'SendGrid network communication error');
     }
+  };
+
+  // 1. Preview-only Gmail OAuth dispatch for customer OTP mail. A failure here
+  //    must not strand registration when another provider is reachable, so the
+  //    Resend/SendGrid fallbacks below still run.
+  if (gmailOtpConfigured) {
+    try {
+      const gmailResult = await sendGmailOAuthMessage(env, { to: cleanEmail, subject, html, text });
+      if (gmailResult.ok) {
+        deliveryStatus = 'sent';
+        providerMessageId = gmailResult.messageId || `gmail_${Date.now()}`;
+      } else {
+        providerErrors.push(gmailResult.error || 'Gmail OAuth dispatch failed.');
+      }
+    } catch {
+      providerErrors.push('Gmail OAuth dispatch failed.');
+    }
+  }
+
+  // 2. Resend fallback (also the primary path for non-OTP mail).
+  if (deliveryStatus !== 'sent' && resendApiKey) {
+    await dispatchViaResend();
+  }
+
+  // 3. SendGrid fallback.
+  if (deliveryStatus !== 'sent' && sendgridApiKey) {
+    await dispatchViaSendGrid();
+  }
+
+  if (deliveryStatus !== 'sent') {
+    deliveryStatus = 'failed';
+    errorDetail = providerErrors.filter(Boolean).join(' | ') || 'Email delivery failed.';
   }
 
   // Release the in-flight claim so a failed send stays retryable and a

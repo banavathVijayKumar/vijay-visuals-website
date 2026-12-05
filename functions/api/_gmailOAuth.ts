@@ -27,10 +27,68 @@ export interface GmailOAuthSendOptions {
   text?: string;
 }
 
+/**
+ * Safe, non-secret classification of a token-endpoint failure. These machine
+ * codes are the only diagnostic detail persisted to `notification_logs`; the
+ * provider response body is always discarded so no credential can leak.
+ */
+export type GmailOAuthFailure =
+  | 'invalid_grant'
+  | 'invalid_client'
+  | 'unauthorized_client'
+  | 'invalid_scope'
+  | 'access_denied'
+  | 'invalid_request'
+  | 'unsupported_grant_type'
+  | 'rate_limited'
+  | 'server_error'
+  | 'network_error'
+  | 'unknown_error';
+
 export interface GmailOAuthSendResult {
   ok: boolean;
   messageId?: string;
   error?: string;
+  failure?: GmailOAuthFailure;
+  httpStatus?: number;
+}
+
+const KNOWN_OAUTH_ERROR_CODES = new Set<string>([
+  'invalid_grant',
+  'invalid_client',
+  'unauthorized_client',
+  'invalid_scope',
+  'access_denied',
+  'invalid_request',
+  'unsupported_grant_type',
+]);
+
+/** Maps a safe OAuth error code to operator guidance without exposing secrets. */
+function describeGmailOAuthFailure(failure: GmailOAuthFailure): string {
+  switch (failure) {
+    case 'invalid_grant':
+      return 'Gmail OAuth refresh token was rejected (invalid_grant); the Preview sender authorization expired or was revoked.';
+    case 'invalid_client':
+      return 'Gmail OAuth client credentials were rejected (invalid_client).';
+    case 'unauthorized_client':
+      return 'Gmail OAuth client is not authorized for this grant (unauthorized_client).';
+    case 'invalid_scope':
+      return 'Gmail OAuth scope was rejected (invalid_scope).';
+    case 'access_denied':
+      return 'Gmail OAuth access was denied (access_denied).';
+    case 'invalid_request':
+      return 'Gmail OAuth token request was rejected (invalid_request).';
+    case 'unsupported_grant_type':
+      return 'Gmail OAuth grant type is unsupported (unsupported_grant_type).';
+    case 'rate_limited':
+      return 'Gmail OAuth token endpoint rate-limited the request.';
+    case 'server_error':
+      return 'Gmail OAuth token endpoint returned a server error.';
+    case 'network_error':
+      return 'Gmail OAuth token endpoint was unreachable.';
+    default:
+      return 'Gmail OAuth token exchange failed.';
+  }
 }
 
 /** Reads trimmed Gmail OAuth secrets without ever returning them to callers. */
@@ -113,11 +171,18 @@ function buildRawMessage(config: GmailOAuthConfig, options: GmailOAuthSendOption
   return base64Url(mime);
 }
 
+interface AccessTokenExchange {
+  token: string | null;
+  failure?: GmailOAuthFailure;
+  httpStatus?: number;
+}
+
 /**
- * Exchanges the refresh token for a short-lived access token. Provider error
- * bodies are deliberately discarded so secrets and recipient data cannot leak.
+ * Exchanges the refresh token for a short-lived access token. The provider
+ * response body is deliberately discarded; only the safe machine error code
+ * (for example `invalid_grant`) is retained for operator diagnostics.
  */
-async function getAccessToken(config: GmailOAuthConfig): Promise<string | null> {
+async function exchangeRefreshToken(config: GmailOAuthConfig): Promise<AccessTokenExchange> {
   try {
     const res = await fetch(GMAIL_TOKEN_ENDPOINT, {
       method: 'POST',
@@ -130,13 +195,28 @@ async function getAccessToken(config: GmailOAuthConfig): Promise<string | null> 
         scope: GMAIL_SEND_SCOPE,
       }).toString(),
     });
-    if (!res.ok) return null;
 
-    const data = (await res.json().catch(() => null)) as { access_token?: unknown } | null;
+    const data = (await res.json().catch(() => null)) as {
+      access_token?: unknown;
+      error?: unknown;
+    } | null;
     const token = typeof data?.access_token === 'string' ? data.access_token.trim() : '';
-    return token || null;
+    if (res.ok && token) return { token, httpStatus: res.status };
+
+    const rawError = typeof data?.error === 'string' ? data.error.trim().toLowerCase() : '';
+    let failure: GmailOAuthFailure;
+    if (KNOWN_OAUTH_ERROR_CODES.has(rawError)) {
+      failure = rawError as GmailOAuthFailure;
+    } else if (res.status === 429) {
+      failure = 'rate_limited';
+    } else if (res.status >= 500) {
+      failure = 'server_error';
+    } else {
+      failure = 'unknown_error';
+    }
+    return { token: null, failure, httpStatus: res.status };
   } catch {
-    return null;
+    return { token: null, failure: 'network_error' };
   }
 }
 
@@ -158,22 +238,28 @@ export async function sendGmailOAuthMessage(
     return { ok: false, error: 'Invalid recipient email address.' };
   }
 
-  const accessToken = await getAccessToken(config);
-  if (!accessToken) {
-    return { ok: false, error: 'Gmail OAuth token exchange failed.' };
+  const accessToken = await exchangeRefreshToken(config);
+  if (!accessToken.token) {
+    const failure = accessToken.failure || 'unknown_error';
+    return {
+      ok: false,
+      error: describeGmailOAuthFailure(failure),
+      failure,
+      httpStatus: accessToken.httpStatus,
+    };
   }
 
   try {
     const res = await fetch(GMAIL_SEND_ENDPOINT, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${accessToken}`,
+        Authorization: `Bearer ${accessToken.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ raw }),
     });
     if (!res.ok) {
-      return { ok: false, error: 'Gmail API dispatch failed.' };
+      return { ok: false, error: 'Gmail API dispatch failed.', httpStatus: res.status };
     }
 
     const data = (await res.json().catch(() => null)) as { id?: unknown } | null;

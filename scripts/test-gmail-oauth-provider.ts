@@ -99,7 +99,7 @@ function makeGmailEnv(d1: D1Database): CloudflareEnv {
   } as CloudflareEnv;
 }
 
-type FetchMode = 'ok' | 'token_fail' | 'send_fail';
+type FetchMode = 'ok' | 'token_fail' | 'token_invalid_client' | 'send_fail';
 let fetchMode: FetchMode = 'ok';
 let tokenCalls = 0;
 let gmailSendCalls = 0;
@@ -128,6 +128,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     lastTokenBody = String(init?.body || '');
     if (fetchMode === 'token_fail') {
       return new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
+    }
+    if (fetchMode === 'token_invalid_client') {
+      return new Response(JSON.stringify({ error: 'invalid_client' }), { status: 401 });
     }
     return new Response(
       JSON.stringify({ access_token: SYNTHETIC.accessToken, expires_in: 3600, token_type: 'Bearer' }),
@@ -196,7 +199,7 @@ await it('Gmail OAuth config requires all four Preview secrets', () => {
   assert.equal(isGmailOAuthConfigured(incomplete), false);
 });
 
-await it('customer OTP uses Gmail OAuth only, with gmail.send and no Resend call', async () => {
+await it('customer OTP prefers Gmail OAuth with gmail.send and does not call Resend when Gmail succeeds', async () => {
   resetFetch('ok');
   const { db, d1 } = createD1();
   const env = makeGmailEnv(d1);
@@ -229,7 +232,7 @@ await it('customer OTP uses Gmail OAuth only, with gmail.send and no Resend call
 
 await it('OAuth token exchange failure returns failed and never calls Gmail send', async () => {
   resetFetch('token_fail');
-  const { d1 } = createD1();
+  const { db, d1 } = createD1();
   const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_token_fail'));
 
   assert.equal(result.ok, false);
@@ -237,8 +240,47 @@ await it('OAuth token exchange failure returns failed and never calls Gmail send
   assert.equal(tokenCalls, 1);
   assert.equal(gmailSendCalls, 0);
   assert.equal(resendCalls, 0);
-  assert.equal(String(result.error || ''), 'Gmail OAuth token exchange failed.');
+  assert.match(String(result.error || ''), /invalid_grant/);
+  assert.match(String(result.error || ''), /expired or was revoked/);
   assert.equal(String(result.error || '').includes(SYNTHETIC.refreshToken), false);
+  assert.equal(String(result.error || '').includes(SYNTHETIC.clientSecret), false);
+
+  const log = db
+    .prepare("SELECT delivery_status, error_detail FROM notification_logs WHERE event_type = 'registration_otp' ORDER BY id DESC LIMIT 1")
+    .get() as any;
+  assert.equal(log.delivery_status, 'failed');
+  assert.match(String(log.error_detail || ''), /invalid_grant/);
+  assert.equal(String(log.error_detail || '').includes(SYNTHETIC.refreshToken), false);
+});
+
+await it('OAuth client rejection is classified without leaking secrets', async () => {
+  resetFetch('token_invalid_client');
+  const { d1 } = createD1();
+  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_client_fail'));
+
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 'failed');
+  assert.equal(gmailSendCalls, 0);
+  assert.match(String(result.error || ''), /invalid_client/);
+  assert.equal(String(result.error || '').includes(SYNTHETIC.clientSecret), false);
+});
+
+await it('Gmail OAuth failure falls back to Resend when configured', async () => {
+  resetFetch('token_fail');
+  const { d1 } = createD1();
+  const env = {
+    ...makeGmailEnv(d1),
+    RESEND_API_KEY: 'synthetic-resend-key',
+  } as CloudflareEnv;
+  const result = await sendTransactionalEmail(env, customerOptions('otp_gmail_fallback'));
+
+  assert.equal(result.ok, true);
+  assert.equal(result.status, 'sent');
+  assert.equal(result.providerMessageId, 'unexpected-resend-message-id');
+  assert.equal(tokenCalls, 1);
+  assert.equal(gmailSendCalls, 0);
+  assert.equal(resendCalls, 1);
+  assert.equal(String(result.error || ''), '');
 });
 
 await it('Gmail API dispatch failure returns failed without claiming delivery', async () => {
@@ -350,7 +392,12 @@ await it('source guards keep Gmail narrow and OTP security constants unchanged',
   );
   assert.match(emailSource, /eventType === 'registration_otp'/);
   assert.match(emailSource, /eventType === 'registration_otp_resend'/);
-  assert.ok(emailSource.indexOf('gmailOtpConfigured') < emailSource.indexOf('if (resendApiKey)'));
+  assert.match(emailSource, /if \(gmailOtpConfigured\)/);
+  assert.match(emailSource, /deliveryStatus !== 'sent' && resendApiKey/);
+  assert.ok(
+    emailSource.indexOf('sendGmailOAuthMessage') <
+      emailSource.indexOf("fetch('https://api.resend.com/emails'")
+  );
   assert.match(gmailSource, /export const GMAIL_SEND_SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/gmail\.send'/);
   assert.equal(gmailSource.includes('console.'), false);
   assert.equal(gmailSource.includes('gmail.readonly'), false);
