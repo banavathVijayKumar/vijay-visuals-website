@@ -221,24 +221,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
            if (mounted) setLoading(false);
          }
 
-         const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
-           if (!mounted) return;
-           if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
-             if (!isRecoverySession(nextSession)) {
-               setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
-               setAuthModalMode('signin');
-               setAuthModalOpen(false);
-               await syncUserFromSession(null);
-               setLoading(false);
-               return;
-             }
-             setAuthError(null);
-             setAuthModalMode('reset_password');
-             setAuthModalOpen(true);
-           }
-           await syncUserFromSession(nextSession);
-           setLoading(false);
-         });
+          const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
+            if (!mounted) return;
+
+            const hashIndicatesRecovery = typeof window !== 'undefined' &&
+              window.location.hash.includes('type=recovery');
+
+            const isRecovery = isRecoverySession(nextSession) &&
+              (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION' || hashIndicatesRecovery);
+
+            if (isRecovery) {
+              setAuthError(null);
+              setAuthModalMode('reset_password');
+              setAuthModalOpen(true);
+            } else if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
+              setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+              setAuthModalMode('signin');
+              setAuthModalOpen(false);
+              await syncUserFromSession(null);
+            }
+
+            await syncUserFromSession(nextSession);
+            setLoading(false);
+          });
          unsubscribe = () => listener.subscription.unsubscribe();
        })
        .catch(() => {
