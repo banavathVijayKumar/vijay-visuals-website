@@ -112,7 +112,8 @@ test('preview hosts are detected without relying on build-time config', () => {
   const stableHost = new URL(STABLE_PREVIEW_ORIGIN).hostname;
   assert.equal(isStablePreviewHost(stableHost), true);
   assert.equal(isPreviewPagesHost(stableHost), true);
-  assert.equal(isPreviewPagesHost('preview-other-branch.pages.dev'), true);
+  assert.equal(isPreviewPagesHost('preview-other-branch.pages.dev'), false);
+  assert.equal(isPreviewPagesHost('random123.vijay-visuals-site.pages.dev'), true);
   assert.equal(isPreviewPagesHost('example.com'), false);
   assert.equal(shouldUseRuntimeSupabaseConfig(stableHost), true);
   assert.equal(shouldUseRuntimeSupabaseConfig('example.com'), false);
