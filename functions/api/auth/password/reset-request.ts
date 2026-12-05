@@ -60,14 +60,12 @@ export function approvedOrigins(
 ): string[] {
   const hostname = requestHostname(request);
 
-  // Exact stable Preview host: use only the reviewed code-level origin. The
-  // environment variable is deliberately ignored here and may be absent.
-  if (hostname && isStablePreviewHost(hostname)) {
+  // Stable Preview host OR any preview-* Pages deployment: use the stable
+  // preview origin as the callback URL. The Supabase Auth project is
+  // configured with this exact origin in its redirect allowlist.
+  if (hostname && (isStablePreviewHost(hostname) || isPreviewPagesHost(hostname))) {
     return [STABLE_PREVIEW_ORIGIN];
   }
-
-  // Other preview-* deployments must never request a Preview recovery callback.
-  if (hostname && isPreviewPagesHost(hostname)) return [];
 
   const configured = String((env as Record<string, unknown>)?.[ALLOWED_ORIGINS_ENV] || '');
   const origins: string[] = [];
