@@ -32,10 +32,10 @@ export function isStablePreviewHost(hostname: unknown): boolean {
   return Boolean(host && host === new URL(STABLE_PREVIEW_ORIGIN).hostname.toLowerCase());
 }
 
-/** Covers the stable alias and other preview-* Pages deployments. */
+/** Covers the stable alias and all vijay-visuals-site.pages.dev Pages deployments. */
 export function isPreviewPagesHost(hostname: unknown): boolean {
   const host = String(hostname || '').trim().toLowerCase();
-  return isStablePreviewHost(host) || (host.startsWith('preview-') && host.endsWith('.pages.dev'));
+  return isStablePreviewHost(host) || host.endsWith('.vijay-visuals-site.pages.dev');
 }
 
 /** On Preview, build-time values must never be trusted. */
