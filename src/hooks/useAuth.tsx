@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { Session, User as SupabaseUser } from '@supabase/supabase-js';
+import type { Session, User as SupabaseUser, SupabaseClient } from '@supabase/supabase-js';
 import {
   authService,
   getSupabaseClient,
@@ -99,6 +99,15 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  // Detect recovery hash IMMEDIATELY at page load, before any Supabase initialization.
+  // This must run synchronously during render to catch the hash before it's consumed.
+  const [recoveryHashDetected, setRecoveryHashDetected] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.location.hash.includes('type=recovery');
+    }
+    return false;
+  });
+
   const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [supabaseReady, setSupabaseReady] = useState<boolean>(initialSupabaseConfigured);
@@ -190,71 +199,112 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await syncUserFromSession(data.session);
   }, [syncUserFromSession]);
 
-   useEffect(() => {
-     let mounted = true;
-     let unsubscribe: (() => void) | null = null;
+  useEffect(() => {
+    let mounted = true;
+    let unsubscribe: (() => void) | null = null;
 
-     initSupabaseClient()
-       .then(async (client) => {
-         if (!mounted) return;
-         if (!client) {
-           setSupabaseReady(false);
-           setLoading(false);
-           return;
-         }
-         setSupabaseReady(true);
+    // If recovery hash was detected at page load, we need to ensure the modal opens
+    // even if Supabase session detection has timing issues.
+    const handleRecoveryHash = async (client: SupabaseClient | null) => {
+      if (!recoveryHashDetected) return;
+      
+      // Wait a tick for Supabase to process the hash and establish session
+      await new Promise(resolve => setTimeout(resolve, 0));
+      
+      if (!mounted) return;
+      
+      // Check if Supabase has a recovery session
+      if (client) {
+        try {
+          const { data } = await client.auth.getSession();
+          if (data.session && isRecoverySession(data.session)) {
+            setAuthError(null);
+            setAuthModalMode('reset_password');
+            setAuthModalOpen(true);
+            return;
+          }
+        } catch {
+          // Ignore errors, fall through to hash-based detection
+        }
+      }
+      
+      // Fallback: if hash indicates recovery but no session yet, force modal open
+      // The completePasswordRecovery will verify the session when user submits
+      setAuthError(null);
+      setAuthModalMode('reset_password');
+      setAuthModalOpen(true);
+    };
 
-         try {
-           const { data } = await client.auth.getSession();
-           if (mounted) {
-             await syncUserFromSession(data.session);
-             // If the initial session is a password recovery session, open the reset password modal
-             if (data.session && isRecoverySession(data.session)) {
-               setAuthError(null);
-               setAuthModalMode('reset_password');
-               setAuthModalOpen(true);
-             }
-           }
-         } catch {
-           // Session lookup failed; continue cleanly
-         } finally {
-           if (mounted) setLoading(false);
-         }
+    initSupabaseClient()
+      .then(async (client) => {
+        if (!mounted) return;
+        if (!client) {
+          setSupabaseReady(false);
+          setLoading(false);
+          // Still handle recovery hash even if Supabase not configured
+          await handleRecoveryHash(null);
+          return;
+        }
+        setSupabaseReady(true);
 
-          const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
-            if (!mounted) return;
-
-            const hashIndicatesRecovery = typeof window !== 'undefined' &&
-              window.location.hash.includes('type=recovery');
-
-            const isRecovery = isRecoverySession(nextSession) &&
-              (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION' || hashIndicatesRecovery);
-
-            if (isRecovery) {
+        try {
+          const { data } = await client.auth.getSession();
+          if (mounted) {
+            await syncUserFromSession(data.session);
+            // If the initial session is a password recovery session, open the reset password modal
+            if (data.session && isRecoverySession(data.session)) {
               setAuthError(null);
               setAuthModalMode('reset_password');
               setAuthModalOpen(true);
-            } else if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
-              setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
-              setAuthModalMode('signin');
-              setAuthModalOpen(false);
-              await syncUserFromSession(null);
+            } else if (recoveryHashDetected) {
+              // Hash indicates recovery but session not ready yet - wait for listener
+              // handleRecoveryHash will be called after listener attaches
             }
+          }
+        } catch {
+          // Session lookup failed; continue cleanly
+        } finally {
+          if (mounted) setLoading(false);
+        }
 
-            await syncUserFromSession(nextSession);
-            setLoading(false);
-          });
-         unsubscribe = () => listener.subscription.unsubscribe();
-       })
-       .catch(() => {
-         if (mounted) setLoading(false);
-       });
+        // Handle recovery hash after listener is attached
+        await handleRecoveryHash(client);
 
-     return () => {
-       mounted = false;
-       if (unsubscribe) unsubscribe();
-     };
-   }, [syncUserFromSession]);
+        const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
+          if (!mounted) return;
+
+          const hashIndicatesRecovery = typeof window !== 'undefined' &&
+            window.location.hash.includes('type=recovery');
+
+          const isRecovery = isRecoverySession(nextSession) &&
+            (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION' || hashIndicatesRecovery);
+
+          if (isRecovery) {
+            setAuthError(null);
+            setAuthModalMode('reset_password');
+            setAuthModalOpen(true);
+          } else if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
+            // Non-recovery INITIAL_SESSION/PASSWORD_RECOVERY event - treat as invalid recovery attempt
+            setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+            setAuthModalMode('signin');
+            setAuthModalOpen(false);
+            await syncUserFromSession(null);
+          }
+
+          await syncUserFromSession(nextSession);
+          setLoading(false);
+        });
+        unsubscribe = () => listener.subscription.unsubscribe();
+      })
+      .catch(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+      if (unsubscribe) unsubscribe();
+    };
+  }, [syncUserFromSession, recoveryHashDetected]);
 
   const openAuthModal = useCallback((mode: 'signin' | 'register' | 'forgot' | 'reset_password' = 'signin') => {
     setAuthError(null);
