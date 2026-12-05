@@ -1368,6 +1368,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               )}
 
+              {mode === 'forgot' && (
+                <div className="mt-2 text-[11px] text-[#8E8EA2]">
+                  <p>Check your spam/junk folder if you don't see the email.</p>
+                  <p>Recovery links expire in 1 hour. You can request a new one below.</p>
+                </div>
+              )}
+
               <button
                 disabled={busy || (mode === 'forgot' && (resetCooldown > 0 || hourlyRemainingSeconds > 0))}
                 type="submit"

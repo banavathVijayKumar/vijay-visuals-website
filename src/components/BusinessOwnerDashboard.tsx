@@ -184,7 +184,8 @@ type ModuleKey =
   | 'settings'
   | 'security'
   | 'template_demos'
-  | 'special_customers';
+  | 'special_customers'
+  | 'registration_metrics';
 
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
@@ -199,6 +200,7 @@ const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<
   { key: 'settings', label: 'Pricing & Offers', icon: ClipboardList },
   { key: 'security', label: 'Security', icon: ShieldCheck },
   { key: 'special_customers', label: 'Special Customers', icon: UserCheck },
+  { key: 'registration_metrics', label: 'Registration Metrics', icon: Activity },
 ];
 
 const inr = new Intl.NumberFormat('en-IN', {
@@ -783,6 +785,10 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
             <SpecialCustomersPanel onNotify={onNotify} />
           ) : null}
 
+          {module === 'registration_metrics' ? (
+            <RegistrationMetricsPanel onNotify={onNotify} />
+          ) : null}
+
           {module === 'reseller_earnings' ? (
             <OwnerResellerEarningsPanel mode="earnings" onNotify={onNotify} />
           ) : null}
@@ -793,5 +799,372 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
         </>
       )}
     </main>
+  );
+};
+
+// ============================================================================
+// REGISTRATION METRICS PANEL
+// Owner-only view of customer registration OTP flow, email delivery, and rate limits
+// ============================================================================
+
+interface RegistrationMetricsData {
+  ok: boolean;
+  timeRange: { from: string; to: string };
+  otp: {
+    sent: { total: number; byProvider: Record<string, number>; byStatus: Record<string, number> };
+    verified: { total: number; successRate: number };
+    failed: { total: number; byReason: Record<string, number> };
+    resend: { total: number; cooldownBlocks: number };
+  };
+  emailDelivery: {
+    totalAttempts: number;
+    sent: number;
+    delivered: number;
+    failed: number;
+    setupRequired: number;
+    inProgress: number;
+    idempotentDuplicates: number;
+    byProvider: Record<string, { sent: number; failed: number }>;
+    byEventType: Record<string, { sent: number; failed: number }>;
+  };
+  rateLimits: {
+    ipThrottleHits: number;
+    emailCooldownBlocks: number;
+    supabaseRateLimited: number;
+    resendRateLimited: number;
+    gmailOAuthRateLimited: number;
+  };
+  registration: {
+    totalAttempts: number;
+    completed: number;
+    abandoned: number;
+    duplicatePrevented: number;
+    identityConflicts: number;
+    byStatus: Record<string, number>;
+  };
+  providerHealth: {
+    resend: { configured: boolean; lastError: string | null; estimatedDailyLimit: number; estimatedUsed: number };
+    sendgrid: { configured: boolean; lastError: string | null; estimatedDailyLimit: number; estimatedUsed: number };
+    gmailOAuth: { configured: boolean; lastError: string | null; estimatedDailyLimit: number; estimatedUsed: number };
+    supabaseAuth: { configured: boolean; adminKeyValid: boolean; lastError: string | null; estimatedDailyLimit: number; estimatedUsed: number };
+  };
+  recentFailures: Array<{
+    timestamp: string;
+    email: string;
+    stage: 'send' | 'verify' | 'resend' | 'provision' | 'email_delivery';
+    error: string;
+    provider?: string;
+  }>;
+}
+
+interface RegistrationMetricsPanelProps {
+  onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const RegistrationMetricsPanel: React.FC<RegistrationMetricsPanelProps> = ({ onNotify }) => {
+  const [data, setData] = useState<RegistrationMetricsData | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [hours, setHours] = useState(24);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await apiFetch<RegistrationMetricsData>(`/api/platform-owner/registration-metrics?hours=${hours}`);
+      setData(response);
+    } catch (err: any) {
+      const message = String(err?.message || 'Unable to load registration metrics.');
+      setError(message);
+      onNotify(message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }, [hours, onNotify]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const formatNumber = (num: number): string => {
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+    return num.toString();
+  };
+
+  const formatPercent = (num: number): string => num.toFixed(1) + '%';
+
+  const getStatusColor = (status: 'healthy' | 'degraded' | 'down' | 'unknown'): string => {
+    switch (status) {
+      case 'healthy': return 'text-emerald-300 bg-emerald-300/10';
+      case 'degraded': return 'text-amber-300 bg-amber-300/10';
+      case 'down': return 'text-rose-300 bg-rose-300/10';
+      default: return 'text-slate-300 bg-slate-300/10';
+    }
+  };
+
+  const getStatusIcon = (status: 'healthy' | 'degraded' | 'down' | 'unknown'): React.ReactNode => {
+    switch (status) {
+      case 'healthy': return <CheckCircle2 className="w-4 h-4" />;
+      case 'degraded': return <AlertCircle className="w-4 h-4" />;
+      case 'down': return <WifiOff className="w-4 h-4" />;
+      default: return <Activity className="w-4 h-4" />;
+    }
+  };
+
+  if (busy && !data) {
+    return (
+      <div className="rounded-2xl border border-[#242433] bg-[#0D0D14]/95 p-6 text-center text-[#9E9EB2]">
+        Loading registration metrics…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+        {error}
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="rounded-2xl border border-[#242433] bg-[#0D0D14]/95 p-6 text-center text-[#9E9EB2]">
+        No data available.
+      </div>
+    );
+  }
+
+  const providerStatus = (provider: { configured: boolean; lastError: string | null }) => {
+    if (!provider.configured) return { status: 'unknown' as const, detail: 'Not configured' };
+    if (provider.lastError) return { status: 'degraded' as const, detail: provider.lastError };
+    return { status: 'healthy' as const, detail: 'Operational' };
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Time Range Selector */}
+      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-[#8E8EA2]">Time range:</span>
+          <select
+            value={hours}
+            onChange={(e) => setHours(parseInt(e.target.value))}
+            className="rounded-lg border border-[#242433] bg-[#101019] px-3 py-2 text-sm text-white focus:outline-none focus:border-[#D4AF37]"
+          >
+            <option value={1}>Last 1 hour</option>
+            <option value={6}>Last 6 hours</option>
+            <option value={24}>Last 24 hours</option>
+            <option value={72}>Last 3 days</option>
+            <option value={168}>Last 7 days</option>
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={busy}
+          className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/40 px-4 py-2 text-sm font-medium text-[#F5E2AC] hover:bg-[#D4AF37]/10 disabled:opacity-60"
+        >
+          <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </div>
+
+      {/* OTP Flow Overview */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+        <StatCard label="OTP Sent" value={formatNumber(data.otp.sent.total)} icon={Mail} accent />
+        <StatCard label="Verified" value={formatNumber(data.otp.verified.total)} icon={CheckCircle2} />
+        <StatCard label="Success Rate" value={formatPercent(data.otp.verified.successRate)} icon={BarChart3} />
+        <StatCard label="Failed" value={formatNumber(data.otp.failed.total)} icon={AlertCircle} />
+        <StatCard label="Resend Requests" value={formatNumber(data.otp.resend.total)} icon={RefreshCw} />
+        <StatCard label="Cooldown Blocks" value={formatNumber(data.otp.resend.cooldownBlocks)} icon={LockKeyhole} />
+      </div>
+
+      {/* Email Delivery */}
+      <Panel title="Email Delivery Status" subtitle={`Total attempts: ${formatNumber(data.emailDelivery.totalAttempts)}`}>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Sent" value={formatNumber(data.emailDelivery.sent)} icon={Mail} />
+          <StatCard label="Delivered" value={formatNumber(data.emailDelivery.delivered)} icon={CheckCircle2} />
+          <StatCard label="Failed" value={formatNumber(data.emailDelivery.failed)} icon={AlertCircle} />
+          <StatCard label="Setup Required" value={formatNumber(data.emailDelivery.setupRequired)} icon={Database} />
+          <StatCard label="In Progress" value={formatNumber(data.emailDelivery.inProgress)} icon={Activity} />
+          <StatCard label="Duplicates Blocked" value={formatNumber(data.emailDelivery.idempotentDuplicates)} icon={ShieldCheck} />
+        </div>
+
+        {/* By Provider */}
+        {Object.keys(data.emailDelivery.byProvider).length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37] mb-2">By Provider</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.entries(data.emailDelivery.byProvider).map(([provider, stats]) => (
+                <div key={provider} className="rounded-lg border border-[#20202E] bg-[#101019] px-3 py-2">
+                  <p className="text-xs uppercase tracking-wider text-[#77778A]">{provider.toUpperCase()}</p>
+                  <div className="flex gap-4 mt-1 text-sm">
+                    <span className="text-emerald-300">Sent: {formatNumber(stats.sent)}</span>
+                    <span className="text-rose-300">Failed: {formatNumber(stats.failed)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* By Event Type */}
+        {Object.keys(data.emailDelivery.byEventType).length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37] mb-2">By Event Type</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.entries(data.emailDelivery.byEventType).map(([event, stats]) => (
+                <div key={event} className="rounded-lg border border-[#20202E] bg-[#101019] px-3 py-2">
+                  <p className="text-xs uppercase tracking-wider text-[#77778A]">{event.replace(/_/g, ' ')}</p>
+                  <div className="flex gap-4 mt-1 text-sm">
+                    <span className="text-emerald-300">Sent: {formatNumber(stats.sent)}</span>
+                    <span className="text-rose-300">Failed: {formatNumber(stats.failed)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      {/* Rate Limits */}
+      <Panel title="Rate Limit Consumption" subtitle="Monitoring for capacity planning and abuse detection">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <StatCard label="IP Throttle Hits" value={formatNumber(data.rateLimits.ipThrottleHits)} icon={Activity} />
+          <StatCard label="Email Cooldown Blocks" value={formatNumber(data.rateLimits.emailCooldownBlocks)} icon={LockKeyhole} />
+          <StatCard label="Supabase Rate Limited" value={formatNumber(data.rateLimits.supabaseRateLimited)} icon={AlertCircle} />
+          <StatCard label="Resend Rate Limited" value={formatNumber(data.rateLimits.resendRateLimited)} icon={Mail} />
+          <StatCard label="Gmail OAuth Rate Limited" value={formatNumber(data.rateLimits.gmailOAuthRateLimited)} icon={Globe2} />
+        </div>
+      </Panel>
+
+      {/* Registration Outcomes */}
+      <Panel title="Registration Outcomes" subtitle={`Total attempts: ${formatNumber(data.registration.totalAttempts)}`}>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatCard label="Completed" value={formatNumber(data.registration.completed)} icon={CheckCircle2} accent />
+          <StatCard label="Abandoned" value={formatNumber(data.registration.abandoned)} icon={AlertCircle} />
+          <StatCard label="Duplicates Prevented" value={formatNumber(data.registration.duplicatePrevented)} icon={ShieldCheck} />
+          <StatCard label="Identity Conflicts" value={formatNumber(data.registration.identityConflicts)} icon={UserCheck} />
+        </div>
+
+        {Object.keys(data.registration.byStatus).length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37] mb-2">By Status</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {Object.entries(data.registration.byStatus).map(([status, count]) => (
+                <div key={status} className="rounded-lg border border-[#20202E] bg-[#101019] px-3 py-2">
+                  <p className="text-xs uppercase tracking-wider text-[#77778A]">{status.replace(/_/g, ' ')}</p>
+                  <p className="font-mono-tabular mt-1 text-lg text-white">{formatNumber(count)}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      {/* Provider Health */}
+      <Panel title="Email Provider Health" subtitle="Real-time configuration and connectivity status">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { name: 'Resend', ...providerStatus(data.providerHealth.resend), limit: data.providerHealth.resend.estimatedDailyLimit, used: data.providerHealth.resend.estimatedUsed },
+            { name: 'SendGrid', ...providerStatus(data.providerHealth.sendgrid), limit: 0, used: 0 },
+            { name: 'Gmail OAuth', ...providerStatus(data.providerHealth.gmailOAuth), limit: data.providerHealth.gmailOAuth.estimatedDailyLimit, used: data.providerHealth.gmailOAuth.estimatedUsed },
+            { name: 'Supabase Auth', ...providerStatus(data.providerHealth.supabaseAuth), limit: 0, used: 0 },
+          ].map((provider) => (
+            <div key={provider.name} className="rounded-lg border border-[#20202E] bg-[#101019] p-3">
+              <div className="flex items-center gap-2 mb-1">
+                {getStatusIcon(provider.status)}
+                <span className="font-semibold text-white">{provider.name}</span>
+                <span className={`ml-auto text-xs font-semibold px-2 py-0.5 rounded ${getStatusColor(provider.status)}`}>
+                  {provider.status.charAt(0).toUpperCase() + provider.status.slice(1)}
+                </span>
+              </div>
+              <p className="text-xs text-[#8E8EA2]">{provider.detail}</p>
+              {provider.limit > 0 && (
+                <div className="mt-2">
+                  <div className="flex justify-between text-xs text-[#77778A] mb-1">
+                    <span>Daily Usage</span>
+                    <span>{formatNumber(provider.used)} / {formatNumber(provider.limit)} ({formatPercent((provider.used / provider.limit) * 100)})</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#1A1A26]">
+                    <div className="h-1.5 rounded-full bg-gold-gradient" style={{ width: `${Math.min(100, (provider.used / provider.limit) * 100)}%` }} />
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      {/* Recent Failures */}
+      {data.recentFailures.length > 0 && (
+        <Panel title="Recent Registration Failures" subtitle={`Last ${data.recentFailures.length} failures (most recent first)`}>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-xs">
+              <thead className="text-[#77778A]">
+                <tr>
+                  <th className="py-2">Time</th>
+                  <th className="py-2">Email</th>
+                  <th className="py-2">Stage</th>
+                  <th className="py-2">Provider</th>
+                  <th className="py-2">Error</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1D1D28] text-[#D7D7E2]">
+                {data.recentFailures.map((failure, index) => (
+                  <tr key={index}>
+                    <td className="py-2 text-[#8E8EA2]">{new Date(failure.timestamp).toLocaleString()}</td>
+                    <td className="py-2 font-mono-tabular">{failure.email}</td>
+                    <td className="py-2">
+                      <span className="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] border-amber-400/30 bg-amber-400/10 text-amber-200">
+                        {failure.stage.replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td className="py-2">{failure.provider || '—'}</td>
+                    <td className="py-2 text-rose-200 max-w-xs truncate" title={failure.error}>{failure.error}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      {data.recentFailures.length === 0 && (
+        <Panel title="Recent Registration Failures" subtitle="No failures in the selected time range">
+          <div className="rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-4">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <span className="text-sm text-emerald-300">All registration flows succeeded. No email delivery failures recorded.</span>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {/* OTP Status Breakdown */}
+      <Panel title="OTP Status Breakdown" subtitle="Detailed view of OTP lifecycle states">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Object.entries(data.otp.sent.byStatus).map(([status, count]) => (
+            <div key={status} className="rounded-lg border border-[#20202E] bg-[#101019] px-3 py-2">
+              <p className="text-xs uppercase tracking-wider text-[#77778A]">{status}</p>
+              <p className="font-mono-tabular mt-1 text-lg text-white">{formatNumber(count)}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D4AF37] mb-2">Failure Reasons</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {Object.entries(data.otp.failed.byReason).map(([reason, count]) => (
+              <div key={reason} className="rounded-lg border border-[#20202E] bg-[#101019] px-3 py-2">
+                <p className="text-xs uppercase tracking-wider text-[#77778A]">{reason.replace(/_/g, ' ')}</p>
+                <p className="font-mono-tabular mt-1 text-lg text-rose-300">{formatNumber(count)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Panel>
+    </div>
   );
 };
