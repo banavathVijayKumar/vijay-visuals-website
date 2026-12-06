@@ -73,6 +73,21 @@ export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean
     }
     return true;
   }
+  // Allow Preview branch on Production host when explicitly authorized for Test Mode
+  const branch = envValue(env, 'CF_PAGES_BRANCH');
+  let hostname = '';
+  try {
+    hostname = new URL(request.url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (branch === RAZORPAY_PREVIEW_BRANCH && hostname === PRODUCTION_HOST) {
+    const allowTestOnProduction = String(envValue(env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
+    const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
+    if (trueValues.has(allowTestOnProduction)) {
+      return true;
+    }
+  }
   return false;
 }
 
