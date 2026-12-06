@@ -33,6 +33,7 @@ import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
 import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
 import {
   createRazorpayOrder,
+  envValue,
   getRazorpayCheckoutKeyId,
   getRazorpayPreviewStatus,
   isRazorpayProductionRequest,
@@ -71,10 +72,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const status = getRazorpayPreviewStatus(context.env);
-  if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
+  const isPreviewRequest = isRazorpayPreviewRequest(context.env, context.request);
+  const isProductionRequest = isRazorpayProductionRequest(context.env, context.request);
+  const allowTestOnProduction = String(envValue(context.env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
+  const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
+  const testModeAllowedOnProduction = trueValues.has(allowTestOnProduction);
+
+  if (!isPreviewRequest && status.mode === 'test' && !testModeAllowedOnProduction) {
     return json({ status: 'test_key_blocked', mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
-  if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
+  if (status.mode === 'live' && !isProductionRequest) {
     return json(
       {
         status: 'live_host_blocked',

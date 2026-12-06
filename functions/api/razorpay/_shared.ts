@@ -30,7 +30,7 @@ export interface RazorpayPreviewStatus {
   message: string;
 }
 
-function envValue(env: CloudflareEnv, key: string): string {
+export function envValue(env: CloudflareEnv, key: string): string {
   return String((env as unknown as Record<string, unknown> | undefined)?.[key] ?? '').trim();
 }
 
@@ -65,7 +65,15 @@ export function isRazorpayPreviewRequest(env: CloudflareEnv, request: Request): 
 
 export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean {
   if (isRazorpayPreviewRequest(env, request)) return true;
-  return isRazorpayProductionRequest(env, request);
+  if (isRazorpayProductionRequest(env, request)) {
+    const allowTestOnProduction = String(envValue(env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
+    const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
+    if (trueValues.has(allowTestOnProduction)) {
+      return true;
+    }
+    return true;
+  }
+  return false;
 }
 
 /**
