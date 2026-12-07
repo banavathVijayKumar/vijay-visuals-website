@@ -6,6 +6,7 @@
 
 import { PagesContext, handleOptions, jsonResponse } from './_shared';
 import { resolveSupabaseBootstrap } from './_previewSupabase';
+import { getResendOtpDiagnostics } from './_email';
 import {
   isGmailOAuthConfigured,
   verifyGmailProvider,
@@ -37,6 +38,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const hasSmtp = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
   const hasResend = Boolean(env.RESEND_API_KEY);
+  const resendProvider = getResendOtpDiagnostics(env);
+  const hasSendGrid = Boolean((env.SENDGRID_API_KEY || '').trim());
   const hasGmailOAuth = isGmailOAuthConfigured(env);
   const hasWhatsApp = Boolean(env.WHATSAPP_CLOUD_API_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
 
@@ -62,6 +65,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       };
 
   const gmailReady = Boolean(gmailProvider.configured && gmailProvider.ok && gmailProvider.senderVerified);
+  const emailOtpReady = Boolean(gmailReady || resendProvider.customerOtpReady || hasSendGrid);
 
   return jsonResponse({
     status: 'online',
@@ -93,6 +97,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       checkedAt: gmailProvider.checkedAt,
       cached: gmailProvider.cached,
     },
+    resendProvider,
     integrations: {
       supabaseAuth: hasSupabaseAuth,
       cloudflareD1: dbReachable,
@@ -105,10 +110,12 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       smtpEmail: hasSmtp,
       resend: hasResend,
       resendEmail: hasResend,
+      resendOtp: resendProvider.customerOtpReady,
       gmailOAuth: hasGmailOAuth,
       // Real provider verification (not env presence). Requires both the token
       // exchange and the authenticated sender identity to succeed.
       gmailOtp: gmailReady,
+      emailOtpReady,
     },
     serverTime: nowIso,
     timestamp: nowIso,

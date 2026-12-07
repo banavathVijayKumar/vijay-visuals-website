@@ -21,7 +21,13 @@ import {
   verifyGmailProvider,
 } from '../functions/api/_gmailOAuth';
 import { onRequestGet as healthGet } from '../functions/api/health';
-import { MAX_OTP_ATTEMPTS, OTP_EXPIRY_MINUTES, RESEND_COOLDOWN_SECONDS } from '../functions/api/auth/_otpShared';
+import { onRequestPost as sendOtpPost } from '../functions/api/auth/otp/send';
+import {
+  EMAIL_DELIVERY_UNAVAILABLE_MESSAGE,
+  MAX_OTP_ATTEMPTS,
+  OTP_EXPIRY_MINUTES,
+  RESEND_COOLDOWN_SECONDS,
+} from '../functions/api/auth/_otpShared';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -113,7 +119,8 @@ type FetchMode =
   | 'token_invalid_scope'
   | 'profile_mismatch'
   | 'profile_forbidden'
-  | 'send_fail';
+  | 'send_fail'
+  | 'resend_testing_reject';
 let fetchMode: FetchMode = 'ok';
 let tokenCalls = 0;
 let gmailProfileCalls = 0;
@@ -122,6 +129,7 @@ let resendCalls = 0;
 let lastTokenBody = '';
 let lastGmailAuth = '';
 let lastGmailRaw = '';
+let lastResendPayload: any = null;
 
 function resetFetch(mode: FetchMode = 'ok') {
   fetchMode = mode;
@@ -132,6 +140,7 @@ function resetFetch(mode: FetchMode = 'ok') {
   lastTokenBody = '';
   lastGmailAuth = '';
   lastGmailRaw = '';
+  lastResendPayload = null;
 }
 
 const originalFetch = globalThis.fetch;
@@ -142,7 +151,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
   if (url.includes('oauth2.googleapis.com/token')) {
     tokenCalls++;
     lastTokenBody = String(init?.body || '');
-    if (fetchMode === 'token_fail') {
+    if (fetchMode === 'token_fail' || fetchMode === 'resend_testing_reject') {
       return new Response(
         JSON.stringify({
           error: 'invalid_grant',
@@ -215,6 +224,17 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
 
   if (url.includes('api.resend.com/emails')) {
     resendCalls++;
+    lastResendPayload = JSON.parse(String(init?.body || '{}'));
+    if (fetchMode === 'resend_testing_reject') {
+      return new Response(
+        JSON.stringify({
+          name: 'validation_error',
+          message:
+            'You can only send testing emails to your own email address (owner@vijayvisuals.test). To send emails to other recipients, please verify a domain at resend.com/domains',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
     return new Response(JSON.stringify({ id: 'unexpected-resend-message-id' }), { status: 200 });
   }
 
@@ -674,6 +694,110 @@ await it('source guards keep Gmail narrow and OTP security constants unchanged',
   assert.match(otpShared, /timingSafeEqual/);
   assert.match(sendSource, /audience:\s*'customer'/);
   assert.match(resendSource, /audience:\s*'customer'/);
+});
+
+await it('/api/auth/otp/send fails closed with 503 EMAIL_DELIVERY_UNAVAILABLE and accurate health diagnostics when Gmail invalid_grant and Resend testing-only both fail', async () => {
+  resetFetch('resend_testing_reject');
+  const { db, d1 } = createD1();
+  const env = {
+    ...makeGmailEnv(d1),
+    RESEND_API_KEY: 'synthetic-resend-key',
+    RESEND_FROM: 'Vijay Visuals <notifications@vijayvisuals.test>',
+  } as CloudflareEnv;
+
+  const healthRes = await healthGet(healthContext(env));
+  const health = JSON.parse(await healthRes.text());
+  assert.equal(healthRes.status, 200);
+  assert.equal(health.integrations.gmailOtp, false);
+  assert.equal(health.integrations.resendEmail, true);
+  assert.equal(health.integrations.resendOtp, false);
+  assert.equal(health.integrations.emailOtpReady, false);
+  assert.equal(health.resendProvider.customerOtpMode, 'testing_onboarding_sender_only');
+  assert.equal(health.resendProvider.verifiedDomainAllowlistCount, 0);
+
+  const sendRes = await sendOtpPost({
+    request: new Request('https://preview.example.test/api/auth/otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.10' },
+      body: JSON.stringify({
+        email: 'blocked-customer@example.invalid',
+        fullName: 'Preview Customer',
+        phone: '+919000000001',
+        purpose: 'registration',
+      }),
+    }),
+    env,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  } as PagesContext);
+
+  const payload = JSON.parse(await sendRes.text());
+  assert.equal(sendRes.status, 503);
+  assert.equal(payload.code, 'EMAIL_DELIVERY_UNAVAILABLE');
+  assert.equal(payload.error, EMAIL_DELIVERY_UNAVAILABLE_MESSAGE);
+  assert.equal(tokenCalls, 2); // health check + send attempt
+  assert.equal(resendCalls, 1);
+  assert.equal(lastResendPayload?.from, 'Store Notifications <onboarding@resend.dev>');
+
+  const otp = db
+    .prepare(`SELECT consumed_at FROM auth_email_otps WHERE email = ? ORDER BY id DESC LIMIT 1`)
+    .get('blocked-customer@example.invalid') as any;
+  assert.ok(otp?.consumed_at, 'undelivered OTP must be invalidated immediately');
+
+  const log = db
+    .prepare(`SELECT delivery_status, error_detail FROM notification_logs ORDER BY id DESC LIMIT 1`)
+    .get() as any;
+  assert.equal(log?.delivery_status, 'failed');
+  assert.match(String(log?.error_detail || ''), /invalid_grant/);
+  assert.match(String(log?.error_detail || ''), /testing emails/i);
+  assert.equal(String(log?.error_detail || '').includes(SYNTHETIC.refreshToken), false);
+});
+
+await it('/api/auth/otp/send succeeds via Resend fallback when Gmail invalid_grant fails and a verified Resend sender domain is allowlisted', async () => {
+  resetFetch('token_fail');
+  const { db, d1 } = createD1();
+  const env = {
+    ...makeGmailEnv(d1),
+    RESEND_API_KEY: 'synthetic-resend-key',
+    RESEND_FROM: 'Store Alerts <otp@verified-sender.test>',
+    RESEND_VERIFIED_SENDER_DOMAINS: 'verified-sender.test',
+  } as CloudflareEnv;
+
+  const healthRes = await healthGet(healthContext(env));
+  const health = JSON.parse(await healthRes.text());
+  assert.equal(healthRes.status, 200);
+  assert.equal(health.integrations.gmailOtp, false);
+  assert.equal(health.integrations.resendOtp, true);
+  assert.equal(health.integrations.emailOtpReady, true);
+  assert.equal(health.resendProvider.customerOtpMode, 'verified_domain');
+  assert.equal(health.resendProvider.verifiedDomainAllowlistCount, 1);
+
+  const sendRes = await sendOtpPost({
+    request: new Request('https://preview.example.test/api/auth/otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.11' },
+      body: JSON.stringify({
+        email: 'verified-fallback@example.invalid',
+        fullName: 'Verified Fallback Customer',
+        phone: '+919000000002',
+        purpose: 'registration',
+      }),
+    }),
+    env,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  } as PagesContext);
+
+  const payload = JSON.parse(await sendRes.text());
+  assert.equal(sendRes.status, 200);
+  assert.equal(payload.ok, true);
+  assert.equal(resendCalls, 1);
+  assert.equal(lastResendPayload?.from, 'Store Alerts <otp@verified-sender.test>');
+
+  const otp = db
+    .prepare(`SELECT consumed_at FROM auth_email_otps WHERE email = ? ORDER BY id DESC LIMIT 1`)
+    .get('verified-fallback@example.invalid') as any;
+  assert.equal(otp?.consumed_at, null, 'delivered OTP should remain redeemable');
 });
 
 globalThis.fetch = originalFetch;

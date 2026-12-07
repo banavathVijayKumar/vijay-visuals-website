@@ -667,15 +667,19 @@ await it('browser registration never calls signUp, shows no success before verif
   const sendFailureGuard = modalSource.indexOf('if (!otpRes.ok || !otpData.ok)');
   const verifyFailureGuard = modalSource.indexOf('if (!verifyRes.ok || !verifyData.ok)');
   const verifyScreen = modalSource.indexOf("setMode('verify_otp')");
-  const success = modalSource.indexOf('onSuccess(profile)');
-  const setCurrentUser = modalSource.indexOf('authService.setCurrentUser(profile)');
+  const signInAndVerifyCall = modalSource.indexOf('await signInAndVerifyProfile(', verifyBranch);
+  const success = modalSource.indexOf('onSuccess(profile)', verifyBranch);
 
   assert.equal(modalSource.includes('auth.signUp'), false);
   assert.match(modalSource, /purpose:\s*'registration',\s*password,/);
   assert.ok(registerBranch > 0 && registerBranch < verifyBranch);
   assert.ok(sendFailureGuard > 0 && sendFailureGuard < verifyScreen);
-  assert.ok(verifyFailureGuard > 0 && verifyFailureGuard < setCurrentUser);
-  assert.ok(verifyBranch > 0 && verifyBranch < success);
+  assert.ok(verifyFailureGuard > 0 && verifyFailureGuard < signInAndVerifyCall);
+  assert.match(
+    modalSource,
+    /async function signInAndVerifyProfile[\s\S]*authService\.setCurrentUser\(profile\)[\s\S]*onSuccess\(profile\)/
+  );
+  assert.ok(verifyBranch > 0 && signInAndVerifyCall > verifyBranch && success > verifyBranch);
   assert.equal(/cashfree|razorpay|\/api\/payments/i.test(modalSource), false);
 });
 

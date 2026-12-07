@@ -179,6 +179,40 @@ export function getCustomerOtpSender(env: CloudflareEnv): EmailSenderIdentity {
   };
 }
 
+export interface ResendProviderDiagnostics {
+  configured: boolean;
+  senderConfigured: boolean;
+  verifiedDomainAllowlistCount: number;
+  customerOtpSenderVerified: boolean;
+  customerOtpMode: 'not_configured' | 'verified_domain' | 'testing_onboarding_sender_only';
+  customerOtpReady: boolean;
+}
+
+/**
+ * Safe, non-secret readiness summary for Resend fallback and customer OTP mail.
+ * Never exposes API keys, sender email addresses, or domain names.
+ */
+export function getResendOtpDiagnostics(env: CloudflareEnv): ResendProviderDiagnostics {
+  const configured = Boolean((env.RESEND_API_KEY || '').trim());
+  const senderConfigured = Boolean((env.RESEND_FROM || '').trim());
+  const verifiedDomainAllowlistCount = configuredVerifiedDomains(env).length;
+  const customerOtpSenderVerified = getCustomerOtpSender(env).email !== NEUTRAL_CUSTOMER_SENDER_EMAIL;
+  const customerOtpMode: ResendProviderDiagnostics['customerOtpMode'] = !configured
+    ? 'not_configured'
+    : customerOtpSenderVerified
+      ? 'verified_domain'
+      : 'testing_onboarding_sender_only';
+
+  return {
+    configured,
+    senderConfigured,
+    verifiedDomainAllowlistCount,
+    customerOtpSenderVerified,
+    customerOtpMode,
+    customerOtpReady: configured && customerOtpSenderVerified,
+  };
+}
+
 function normalizeSenderDomain(raw: unknown): string {
   return String(raw || '')
     .trim()
