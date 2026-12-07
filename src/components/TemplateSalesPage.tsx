@@ -47,6 +47,10 @@ import {
 import { planCodeForTemplate, CINEBHARAT_PLAN_CODE } from '@/functions/api/_planTiers';
 import { apiFetch } from '../lib/api';
 import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPricing';
+import {
+  formatConfiguredGstLabel,
+  resolveAuthoritativeGstSnapshot,
+} from '../lib/platformGstClient';
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { CongratulationsScreen } from '../components/customer/CongratulationsScreen';
@@ -90,6 +94,7 @@ export function TemplateSalesPage({
   const [templateGstAmount, setTemplateGstAmount] = useState<number | null>(null);
   const [templateTotal, setTemplateTotal] = useState<number | null>(null);
   const [pricingLoaded, setPricingLoaded] = useState(false);
+  const [pricingError, setPricingError] = useState<string | null>(null);
 
   const template = useMemo(
     () => TEMPLATES_DATA.find((tmpl) => tmpl.id === templateId),
@@ -155,15 +160,28 @@ export function TemplateSalesPage({
       .then((data) => {
         if (!active) return;
         const pkg = data.packages.find((p) => p.code === (isCineBharat ? CINEBHARAT_PLAN_CODE : planCodeForTemplate(templateId)));
+        const gstSnapshot = resolveAuthoritativeGstSnapshot(data.gst);
         if (pkg) {
           setTemplatePrice(pkg.priceInr);
           setTemplateGstPercent(pkg.gstPercent);
           setTemplateGstAmount(pkg.gstAmountInr);
           setTemplateTotal(pkg.totalInr);
+        } else {
+          const fallbackTax = calculatePriceWithConfiguredTax({
+            basePriceInr: basePrice,
+            gstPercent: gstSnapshot.effectiveGstPercent,
+          });
+          setTemplatePrice(basePrice);
+          setTemplateGstPercent(gstSnapshot.effectiveGstPercent);
+          setTemplateGstAmount(fallbackTax.gstAmountInr);
+          setTemplateTotal(fallbackTax.finalPayableInr);
         }
+        setPricingError(null);
         setPricingLoaded(true);
       })
       .catch(() => {
+        if (!active) return;
+        setPricingError('Unable to confirm server tax rate; showing configured 0% GST.');
         setPricingLoaded(true);
       });
     return () => {
@@ -782,11 +800,19 @@ export function TemplateSalesPage({
                   <span className="text-xs text-[#8E8EA2] ml-1">one-time</span>
                 </div>
                 <p className="text-xs text-[#B8B8C8] mt-1">
-                  {translate(
-                    lang,
-                    'GST 18% calculated at checkout. Final payable shown below.',
-                    'చెకౌట్‌ನಲ್ಲಿ GST 18% లెక్కించబడుతుంది. క్రింది చివరి చెల్లింపు చూపబడుతుంది.'
-                  )}
+                  {!pricingLoaded
+                    ? translate(lang, 'Checking server GST rate…', 'సర్వర్ GST రేటును తనిఖీ చేస్తోంది…')
+                    : displayGstPercent === 0
+                      ? translate(
+                          lang,
+                          'GST 0% (Not charged). Final payable shown below.',
+                          'GST 0% (వసూలు చేయబడదు). క్రింది చివరి చెల్లింపు చూపబడుతుంది.'
+                        )
+                      : translate(
+                          lang,
+                          `GST ${displayGstPercent}% calculated at checkout. Final payable shown below.`,
+                          `చెకౌట్‌ನಲ್ಲಿ GST ${displayGstPercent}% లెక్కించబడుతుంది. క్రింది చివరి చెల్లింపు చూపబడుతుంది.`
+                        )}
                 </p>
               </div>
               <div className="mb-4 rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
@@ -795,13 +821,18 @@ export function TemplateSalesPage({
                   <span className="text-[#C5C5D6] font-mono">{formatMoney(displayPrice)}</span>
                 </div>
                 <div className="flex justify-between text-sm mb-1">
-                  <span className="text-[#A3A3B5]">GST {displayGstPercent}%</span>
+                  <span className="text-[#A3A3B5]">
+                    {formatConfiguredGstLabel(displayGstPercent, !pricingLoaded)}
+                  </span>
                   <span className="text-[#C5C5D6] font-mono">{formatMoney(displayGstAmount)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-white pt-1 border-t border-[#242433]">
                   <span>{translate(lang, 'Final Payable', 'చివరి చెల్లింపు')}</span>
                   <span className="text-[#D4AF37] font-mono">{formatMoney(displayTotal)}</span>
                 </div>
+                {pricingError && (
+                  <p className="mt-2 text-[10px] text-amber-300">{pricingError}</p>
+                )}
               </div>
               <p className="text-[10px] text-[#8E8EA2] mt-3 leading-relaxed">
                 {translate(

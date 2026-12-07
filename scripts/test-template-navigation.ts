@@ -213,7 +213,7 @@ test('TemplateSalesPage uses displayPrice/displayTotal for rendering', () => {
 
 test('TemplateSalesPage keeps GST_PERCENT as fallback constant', () => {
   const src = readSrc('src/components/TemplateSalesPage.tsx');
-  assertContains(src, 'const GST_PERCENT = 18;', 'GST_PERCENT fallback exists');
+  assertContains(src, 'const GST_PERCENT = 0;', 'GST_PERCENT fallback exists');
   assertContains(src, 'templateGstPercent !== null ? templateGstPercent : GST_PERCENT', 'uses server GST with fallback');
 });
 

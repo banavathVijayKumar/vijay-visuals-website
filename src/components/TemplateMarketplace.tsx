@@ -32,6 +32,12 @@ import {
 } from '../lib/templatePricing';
 import { getTemplatePackage, APPROVED_PACKAGE_CODES, TEMPLATE_PACKAGE_ASSIGNMENTS } from '../lib/templatePackageMapping';
 import { formatInr } from '../lib/customerPricing';
+import { useAuth } from '../hooks/useAuth';
+import {
+  computeConfiguredPriceTotals,
+  formatConfiguredGstLabel,
+  useAuthoritativeGst,
+} from '../lib/platformGstClient';
 import type { PlatformPlanRecord } from '../types/platform';
 
 interface TemplateMarketplaceProps {
@@ -63,18 +69,16 @@ function getPackageName(templateId: string): string {
   return APPROVED_PACKAGE_CODES[assignment.packageCode]?.name || '—';
 }
 
+function getPackageBasePrice(templateId: string): number {
+  const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
+  if (!assignment) return 0;
+  return APPROVED_PACKAGE_CODES[assignment.packageCode].price;
+}
+
 function getPackagePrice(templateId: string): string {
   const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
   if (!assignment) return '—';
   return formatInr(APPROVED_PACKAGE_CODES[assignment.packageCode].price);
-}
-
-function getFinalPrice(templateId: string): string {
-  const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
-  if (!assignment) return '—';
-  const base = APPROVED_PACKAGE_CODES[assignment.packageCode].price;
-  const gst = Math.round((base * 18) / 100);
-  return formatInr(base + gst);
 }
 
 function navigateToTemplateSales(templateId: string): void {
@@ -103,6 +107,8 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   onNotify,
 }) => {
   const t = getI18n(lang);
+  const { supabaseUser } = useAuth();
+  const gst = useAuthoritativeGst();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState<SortMode>('featured');
@@ -128,6 +134,14 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
       sessionStorage.removeItem('vv_marketplace_category');
       sessionStorage.removeItem('vv_marketplace_template');
     } catch {}
+    if (!supabaseUser) {
+      setOwnedTemplatePlanCodes(new Set());
+      setOwnedTemplatesLoaded(true);
+      return () => {
+        active = false;
+      };
+    }
+
     apiFetch<{ ok: boolean; ownedPlanCodes: string[]; count: number }>(
       '/api/customer/template-purchases',
       { method: 'GET' }
@@ -143,7 +157,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [supabaseUser]);
 
   const filteredTemplates = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -322,7 +336,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 </div>
                 <div className="flex justify-between gap-3 text-[10px] text-[#8E8EA2]">
                   <dt>Applicable GST</dt>
-                  <dd className="text-right">Calculated at checkout (18%) · Final ₹10,619</dd>
+                  <dd className="text-right">
+                    {gst.loading
+                      ? 'Confirming server rate…'
+                      : `${formatConfiguredGstLabel(gst.effectiveGstPercent)} · Final ${formatInr(
+                          computeConfiguredPriceTotals(8999, gst.effectiveGstPercent).finalPayableInr
+                        )}`}
+                  </dd>
                 </div>
                 <div className="mt-2 text-[10px] text-[#858599]">
                   Standalone template purchase — does not include a website package, domain, hosting or ongoing maintenance.
@@ -463,12 +483,26 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                           <span className="text-sm font-bold text-[#D4AF37]">
                             {getPackagePrice(template.id)}
                           </span>
-                          <span className="text-[9px] text-[#8E8EA2] ml-1">+ GST 18%</span>
+                          <span className="text-[9px] text-[#8E8EA2] ml-1">
+                            + {formatConfiguredGstLabel(gst.effectiveGstPercent, gst.loading)}
+                          </span>
                         </div>
                         <div className="flex items-baseline justify-between gap-2 text-[9px] text-[#8E8EA2]">
                           <span>Final payable</span>
-                          <span className="text-[#C5C5D6]">{getFinalPrice(template.id)}</span>
+                          <span className="text-[#C5C5D6]">
+                            {gst.loading
+                              ? 'Confirming…'
+                              : formatInr(
+                                  computeConfiguredPriceTotals(
+                                    getPackageBasePrice(template.id),
+                                    gst.effectiveGstPercent
+                                  ).finalPayableInr
+                                )}
+                          </span>
                         </div>
+                        {gst.error && (
+                          <p className="mt-1 text-[9px] text-amber-300">{gst.error}</p>
+                        )}
                       </div>
                       <div className="grid grid-cols-2 gap-2 mt-3">
                         <button

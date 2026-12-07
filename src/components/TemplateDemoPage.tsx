@@ -28,6 +28,11 @@ import {
   X,
 } from 'lucide-react';
 import { formatMoneyFromInr } from '../data/content';
+import {
+  computeConfiguredPriceTotals,
+  formatConfiguredGstLabel,
+  useAuthoritativeGst,
+} from '../lib/platformGstClient';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE, type TemplateVisual } from '../lib/templateVisuals';
 import { TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
 
@@ -110,9 +115,10 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
   const categories = ['all', ...new Set(products.map((p) => p.category))];
   const filteredProducts = activeCategory === 'all' ? products : products.filter((p) => p.category === activeCategory);
 
+  const gst = useAuthoritativeGst();
   const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const gstAmount = Math.round(subtotal * 0.18);
-  const totalAmount = subtotal + gstAmount;
+  const { gstAmountInr: gstAmount, finalPayableInr: totalAmount } =
+    computeConfiguredPriceTotals(subtotal, gst.effectiveGstPercent);
 
   const addToCart = useCallback((product: DemoProduct) => {
     setCart((prev) => {
@@ -469,8 +475,12 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                             <span className="text-white font-semibold">{formatPriceINR(subtotal)}</span>
                           </div>
                           <div className="flex justify-between text-sm">
-                            <span className="text-[#B8B8C8]">GST (18%)</span>
-                            <span className="text-white font-semibold">+{formatPriceINR(gstAmount)}</span>
+                            <span className="text-[#B8B8C8]">
+                              {formatConfiguredGstLabel(gst.effectiveGstPercent, gst.loading)}
+                            </span>
+                            <span className="text-white font-semibold">
+                              {gst.effectiveGstPercent > 0 ? `+${formatPriceINR(gstAmount)}` : formatPriceINR(0)}
+                            </span>
                           </div>
                           <div className="flex justify-between text-sm font-bold border-t border-[#242433] pt-2">
                             <span className="text-white">Total</span>
@@ -562,9 +572,16 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                           <span className="text-white">{formatPriceINR(subtotal)}</span>
                         </div>
                         <div className="flex justify-between text-sm mb-2">
-                          <span className="text-[#B8B8C8]">GST (18%)</span>
-                          <span className="text-white">+{formatPriceINR(gstAmount)}</span>
+                          <span className="text-[#B8B8C8]">
+                            {formatConfiguredGstLabel(gst.effectiveGstPercent, gst.loading)}
+                          </span>
+                          <span className="text-white">
+                            {gst.effectiveGstPercent > 0 ? `+${formatPriceINR(gstAmount)}` : formatPriceINR(0)}
+                          </span>
                         </div>
+                        {gst.error && (
+                          <p className="text-[10px] text-amber-300 mb-2">{gst.error}</p>
+                        )}
                         <div className="flex justify-between text-sm font-bold border-t border-[#242433] pt-2">
                           <span className="text-white">Total</span>
                           <span className="demo-accent-text">{formatPriceINR(totalAmount)}</span>

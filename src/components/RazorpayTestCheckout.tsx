@@ -2,7 +2,8 @@
 // The browser never supplies an amount: the server-created order is the only
 // source for the displayed GST breakdown and the Checkout.js amount.
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, CreditCard, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, CreditCard, Loader2, Lock } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 import { formatInr } from '../lib/customerPricing';
 import {
   fetchRazorpayPreviewConfig,
@@ -59,6 +60,8 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   disabledReason,
   onVerified,
 }) => {
+  const { supabaseUser, profile, loading: authLoading, openAuthModal } = useAuth();
+  const isAuthenticated = Boolean(supabaseUser && profile);
   const [status, setStatus] = useState<CheckoutStatus>('checking');
   const [availability, setAvailability] = useState<RazorPayPreviewConfig | null>(null);
   const [order, setOrder] = useState<RazorpayServerOrder | null>(null);
@@ -87,6 +90,13 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         active = false;
       };
     }
+    if (authLoading || !isAuthenticated) {
+      setAvailability(null);
+      setStatus(authLoading ? 'checking' : 'idle');
+      return () => {
+        active = false;
+      };
+    }
 
     setStatus('checking');
     fetchRazorpayPreviewConfig()
@@ -105,11 +115,11 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     return () => {
       active = false;
     };
-  }, [disabled, disabledReason, planCode, websiteId]);
+  }, [disabled, disabledReason, planCode, websiteId, authLoading, isAuthenticated]);
 
   const handlePrepare = async () => {
-    // Defense in depth: the server also refuses the order while blocked.
-    if (disabled) return;
+    // Defense in depth: signed-out or disabled visitors never create server orders.
+    if (disabled || authLoading || !isAuthenticated) return;
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
@@ -177,6 +187,35 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         <p className="font-semibold text-[#C5C5D6]">Razorpay Test Mode is not available here</p>
         <p className="mt-1">{disabledReason || error || 'This is available only in the authorized Preview environment.'}</p>
       </div>
+    );
+  }
+
+  if (!authLoading && !isAuthenticated) {
+    return (
+      <section
+        aria-label="Sign in required for Razorpay Test Mode checkout"
+        data-testid="razorpay-signin-required"
+        className="rounded-lg border border-[#D4AF37]/35 bg-[#15120A]/60 p-3 space-y-2.5"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-[#D4AF37]">
+              Sign in required · Preview Razorpay Test Mode
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#C5C5D6]">
+              Please sign in with a verified customer account to review your order and proceed to Razorpay Test checkout.
+            </p>
+          </div>
+          <Lock className="h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
+        </div>
+        <button
+          type="button"
+          onClick={() => openAuthModal('signin')}
+          className="flex w-full items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-3 py-2.5 text-xs font-bold text-[#08080A] hover:opacity-95"
+        >
+          Sign In to Continue Checkout
+        </button>
+      </section>
     );
   }
 
