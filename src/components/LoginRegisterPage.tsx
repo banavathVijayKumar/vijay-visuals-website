@@ -12,7 +12,7 @@ interface LoginRegisterPageProps {
 export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) {
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
-  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
   const { supabaseUser, profile, isPlatformOwner, loading, handleSupabaseAuthSuccess } = useAuth();
   const [signedInRole, setSignedInRole] = useState<string | null>(null);
 
@@ -87,7 +87,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
 
         <div className="mt-6 text-center">
           <p className="text-xs text-[#6B6B84]">
-            Both email OTP and SMS OTP verification are required before checkout.
+            Email OTP verification is required to register and verify your customer account.
           </p>
         </div>
 

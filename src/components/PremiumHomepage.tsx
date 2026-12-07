@@ -504,7 +504,7 @@ export function PremiumHomepage({
             {[
               { step: 1, title: 'Browse', desc: 'Explore templates, categories and packages on our marketplace.', icon: <Globe className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 2, title: 'Preview', desc: 'Open any template to see its design, features and exact price.', icon: <Eye className="w-5 h-5 text-[#D4AF37]" /> },
-              { step: 3, title: 'Register', desc: 'Sign up with email OTP and SMS OTP verification.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
+              { step: 3, title: 'Register', desc: 'Sign up and verify your account with email OTP.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 4, title: 'Purchase', desc: 'Pay securely through the configured payment flow. Every payment is verified server-side.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 5, title: 'Publish', desc: 'Activate your entitlement, edit features, preview and publish.', icon: <Rocket className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item) => (

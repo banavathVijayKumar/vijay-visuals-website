@@ -513,6 +513,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       phone,
       role: effectiveRole,
       emailVerified: true,
+      phoneVerified: false,
       authProvider: supabaseUserId ? 'supabase' : 'email_otp',
       provisioningCreated,
     },

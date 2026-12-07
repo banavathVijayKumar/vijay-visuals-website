@@ -27,9 +27,9 @@ const STEPS = [
   {
     step: 3,
     title: 'Register & Verify',
-    te: 'రిజిస్టర్ అవ్వం మరియు telِзываండి',
-    desc: 'Sign up with your email and phone. Complete both email OTP and SMS OTP verification before checkout.',
-    teDesc: 'మీ ఇమెయిల్ మరియు ఫోన్‌తో సైన్ అప్ అవ్వండి. చెకౌట్‌కు ముందు ఇమెయిల్ OTP మరియు SMS OTP రెండింటిలు పూర్తి చేసి telِ将军.',
+    te: 'రిజిస్టర్ అవ్వండి మరియు ధృవీకరించండి',
+    desc: 'Sign up with your name, email, and contact mobile number. Verify your email with a 6-digit OTP before checkout.',
+    teDesc: 'మీ పేరు, ఇమెయిల్ మరియు మొబైల్ నంబర్‌తో సైన్ అప్ అవ్వండి. చెకౌట్‌కు ముందు 6-అంకెల ఇమెయిల్ OTP ధృవీకరణను పూర్తి చేయండి.',
     icon: <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />,
   },
   {

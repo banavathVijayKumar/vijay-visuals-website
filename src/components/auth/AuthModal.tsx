@@ -25,7 +25,111 @@ import { VijayVisualsLogo } from '../VijayVisualsLogo';
 const EMAIL_DELIVERY_UNAVAILABLE_MESSAGE =
   'Email verification is temporarily unavailable. Your account has not been created. Please try again later.';
 
-export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
+export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
+
+async function signInAndVerifyProfile(params: {
+  email: string;
+  password: string;
+  fallbackFullName: string;
+  fallbackPhone: string;
+  defaultRole?: UserRole;
+  emailVerifiedOverride?: boolean;
+  onSuccess: (user: UserProfile) => void | Promise<void>;
+  onClose: () => void;
+}): Promise<void> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const client = await initSupabaseClient();
+  if (!client) {
+    // Never accept an offline local identity: every authenticated customer
+    // endpoint requires a verified Supabase session.
+    const initFailure = getLastSupabaseInitFailure();
+    throw new SignInFlowError(initFailure === 'network' ? 'network_error' : 'config_error');
+  }
+
+  const { data: signInData, error: signInError } = await client.auth.signInWithPassword({
+    email: cleanEmail,
+    password: params.password,
+  });
+  if (signInError) throw signInError;
+
+  const { data: sessionData, error: sessionError } = await client.auth.getSession();
+  const session = sessionData.session || signInData?.session;
+  if (sessionError || !session?.user || !session?.access_token) {
+    throw new SignInFlowError('session_persistence_failed');
+  }
+
+  // Resolve authoritative account status, role, and identity from /api/me
+  // before completing login.
+  let meRes: Response;
+  try {
+    meRes = await fetch('/api/me', {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      cache: 'no-store',
+    });
+  } catch {
+    await client.auth.signOut().catch(() => {});
+    throw new SignInFlowError('network_error');
+  }
+
+  const meContentType = (meRes.headers.get('content-type') || '').toLowerCase();
+  if (meRes.status === 403) {
+    await client.auth.signOut().catch(() => {});
+    throw new SignInFlowError('account_disabled', 403);
+  }
+  if (!meRes.ok || !meContentType.includes('application/json')) {
+    await client.auth.signOut().catch(() => {});
+    throw new SignInFlowError('profile_lookup_failed', meRes.status);
+  }
+
+  const mePayload = (await meRes.json()) as {
+    isPlatformOwner?: boolean;
+    user?: {
+      id?: string;
+      email?: string;
+      name?: string;
+      phone?: string;
+      role?: string;
+      emailVerified?: boolean;
+    };
+  };
+
+  if (!mePayload?.user) {
+    await client.auth.signOut().catch(() => {});
+    throw new SignInFlowError('profile_lookup_failed');
+  }
+
+  const serverRole = String(mePayload.user.role || '').trim();
+  const role = (
+    mePayload.isPlatformOwner
+      ? 'platform_owner'
+      : serverRole || params.defaultRole || 'customer'
+  ) as UserRole;
+  const profileName = String(
+    mePayload.user.name || session.user.user_metadata?.full_name || params.fallbackFullName || 'Customer'
+  );
+
+  const profile: UserProfile = {
+    id: String(mePayload.user.id || session.user.id),
+    email: String(mePayload.user.email || session.user.email || cleanEmail),
+    full_name: profileName,
+    phone: String(mePayload.user.phone || session.user.user_metadata?.phone || params.fallbackPhone || ''),
+    role,
+    status: 'active',
+    email_verified: Boolean(
+      params.emailVerifiedOverride || mePayload.user.emailVerified || session.user.email_confirmed_at
+    ),
+    phone_verified: false,
+    created_at: session.user.created_at || new Date().toISOString(),
+  };
+
+  authService.setCurrentUser(profile);
+  await params.onSuccess(profile);
+  params.onClose();
+}
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -152,7 +256,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Auto-focus first input when entering OTP verification screen
   useEffect(() => {
-    if (mode === 'verify_otp' || mode === 'verify_phone' || mode === 'verify_bo_email' || mode === 'verify_bo_sms') {
+    if (mode === 'verify_otp' || mode === 'verify_bo_email' || mode === 'verify_bo_sms') {
       setTimeout(() => {
         otpInputsRef.current[0]?.focus();
       }, 100);
@@ -265,7 +369,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify({
           phone: phone.trim(),
           email: email.trim().toLowerCase(),
-          purpose: mode === 'verify_bo_sms' ? 'bo_registration' : 'registration',
+          purpose: 'bo_registration',
           ...(boRegistrationSessionId ? { registrationSessionId: boRegistrationSessionId } : {}),
         }),
       });
@@ -444,7 +548,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
-      // 4. Verify 6-Digit Email OTP
+      // 4. Verify 6-Digit Email OTP and complete Email-OTP-only customer registration
       if (mode === 'verify_otp') {
         const enteredOtp = otpDigits.join('');
         if (enteredOtp.length !== 6) {
@@ -478,107 +582,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
-        // Email OTP verified. Now require SMS OTP verification before creating the account.
-        const smsRes = await fetch('/api/auth/sms/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone: phone.trim(),
-            fullName: fullName.trim(),
-            email: email.trim().toLowerCase(),
-            purpose: 'registration',
-          }),
-        });
-
-        const smsData = (await smsRes.json().catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-          cooldownSeconds?: number;
-          message?: string;
-        };
-
-        if (!smsRes.ok || !smsData.ok) {
-          setError(
-            smsData.error || 'Failed to dispatch SMS verification code. Please try again.'
-          );
-          return;
-        }
-
-        setMode('verify_phone');
-        setSmsOtpCooldown(smsData.cooldownSeconds || 60);
-        setOtpDigits(['', '', '', '', '', '']);
-        setInfo(`A 6-digit verification code has been sent to ${phone}. Please enter it to complete your account.`);
-        return;
-      }
-
-      // 6. Verify SMS OTP for phone verification, then complete account creation
-      if (mode === 'verify_phone') {
-        const enteredOtp = otpDigits.join('');
-        if (enteredOtp.length !== 6) {
-          setError('Please enter all 6 digits of your SMS verification code.');
-          return;
-        }
-
-        const smsVerifyRes = await fetch('/api/auth/sms/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone: phone.trim(),
-            otp: enteredOtp,
-            purpose: 'registration',
-          }),
-        });
-
-        const smsVerifyData = (await smsVerifyRes.json().catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-        };
-
-        if (!smsVerifyRes.ok || !smsVerifyData.ok) {
-          setError(
-            smsVerifyData.error || 'Invalid SMS verification code. Please check and try again.'
-          );
-          return;
-        }
-
-        // SMS OTP verified. Now create the Supabase account and sign in.
-        const client = await initSupabaseClient();
-        if (!client) {
-          throw new Error('Account service is unavailable. Please try again later.');
-        }
-
-        const { error: signInError } = await client.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
+        // Email OTP verified and Supabase/D1 account provisioned server-side.
+        // Complete customer sign-in immediately without mandatory SMS verification.
+        await signInAndVerifyProfile({
+          email,
           password,
+          fallbackFullName: fullName.trim(),
+          fallbackPhone: phone.trim(),
+          defaultRole: 'customer',
+          emailVerifiedOverride: true,
+          onSuccess,
+          onClose,
         });
-        if (signInError) {
-          throw new Error('Your secure session could not be created. Please sign in again.');
-        }
-
-        const { data: sessionData } = await client.auth.getSession();
-        const activeSession = sessionData.session;
-        if (!activeSession?.user?.id) {
-          throw new Error('Your secure session could not be created. Please sign in again.');
-        }
-        const supabaseUserId = activeSession.user.id;
-
-        // Server-verified role only. A client-selected default is a preference,
-        // never a grant; privileged roles are assigned server-side after review.
-        const role: UserRole = 'customer';
-        const profile: UserProfile = {
-          id: supabaseUserId,
-          email: email.trim().toLowerCase(),
-          full_name: fullName.trim() || 'Customer',
-          phone: phone.trim(),
-          role,
-          status: 'active',
-          email_verified: true,
-          created_at: new Date().toISOString(),
-        };
-
-        authService.setCurrentUser(profile);
-        onSuccess(profile);
-        onClose();
         return;
       }
 
@@ -859,93 +874,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
 
       // 5. Sign In
-      const client = await initSupabaseClient();
-      if (!client) {
-        // Never accept an offline local identity: every authenticated customer
-        // endpoint requires a verified Supabase session.
-        const initFailure = getLastSupabaseInitFailure();
-        throw new SignInFlowError(initFailure === 'network' ? 'network_error' : 'config_error');
-      }
-
-      const { data: signInData, error: signInError } = await client.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
+      await signInAndVerifyProfile({
+        email,
         password,
+        fallbackFullName: fullName,
+        fallbackPhone: phone,
+        defaultRole,
+        onSuccess,
+        onClose,
       });
-      if (signInError) throw signInError;
-
-      const { data: sessionData, error: sessionError } = await client.auth.getSession();
-      const session = sessionData.session || signInData?.session;
-      if (sessionError || !session?.user || !session?.access_token) {
-        throw new SignInFlowError('session_persistence_failed');
-      }
-
-      // Resolve authoritative account status, role, and identity from /api/me
-      // before completing login.
-      let meRes: Response;
-      try {
-        meRes = await fetch('/api/me', {
-          method: 'GET',
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          cache: 'no-store',
-        });
-      } catch {
-        await client.auth.signOut().catch(() => {});
-        throw new SignInFlowError('network_error');
-      }
-
-      const meContentType = (meRes.headers.get('content-type') || '').toLowerCase();
-      if (meRes.status === 403) {
-        await client.auth.signOut().catch(() => {});
-        throw new SignInFlowError('account_disabled', 403);
-      }
-      if (!meRes.ok || !meContentType.includes('application/json')) {
-        await client.auth.signOut().catch(() => {});
-        throw new SignInFlowError('profile_lookup_failed', meRes.status);
-      }
-
-      const mePayload = (await meRes.json()) as {
-        isPlatformOwner?: boolean;
-        user?: {
-          id?: string;
-          email?: string;
-          name?: string;
-          phone?: string;
-          role?: string;
-        };
-      };
-
-      if (!mePayload?.user) {
-        await client.auth.signOut().catch(() => {});
-        throw new SignInFlowError('profile_lookup_failed');
-      }
-
-      const serverRole = String(mePayload.user.role || '').trim();
-      const role = (
-        mePayload.isPlatformOwner
-          ? 'platform_owner'
-          : serverRole || defaultRole || 'customer'
-      ) as UserRole;
-      const profileName = String(
-        mePayload.user.name || session.user.user_metadata?.full_name || fullName || 'Customer'
-      );
-
-      const profile: UserProfile = {
-        id: String(mePayload.user.id || session.user.id),
-        email: String(mePayload.user.email || session.user.email || email.trim().toLowerCase()),
-        full_name: profileName,
-        phone: String(mePayload.user.phone || session.user.user_metadata?.phone || phone || ''),
-        role,
-        status: 'active',
-        email_verified: Boolean(session.user.email_confirmed_at),
-        created_at: session.user.created_at || new Date().toISOString(),
-      };
-
-      authService.setCurrentUser(profile);
-      await onSuccess(profile);
-      onClose();
     } catch (err) {
       // Show safe, category-specific guidance without leaking raw tokens, keys, or secrets.
       setError(mapSignInError(err));
@@ -957,21 +894,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const heading =
     mode === 'verify_otp'
       ? 'Verify Your Email'
-      : mode === 'verify_phone'
-        ? 'Verify Your Mobile'
-        : mode === 'verify_bo_email'
-          ? 'Verify Business Owner Email'
-          : mode === 'verify_bo_sms'
-            ? 'Verify Business Owner Mobile'
-            : mode === 'register_bo'
-              ? 'Register as Business Owner'
-              : mode === 'register'
-                ? 'Create Your Account'
-                : mode === 'forgot'
-                  ? 'Recover Your Password'
-                  : mode === 'reset_password'
-                    ? 'Set New Password'
-                    : 'Welcome Back';
+      : mode === 'verify_bo_email'
+        ? 'Verify Business Owner Email'
+        : mode === 'verify_bo_sms'
+          ? 'Verify Business Owner Mobile'
+          : mode === 'register_bo'
+            ? 'Register as Business Owner'
+            : mode === 'register'
+              ? 'Create Your Account'
+              : mode === 'forgot'
+                ? 'Recover Your Password'
+                : mode === 'reset_password'
+                  ? 'Set New Password'
+                  : 'Welcome Back';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1151,16 +1086,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {busy ? 'Verifying Code…' : 'Verify Email'}
             </button>
           </div>
-        ) : mode === 'verify_phone' || mode === 'verify_bo_sms' ? (
+        ) : mode === 'verify_bo_sms' ? (
           <div className="space-y-4 py-2">
             <div className="text-center">
               <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
                 <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
               </div>
               <p className="text-xs text-[#CCCCCC] leading-relaxed">
-                {mode === 'verify_bo_sms'
-                  ? 'Enter the 6-digit SMS verification code dispatched to your mobile:'
-                  : 'Enter the 6-digit verification code dispatched to your mobile:'}
+                Enter the 6-digit SMS verification code dispatched to your mobile:
               </p>
               <p className="text-xs font-bold text-white mt-0.5">{phone}</p>
             </div>
@@ -1187,23 +1120,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-[11px] pt-1">
-              {mode === 'verify_bo_sms' ? (
-                <button
-                  type="button"
-                  onClick={() => switchMode('verify_bo_email')}
-                  className="flex items-center gap-1 text-[#868698] hover:text-white"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => switchMode('verify_otp')}
-                  className="flex items-center gap-1 text-[#868698] hover:text-white"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Back
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => switchMode('verify_bo_email')}
+                className="flex items-center gap-1 text-[#868698] hover:text-white"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back
+              </button>
 
               <div>
                 {smsOtpCooldown > 0 ? (
@@ -1228,7 +1151,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="submit"
               className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
             >
-              {busy ? 'Verifying Code…' : mode === 'verify_bo_sms' ? 'Verify Mobile' : 'Verify & Complete Account'}
+              {busy ? 'Verifying Code…' : 'Verify Mobile'}
             </button>
           </div>
         ) : (
@@ -1249,7 +1172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   </label>
                   <label className="block text-[11px] text-[#B0B0C0]">
-                    Mobile Number
+                    Contact Mobile Number
                     <div className="relative mt-1">
                       <Phone className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
                       <input
@@ -1297,7 +1220,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   </label>
                   <label className="block text-[11px] text-[#B0B0C0]">
-                    Mobile Number
+                    Contact Mobile Number
                     <div className="relative mt-1">
                       <Phone className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
                       <input

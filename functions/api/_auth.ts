@@ -28,6 +28,7 @@ export interface AuthenticatedUser {
   authSubject: string;
   email: string;
   fullName: string;
+  phone?: string;
   supabaseRole: string;
   platformRole: PlatformRole;
   /** True only from the verified singleton D1 platform_owner row. */
@@ -131,7 +132,7 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
     id?: string;
     email?: string;
     email_confirmed_at?: string | null;
-    user_metadata?: { full_name?: string; name?: string };
+    user_metadata?: { full_name?: string; name?: string; phone?: string };
   };
   try {
     const userRes = await fetch(`${supa.url}/auth/v1/user`, {
@@ -334,6 +335,7 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
       authSubject: supaUser.id,
       email: supaUser.email || '',
       fullName: fullName || supaUser.email || 'User',
+      phone: String(supaUser.user_metadata?.phone || ''),
       supabaseRole: profileRole,
       platformRole: finalPlatformRole,
       isOwner: finalPlatformRole === 'platform_owner',

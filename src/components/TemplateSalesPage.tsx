@@ -1058,8 +1058,8 @@ export function TemplateSalesPage({
                 <p className="text-xs text-[#A3A3B5] mb-4">
                   {translate(
                     lang,
-                    'Register or sign in. Verify both email OTP and mobile SMS OTP. Then complete secure checkout.',
-                    'మీ ఆరోగ్య దృష్టికోण నిర్ధారించుకోండి. ఇమెయిల్ OTP మరియు మొబైల్ SMS OTP రెండూ ధృవీకరించండి. తర్వాత సురక్షిత చెకౌట్‌ను పూర్తి చేయండి.'
+                    'Register or sign in with your verified email OTP account. Then complete secure checkout.',
+                    'మీ ధృవీకరించిన ఇమెయిల్ OTP ఖాతాతో నమోదు చేసుకోండి లేదా సైన్ ఇన్ చేయండి. తర్వాత సురక్షిత చెకౌట్‌ను పూర్తి చేయండి.'
                   )}
                 </p>
               {assignment && !isCineBharat && (
