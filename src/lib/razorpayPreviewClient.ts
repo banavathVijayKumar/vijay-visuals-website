@@ -255,40 +255,99 @@ function getBrowserCheckoutConstructor(): RazorpayCheckoutConstructor | undefine
   return (window as RazorpayWindow).Razorpay;
 }
 
-export function loadRazorpayCheckoutScript(doc: Document | undefined = typeof document === 'undefined' ? undefined : document): Promise<void> {
+const DEFAULT_CHECKOUT_SCRIPT_TIMEOUT_MS = 15000;
+const inFlightCheckoutScriptLoads = new WeakMap<Document, Promise<void>>();
+
+export interface LoadRazorpayCheckoutScriptOptions {
+  timeoutMs?: number;
+}
+
+/**
+ * Loads the official Razorpay Checkout.js script with timeout, deduplicated
+ * in-flight promise, and cleanup on failure so retries never reuse a failed
+ * script tag or cached rejected promise.
+ */
+export function loadRazorpayCheckoutScript(
+  doc: Document | undefined = typeof document === 'undefined' ? undefined : document,
+  options?: LoadRazorpayCheckoutScriptOptions
+): Promise<void> {
   if (getBrowserCheckoutConstructor()) return Promise.resolve();
   if (!doc) {
     return Promise.reject(new Error('Razorpay Checkout.js can only be loaded in a browser.'));
   }
 
+  const activeLoad = inFlightCheckoutScriptLoads.get(doc);
+  if (activeLoad) return activeLoad;
+
   const existing = Array.from(doc.querySelectorAll('script')).find(
     (script) => script.src === RAZORPAY_CHECKOUT_SCRIPT_URL
   ) as HTMLScriptElement | undefined;
-  if (existing?.dataset.vvLoaded === 'true') return Promise.resolve();
+  if (
+    existing?.dataset.vvLoaded === 'true' &&
+    (typeof window === 'undefined' || Boolean(getBrowserCheckoutConstructor()))
+  ) {
+    return Promise.resolve();
+  }
+  if (existing) {
+    // Never reuse a failed or incomplete script element across retries.
+    existing.remove?.();
+  }
 
-  return new Promise<void>((resolve, reject) => {
-    const script = existing || doc.createElement('script');
-    const settle = (error?: Error) => {
-      if (!error) script.dataset.vvLoaded = 'true';
+  const timeoutMs =
+    typeof options?.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DEFAULT_CHECKOUT_SCRIPT_TIMEOUT_MS;
+
+  const loadPromise = new Promise<void>((resolve, reject) => {
+    const script = doc.createElement('script');
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
       script.removeEventListener('load', onLoad);
       script.removeEventListener('error', onError);
-      if (error) reject(error);
-      else resolve();
+      if (inFlightCheckoutScriptLoads.get(doc) === loadPromise) {
+        inFlightCheckoutScriptLoads.delete(doc);
+      }
     };
+
+    const settle = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (error) {
+        script.dataset.vvFailed = 'true';
+        script.remove?.();
+        reject(error);
+        return;
+      }
+      script.dataset.vvLoaded = 'true';
+      resolve();
+    };
+
     const onLoad = () => settle();
     const onError = () => settle(new Error('Unable to load the official Razorpay Checkout.js script.'));
 
+    timer = setTimeout(() => {
+      settle(new Error('Timed out while loading the official Razorpay Checkout.js script.'));
+    }, timeoutMs);
+
     script.addEventListener('load', onLoad);
     script.addEventListener('error', onError);
-    if (!existing) {
-      script.src = RAZORPAY_CHECKOUT_SCRIPT_URL;
-      script.async = true;
-      script.crossOrigin = 'anonymous';
-      script.referrerPolicy = 'no-referrer';
-      script.dataset.vvRazorpayPreview = 'test';
-      doc.head.appendChild(script);
-    }
+    script.src = RAZORPAY_CHECKOUT_SCRIPT_URL;
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.referrerPolicy = 'no-referrer';
+    script.dataset.vvRazorpayPreview = 'test';
+    doc.head.appendChild(script);
   });
+
+  inFlightCheckoutScriptLoads.set(doc, loadPromise);
+  return loadPromise;
 }
 
 export interface PreparedRazorpayTestCheckout {

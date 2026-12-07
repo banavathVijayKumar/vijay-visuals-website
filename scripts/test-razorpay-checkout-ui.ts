@@ -14,6 +14,7 @@ import {
   isPreviewLikeHost,
   isPreviewTestConfig,
   isUsableRazorpayServerOrder,
+  loadRazorpayCheckoutScript,
   prepareRazorpayTestCheckout,
   RAZORPAY_CHECKOUT_SCRIPT_URL,
   RazorpayCheckoutDismissedError,
@@ -469,12 +470,113 @@ async function main(): Promise<void> {
     assert.ok(!createOrderApi.includes('RAZORPAY_WEBHOOK_SECRET,'));
   });
 
-  await it('both runtimes allow only official Razorpay Checkout and API origins', () => {
-    for (const source of [serverHeaders, edgeHeaders]) {
+  await it('all runtimes including public/_headers allow official Razorpay Checkout and API origins', () => {
+    const publicHeaders = read('public/_headers');
+    for (const source of [serverHeaders, edgeHeaders, publicHeaders]) {
       assert.ok(source.includes('https://checkout.razorpay.com'));
       assert.ok(source.includes('https://api.razorpay.com'));
     }
+    const cspLine =
+      publicHeaders
+        .split(/\r?\n/)
+        .find((line) => line.trim().startsWith('Content-Security-Policy:')) || '';
+    assert.match(cspLine, /script-src[^;]*https:\/\/checkout\.razorpay\.com/);
+    assert.match(cspLine, /connect-src[^;]*https:\/\/checkout\.razorpay\.com/);
+    assert.match(cspLine, /connect-src[^;]*https:\/\/api\.razorpay\.com/);
+    assert.match(cspLine, /frame-src[^;]*https:\/\/checkout\.razorpay\.com/);
     assert.ok(edgeHeaders.includes('Preview Razorpay Test'));
+  });
+
+  await it('Checkout.js script loader handles load, error without caching failure, timeout, and retry', async () => {
+    class MockScriptEl {
+      src = '';
+      async = false;
+      crossOrigin: string | null = null;
+      referrerPolicy = '';
+      dataset: Record<string, string> = {};
+      listeners: Record<string, Array<() => void>> = {};
+      removed = false;
+
+      addEventListener(type: string, fn: () => void) {
+        (this.listeners[type] ||= []).push(fn);
+      }
+      removeEventListener(type: string, fn: () => void) {
+        this.listeners[type] = (this.listeners[type] || []).filter((cb) => cb !== fn);
+      }
+      dispatch(type: string) {
+        for (const cb of [...(this.listeners[type] || [])]) cb();
+      }
+      remove() {
+        this.removed = true;
+        doc.scriptsList = doc.scriptsList.filter((s) => s !== this);
+      }
+    }
+
+    const doc = {
+      scriptsList: [] as MockScriptEl[],
+      head: {
+        appendChild(el: MockScriptEl) {
+          doc.scriptsList.push(el);
+          return el;
+        },
+      },
+      createElement(_tag: string) {
+        return new MockScriptEl();
+      },
+      querySelectorAll(_sel: string) {
+        return doc.scriptsList;
+      },
+    };
+
+    // 1. Error rejects cleanly, removes dead tag, and does NOT cache failure.
+    const firstAttempt = loadRazorpayCheckoutScript(doc as unknown as Document, { timeoutMs: 200 });
+    assert.equal(doc.scriptsList.length, 1);
+    const failedEl = doc.scriptsList[0];
+    assert.equal(failedEl.src, RAZORPAY_CHECKOUT_SCRIPT_URL);
+    failedEl.dispatch('error');
+    await assert.rejects(firstAttempt, /Unable to load the official Razorpay Checkout\.js script/);
+    assert.equal(failedEl.removed, true);
+    assert.equal(doc.scriptsList.length, 0);
+
+    // 2. Timeout rejects cleanly, removes stalled tag, and does NOT cache timeout failure.
+    const timeoutAttempt = loadRazorpayCheckoutScript(doc as unknown as Document, { timeoutMs: 15 });
+    assert.equal(doc.scriptsList.length, 1);
+    const timedOutEl = doc.scriptsList[0];
+    await assert.rejects(timeoutAttempt, /Timed out while loading the official Razorpay Checkout\.js script/);
+    assert.equal(timedOutEl.removed, true);
+    assert.equal(doc.scriptsList.length, 0);
+
+    // 3. Concurrent calls share in-flight load and retry succeeds after prior failures.
+    const retryA = loadRazorpayCheckoutScript(doc as unknown as Document, { timeoutMs: 200 });
+    const retryB = loadRazorpayCheckoutScript(doc as unknown as Document, { timeoutMs: 200 });
+    assert.equal(doc.scriptsList.length, 1, 'concurrent callers share one script load');
+    doc.scriptsList[0].dispatch('load');
+    await Promise.all([retryA, retryB]);
+    assert.equal(doc.scriptsList[0].dataset.vvLoaded, 'true');
+  });
+
+  await it('prepareRazorpayTestCheckout ensures Checkout.js loads before constructing Razorpay', async () => {
+    MockCheckout.reset();
+    const { request } = makeRequest();
+    const events: string[] = [];
+    const prepared = await prepareRazorpayTestCheckout({
+      planCode: 'business-website',
+      itemName: 'Business Website Package',
+      request,
+      loadCheckout: async () => {
+        events.push('loaded');
+      },
+      getCheckout: () => {
+        events.push('resolved_ctor');
+        return MockCheckout;
+      },
+    });
+    assert.deepEqual(events, ['loaded', 'resolved_ctor']);
+    assert.equal(MockCheckout.openCount, 0);
+    const pending = prepared.open();
+    assert.equal(MockCheckout.openCount, 1);
+    MockCheckout.options?.modal?.ondismiss?.();
+    await assert.rejects(pending, RazorpayCheckoutDismissedError);
   });
 
   await it('blocked package checkout shares one visible Owner-policy disclosure everywhere', () => {
