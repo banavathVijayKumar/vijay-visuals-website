@@ -96,6 +96,7 @@ export interface RazorpayJsOptions {
 
 interface RazorpayJsInstance {
   open: () => void;
+  on?: (event: 'payment.failed', handler: (payload: unknown) => void) => void;
 }
 
 export type RazorpayCheckoutConstructor = new (
@@ -108,6 +109,80 @@ export type JsonRequest = <T>(
   url: string,
   options?: { method?: string; body?: string; headers?: Record<string, string> }
 ) => Promise<T>;
+
+export interface RazorpayPaymentFailedDiagnostic {
+  code?: string;
+  description?: string;
+  step?: string;
+  reason?: string;
+  source?: string;
+}
+
+export function sanitizeRazorpayDiagnosticText(raw: unknown, maxLength = 180): string {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  return String(raw)
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    // Redact emails, UPI VPAs, phone numbers, JWT/Bearer tokens, Razorpay IDs/keys, and card/numeric sequences.
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+(?:\.[A-Z]{2,})?/gi, '[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+\b/gi, '[token]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[token]')
+    .replace(/\b(?:rzp_(?:test|live)_[A-Za-z0-9]+|order_[A-Za-z0-9]+|pay_[A-Za-z0-9]+|rfnd_[A-Za-z0-9]+|tok_[A-Za-z0-9]+|cust_[A-Za-z0-9]+)\b/gi, '[redacted]')
+    .replace(/(?:\+?\d[\d\s-]{7,}\d)/g, '[redacted]')
+    .replace(/\b(?:cvv|cvc|pin|otp|secret|password|token)\s*[:=]\s*\S+/gi, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+/**
+ * Extracts only the 5 safe diagnostic error fields from a Razorpay
+ * `payment.failed` event, discarding metadata, card/contact details, IDs,
+ * and raw payloads.
+ */
+export function extractRazorpayPaymentFailedDiagnostic(
+  payload: unknown
+): RazorpayPaymentFailedDiagnostic {
+  const root = asRecord(payload);
+  const errorObj = asRecord(root?.error) || root;
+  if (!errorObj) return {};
+
+  const diagnostic: RazorpayPaymentFailedDiagnostic = {};
+  for (const key of ['code', 'description', 'step', 'reason', 'source'] as const) {
+    const safe = sanitizeRazorpayDiagnosticText(errorObj[key]);
+    if (safe) diagnostic[key] = safe;
+  }
+  return diagnostic;
+}
+
+export function formatRazorpayPaymentFailedMessage(
+  diagnostic: RazorpayPaymentFailedDiagnostic | null | undefined
+): string {
+  if (!diagnostic) {
+    return 'Razorpay Checkout failed. No payment was confirmed and entitlement remains unchanged.';
+  }
+  const meta: string[] = [];
+  if (diagnostic.code) meta.push(`code: ${diagnostic.code}`);
+  if (diagnostic.step) meta.push(`step: ${diagnostic.step}`);
+  if (diagnostic.reason) meta.push(`reason: ${diagnostic.reason}`);
+  if (diagnostic.source) meta.push(`source: ${diagnostic.source}`);
+
+  const header = meta.length > 0
+    ? `Razorpay Checkout failed (${meta.join(' · ')})`
+    : 'Razorpay Checkout failed';
+  return diagnostic.description
+    ? `${header}: ${diagnostic.description}`
+    : `${header}. No payment was confirmed and entitlement remains unchanged.`;
+}
+
+export class RazorpayPaymentFailedError extends Error {
+  readonly diagnostic: RazorpayPaymentFailedDiagnostic;
+
+  constructor(diagnostic: RazorpayPaymentFailedDiagnostic) {
+    super(formatRazorpayPaymentFailedMessage(diagnostic));
+    this.name = 'RazorpayPaymentFailedError';
+    this.diagnostic = diagnostic;
+  }
+}
 
 export class RazorpayCheckoutDismissedError extends Error {
   constructor() {
@@ -370,6 +445,7 @@ export interface PrepareRazorpayTestCheckoutOptions {
   getCheckout?: () => RazorpayCheckoutConstructor | undefined;
   onDismiss?: () => void;
   onSignatureSubmitted?: () => void;
+  onPaymentFailed?: (diagnostic: RazorpayPaymentFailedDiagnostic) => void;
 }
 
 /**
@@ -403,6 +479,7 @@ export async function prepareRazorpayTestCheckout(
   const open = (): Promise<RazorpayVerifyResult> =>
     new Promise<RazorpayVerifyResult>((resolve, reject) => {
       let settled = false;
+      let lastPaymentFailure: RazorpayPaymentFailedDiagnostic | null = null;
       const fail = (error: Error) => {
         if (settled) return;
         settled = true;
@@ -430,6 +507,10 @@ export async function prepareRazorpayTestCheckout(
             ondismiss: () => {
               if (settled) return;
               settled = true;
+              if (lastPaymentFailure) {
+                reject(new RazorpayPaymentFailedError(lastPaymentFailure));
+                return;
+              }
               options.onDismiss?.();
               reject(new RazorpayCheckoutDismissedError());
             },
@@ -452,6 +533,12 @@ export async function prepareRazorpayTestCheckout(
               fail(error instanceof Error ? error : new Error('Signature verification failed.'));
             }
           },
+        });
+        instance.on?.('payment.failed', (payload: unknown) => {
+          if (settled) return;
+          const diagnostic = extractRazorpayPaymentFailedDiagnostic(payload);
+          lastPaymentFailure = diagnostic;
+          options.onPaymentFailed?.(diagnostic);
         });
         instance.open();
       } catch (error) {

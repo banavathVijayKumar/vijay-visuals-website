@@ -11,6 +11,8 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  extractRazorpayPaymentFailedDiagnostic,
+  formatRazorpayPaymentFailedMessage,
   isPreviewLikeHost,
   isPreviewTestConfig,
   isUsableRazorpayServerOrder,
@@ -18,7 +20,9 @@ import {
   prepareRazorpayTestCheckout,
   RAZORPAY_CHECKOUT_SCRIPT_URL,
   RazorpayCheckoutDismissedError,
+  RazorpayPaymentFailedError,
   type JsonRequest,
+  type RazorpayPaymentFailedDiagnostic,
   type RazorPayPreviewConfig,
   type RazorpayJsOptions,
   type RazorpayServerOrder,
@@ -121,18 +125,30 @@ function makeRequest(overrides: Partial<{
 class MockCheckout {
   static options: RazorpayJsOptions | null = null;
   static openCount = 0;
+  static listeners: Record<string, Array<(payload: unknown) => void>> = {};
 
   constructor(options: RazorpayJsOptions) {
     MockCheckout.options = options;
+  }
+
+  on(event: 'payment.failed', handler: (payload: unknown) => void): void {
+    (MockCheckout.listeners[event] ||= []).push(handler);
   }
 
   open(): void {
     MockCheckout.openCount += 1;
   }
 
+  static emit(event: 'payment.failed', payload: unknown): void {
+    for (const handler of MockCheckout.listeners[event] || []) {
+      handler(payload);
+    }
+  }
+
   static reset(): void {
     MockCheckout.options = null;
     MockCheckout.openCount = 0;
+    MockCheckout.listeners = {};
   }
 }
 
@@ -584,6 +600,130 @@ async function main(): Promise<void> {
     assert.equal(MockCheckout.openCount, 1);
     MockCheckout.options?.modal?.ondismiss?.();
     await assert.rejects(pending, RazorpayCheckoutDismissedError);
+  });
+
+  await it('payment.failed diagnostic captures only 5 safe fields and redacts PII/secrets/IDs', () => {
+    // Missing or empty fields fall back safely without throwing.
+    assert.deepEqual(extractRazorpayPaymentFailedDiagnostic(undefined), {});
+    assert.deepEqual(extractRazorpayPaymentFailedDiagnostic({ error: {} }), {});
+    assert.equal(
+      formatRazorpayPaymentFailedMessage({}),
+      'Razorpay Checkout failed. No payment was confirmed and entitlement remains unchanged.'
+    );
+
+    const extracted = extractRazorpayPaymentFailedDiagnostic({
+      error: {
+        code: 'BAD_REQUEST_ERROR',
+        description:
+          'Auth failed for buyer.test@example.com phone +91 98765 43210 on order_U8Q794GwsS7Kby pay_ABC123456 card 4111111111111111 cvv=123 Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig',
+        step: 'payment_authentication',
+        reason: 'login_failed',
+        source: 'customer',
+        metadata: {
+          order_id: 'order_SecretMeta123',
+          payment_id: 'pay_SecretMeta456',
+          phone: '9876543210',
+        },
+        secret: 'should_never_appear',
+      },
+    });
+
+    assert.deepEqual(Object.keys(extracted).sort(), ['code', 'description', 'reason', 'source', 'step']);
+    assert.equal(extracted.code, 'BAD_REQUEST_ERROR');
+    assert.equal(extracted.step, 'payment_authentication');
+    assert.equal(extracted.reason, 'login_failed');
+    assert.equal(extracted.source, 'customer');
+
+    const rendered = formatRazorpayPaymentFailedMessage(extracted);
+    for (const sensitive of [
+      'buyer.test@example.com',
+      '98765',
+      '43210',
+      'order_U8Q794GwsS7Kby',
+      'pay_ABC123456',
+      '4111111111111111',
+      'cvv=123',
+      'eyJhbGciOiJIUzI1NiJ9',
+      'order_SecretMeta123',
+      'pay_SecretMeta456',
+      'should_never_appear',
+    ]) {
+      assert.equal(rendered.includes(sensitive), false, `Diagnostic leaked sensitive token: ${sensitive}`);
+    }
+    assert.ok(rendered.includes('code: BAD_REQUEST_ERROR'));
+    assert.ok(rendered.includes('step: payment_authentication'));
+    assert.ok(rendered.includes('reason: login_failed'));
+    assert.ok(rendered.includes('source: customer'));
+  });
+
+  await it('payment.failed event updates diagnostic callback, surfaces on close, and still allows in-modal retry', async () => {
+    MockCheckout.reset();
+    const { request, calls } = makeRequest();
+    const seen: RazorpayPaymentFailedDiagnostic[] = [];
+
+    const prepared = await prepareRazorpayTestCheckout({
+      planCode: 'business-website',
+      itemName: 'Business Website Package',
+      request,
+      loadCheckout: noopLoad,
+      getCheckout: mockCheckout(),
+      onPaymentFailed: (diagnostic) => seen.push(diagnostic),
+    });
+
+    // Case A: payment.failed followed by modal close rejects with RazorpayPaymentFailedError (no verify call).
+    const pendingFail = prepared.open();
+    MockCheckout.emit('payment.failed', {
+      error: {
+        code: 'GATEWAY_ERROR',
+        description: 'Login failed for user@example.com',
+        step: 'payment_initiation',
+        reason: 'login_failed',
+        source: 'bank',
+        metadata: { order_id: 'order_leak_999' },
+      },
+    });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].code, 'GATEWAY_ERROR');
+    assert.equal(seen[0].description?.includes('user@example.com'), false);
+    MockCheckout.options?.modal?.ondismiss?.();
+    await assert.rejects(
+      pendingFail,
+      (err: unknown) =>
+        err instanceof RazorpayPaymentFailedError &&
+        err.message.includes('GATEWAY_ERROR') &&
+        err.message.includes('payment_initiation') &&
+        !err.message.includes('user@example.com') &&
+        !err.message.includes('order_leak_999')
+    );
+    assert.equal(calls.some((c) => c.url === '/api/razorpay/verify'), false);
+
+    // Case B: payment.failed followed by successful retry in the same modal still completes verification cleanly.
+    MockCheckout.reset();
+    const preparedRetry = await prepareRazorpayTestCheckout({
+      planCode: 'business-website',
+      itemName: 'Business Website Package',
+      request,
+      loadCheckout: noopLoad,
+      getCheckout: mockCheckout(),
+    });
+    const pendingRetry = preparedRetry.open();
+    MockCheckout.emit('payment.failed', {
+      error: { code: 'BAD_REQUEST_ERROR', step: 'payment_authentication', reason: 'otp_expired', source: 'customer' },
+    });
+    await MockCheckout.options?.handler({
+      razorpay_order_id: 'order_mock_checkout_1',
+      razorpay_payment_id: 'pay_mock_retry_1',
+      razorpay_signature: 'local_mock_signature',
+    });
+    const verified = await pendingRetry;
+    assert.equal(verified.verified, true);
+    assert.equal(verified.entitlement, 'unchanged');
+
+    // Guard against full payload console logging in client/component source.
+    assert.ok(!clientSource.includes('console.log'));
+    assert.ok(!componentSource.includes('console.log'));
+    assert.ok(componentSource.includes('onPaymentFailed'));
+    assert.ok(componentSource.includes('formatRazorpayPaymentFailedMessage'));
   });
 
   await it('blocked package checkout shares one visible Owner-policy disclosure everywhere', () => {

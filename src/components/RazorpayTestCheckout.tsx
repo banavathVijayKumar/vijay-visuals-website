@@ -7,10 +7,12 @@ import { useAuth } from '../hooks/useAuth';
 import { formatInr } from '../lib/customerPricing';
 import {
   fetchRazorpayPreviewConfig,
+  formatRazorpayPaymentFailedMessage,
   isPreviewLikeHost,
   prepareRazorpayTestCheckout,
   RazorpayCheckoutDismissedError,
   type PreparedRazorpayTestCheckout,
+  type RazorpayPaymentFailedDiagnostic,
   type RazorPayPreviewConfig,
   type RazorpayPurpose,
   type RazorpayServerOrder,
@@ -67,6 +69,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   const [order, setOrder] = useState<RazorpayServerOrder | null>(null);
   const [prepared, setPrepared] = useState<PreparedRazorpayTestCheckout | null>(null);
   const [error, setError] = useState('');
+  const [paymentFailure, setPaymentFailure] = useState<RazorpayPaymentFailedDiagnostic | null>(null);
   const generationRef = useRef(0);
 
   useEffect(() => {
@@ -75,6 +78,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     setPrepared(null);
     setOrder(null);
     setError('');
+    setPaymentFailure(null);
 
     if (disabled) {
       setAvailability(null);
@@ -123,6 +127,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
+    setPaymentFailure(null);
     setStatus('preparing');
     try {
       const next = await prepareRazorpayTestCheckout({
@@ -137,7 +142,13 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           if (isCurrent()) setStatus('dismissed');
         },
         onSignatureSubmitted: () => {
-          if (isCurrent()) setStatus('verifying');
+          if (isCurrent()) {
+            setPaymentFailure(null);
+            setStatus('verifying');
+          }
+        },
+        onPaymentFailed: (diagnostic) => {
+          if (isCurrent()) setPaymentFailure(diagnostic);
         },
       });
       if (!isCurrent()) return;
@@ -156,10 +167,12 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
+    setPaymentFailure(null);
     setStatus('opening');
     try {
       const result = await prepared.open();
       if (!isCurrent()) return;
+      setPaymentFailure(null);
       setStatus('verified_pending');
       onVerified?.(result, prepared.order);
     } catch (err) {
@@ -316,6 +329,13 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         </div>
       )}
 
+      {status === 'opening' && paymentFailure && (
+        <div role="alert" className="flex gap-2 rounded-md border border-red-500/35 bg-red-950/15 p-3 text-[11px] leading-relaxed text-red-200">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{formatRazorpayPaymentFailedMessage(paymentFailure)}</span>
+        </div>
+      )}
+
       {status === 'failed' && (
         <div role="alert" className="flex gap-2 rounded-md border border-red-500/35 bg-red-950/15 p-3 text-[11px] leading-relaxed text-red-200">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -331,6 +351,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
             setPrepared(null);
             setOrder(null);
             setError('');
+            setPaymentFailure(null);
             setStatus(availability ? 'idle' : 'unavailable');
           }}
           disabled={busy}
