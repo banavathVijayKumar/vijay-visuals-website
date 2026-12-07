@@ -21,12 +21,13 @@ export interface AddOnRecord {
   name: string;
   category: string;
   priceInr: number;
-  billingCycle: string;
-  includesPwa: boolean;
-  aiCreditsIncluded: number;
-  storageGb: number;
-  features: string[];
-  thirdPartyDisclosure: string;
+  billingCycle?: string;
+  includesPwa?: boolean;
+  aiCreditsIncluded?: number;
+  storageGb?: number;
+  features?: string[];
+  description?: string;
+  thirdPartyDisclosure?: string;
   active: boolean;
 }
 
@@ -72,19 +73,20 @@ export function AddOnCatalogue({
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ ok: boolean; addOns: AddOnRecord[] }>('/api/platform/pricing/addons')
+    apiFetch<{ ok?: boolean; addOns?: AddOnRecord[] }>('/api/platform/pricing/addons')
       .then((data) => {
         if (!active) return;
-        if (data.ok && data.addOns) {
-          setAddOns(data.addOns.filter((a) => a.active));
+        if (data && data.ok !== false && Array.isArray(data.addOns)) {
+          setAddOns(data.addOns.filter((a) => Boolean(a?.active)));
+          setError(null);
         } else {
-          setError('Failed to load add-ons');
+          setError('Unable to load add-ons right now.');
         }
         setLoading(false);
       })
       .catch(() => {
         if (active) {
-          setError('Unable to load add-ons');
+          setError('Unable to load add-ons right now.');
           setLoading(false);
         }
       });
@@ -154,6 +156,31 @@ export function AddOnCatalogue({
     return (
       <div className="rounded-lg border border-[#2E1A1A] bg-[#1A0D0D] p-4 text-center">
         <p className="text-[#F8AFAF] text-sm">{error}</p>
+      </div>
+    );
+  }
+
+  if (addOns.length === 0) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-5 h-5 text-[#D4AF37]" />
+          <h3 className="text-lg font-bold text-white">
+            {translate(lang, 'Available Add-Ons', 'లభ్యమైన యాడ్-ఆన్లు')}
+          </h3>
+        </div>
+        <div
+          data-testid="addons-empty-state"
+          className="rounded-lg border border-[#242433] bg-[#0D0D14] p-6 text-center"
+        >
+          <p className="text-[#A3A3B5] text-sm">
+            {translate(
+              lang,
+              'No add-ons currently available.',
+              'ప్రస్తుతం ఎటువంటి యాడ్-ఆన్లు అందుబాటులో లేవు.'
+            )}
+          </p>
+        </div>
       </div>
     );
   }
@@ -308,19 +335,20 @@ function AddOnCard({
       </div>
 
       <p className="text-xs text-[#A3A3B5] leading-relaxed mb-4 flex-1">
-        {addon.features.slice(0, 2).join(' · ')}
-        {addon.features.length > 2 && ` +${addon.features.length - 2} more`}
+        {(addon.features || []).length > 0
+          ? `${(addon.features || []).slice(0, 2).join(' · ')}${(addon.features || []).length > 2 ? ` +${(addon.features || []).length - 2} more` : ''}`
+          : addon.description || ''}
       </p>
 
       <div className="flex flex-wrap gap-1.5 mb-4">
-        {addon.features.slice(0, 3).map((feature, i) => (
+        {(addon.features || []).slice(0, 3).map((feature, i) => (
           <span key={i} className="px-2 py-0.5 rounded bg-[#1A1A24] border border-[#242433] text-[9px] text-[#C5C5D6]">
             {feature}
           </span>
         ))}
-        {addon.features.length > 3 && (
+        {(addon.features || []).length > 3 && (
           <span className="px-2 py-0.5 rounded bg-[#1A1A24] border border-[#242433] text-[9px] text-[#8E8EA2]">
-            +{addon.features.length - 3} more
+            +{(addon.features || []).length - 3} more
           </span>
         )}
       </div>
@@ -328,7 +356,7 @@ function AddOnCard({
       <div className="border-t border-[#242433] pt-4">
         <div className="flex items-baseline justify-between gap-2 mb-2">
           <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
-            {translate(lang, 'Price', 'ధర')} ({billingCycleLabel(lang, addon.billingCycle)})
+            {translate(lang, 'Price', 'ధర')} ({billingCycleLabel(lang, addon.billingCycle || 'one_time')})
           </span>
           <span className="text-lg font-bold text-[#D4AF37]">{formatInr(basePrice)}</span>
         </div>

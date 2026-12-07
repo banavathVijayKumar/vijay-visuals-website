@@ -52,6 +52,7 @@ import {
   resolveAuthoritativeGstSnapshot,
 } from '../lib/platformGstClient';
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
+import { useAuth } from '../hooks/useAuth';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { CongratulationsScreen } from '../components/customer/CongratulationsScreen';
 import { AddOnCatalogue } from './AddOnCatalogue';
@@ -86,6 +87,8 @@ export function TemplateSalesPage({
   onNotify,
 }: TemplateSalesPageProps) {
   const t = getI18n(lang);
+  const { supabaseUser, profile, loading: authLoading, openAuthModal } = useAuth();
+  const isAuthenticated = Boolean(supabaseUser && profile);
 
   // Server-fetched template pricing (authoritative). Falls back to package
   // price only while the server request is in flight.
@@ -216,6 +219,11 @@ export function TemplateSalesPage({
         }
       }
     } catch {}
+    if (!isAuthenticated) {
+      return () => {
+        active = false;
+      };
+    }
     apiFetch<{ ok: boolean; draft: Record<string, any> | null }>(
       `/api/customer/website-draft/load?templateId=${encodeURIComponent(templateId)}`
     )
@@ -228,7 +236,7 @@ export function TemplateSalesPage({
     return () => {
       active = false;
     };
-  }, [templateId]);
+  }, [templateId, isAuthenticated]);
 
   useEffect(() => {
     let active = true;
@@ -909,6 +917,28 @@ export function TemplateSalesPage({
                       'చెకౌట్ లಭ్యతను తనిఖీ చేస్తోంది…'
                     )}
                   </p>
+                </div>
+              )}
+
+              {!authLoading && !isAuthenticated && !savedDraft && (
+                <div
+                  data-testid="sales-draft-signin-prompt"
+                  className="mt-4 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#D4AF37]/30 bg-[#101018] px-3 py-2.5 text-[11px]"
+                >
+                  <span className="text-[#C5C5D6]">
+                    {translate(
+                      lang,
+                      'Sign in to load your saved template customization drafts.',
+                      'మీ సేవ్ చేసిన టెంప్లేట్ డ్రాఫ్ట్‌లను లోడ్ చేయడానికి సైన్ ఇన్ చేయండి.'
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signin')}
+                    className="shrink-0 rounded-md border border-[#D4AF37]/50 px-2.5 py-1 text-[11px] font-semibold text-[#ECC86A] hover:bg-[#D4AF37]/10"
+                  >
+                    {translate(lang, 'Sign In', 'సైన్ ఇన్')}
+                  </button>
                 </div>
               )}
 

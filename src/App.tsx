@@ -618,7 +618,7 @@ function PlatformShell() {
               plans={plans}
               lang={lang}
               onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
-              onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onOpenStorefront={(slug) => navigateTo('demo', slug)}
               onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
               onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
               onCustomizeCineBharat={() => setShowCineBharatCustomizer(true)}
@@ -635,7 +635,7 @@ function PlatformShell() {
                 plans={plans}
                 lang={lang}
                 onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
-                onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+                onOpenStorefront={(slug) => navigateTo('demo', slug)}
                 onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
                 onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
                 onCustomizeCineBharat={() => setShowCineBharatCustomizer(true)}
