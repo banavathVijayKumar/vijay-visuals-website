@@ -63,7 +63,7 @@ const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob: https:",
   "connect-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
   "worker-src 'self' blob:",
-  "frame-src 'self' https://checkout.razorpay.com https://maps.google.com",
+  "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://maps.google.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

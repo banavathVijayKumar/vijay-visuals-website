@@ -475,7 +475,13 @@ async function main(): Promise<void> {
     for (const source of [serverHeaders, edgeHeaders, publicHeaders]) {
       assert.ok(source.includes('https://checkout.razorpay.com'));
       assert.ok(source.includes('https://api.razorpay.com'));
+      assert.match(source, /frame-src[^;\r\n]*https:\/\/checkout\.razorpay\.com/);
+      assert.match(source, /frame-src[^;\r\n]*https:\/\/api\.razorpay\.com/);
+      assert.match(source, /frame-ancestors 'self'/);
     }
+    assert.match(publicHeaders, /X-Frame-Options:\s*SAMEORIGIN/);
+    assert.match(edgeHeaders, /'X-Frame-Options':\s*'SAMEORIGIN'/);
+    assert.match(serverHeaders, /setHeader\('X-Frame-Options',\s*'SAMEORIGIN'\)/);
     const cspLine =
       publicHeaders
         .split(/\r?\n/)
@@ -484,6 +490,7 @@ async function main(): Promise<void> {
     assert.match(cspLine, /connect-src[^;]*https:\/\/checkout\.razorpay\.com/);
     assert.match(cspLine, /connect-src[^;]*https:\/\/api\.razorpay\.com/);
     assert.match(cspLine, /frame-src[^;]*https:\/\/checkout\.razorpay\.com/);
+    assert.match(cspLine, /frame-src[^;]*https:\/\/api\.razorpay\.com/);
     assert.ok(edgeHeaders.includes('Preview Razorpay Test'));
   });
 
