@@ -200,6 +200,47 @@ test('login config endpoint serves verified Preview project from stale env', asy
   assert.equal(data.supabaseAnonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
 });
 
+test('server resolver overrides legacy mismatched Preview URL on Preview requests while preserving Production', async () => {
+  const mismatchedPreviewEnv = {
+    VITE_SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+    VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+
+  const resolvedPreview = resolveSupabaseBootstrap(
+    mismatchedPreviewEnv,
+    previewRequest('/api/auth/config')
+  );
+  assert.equal(resolvedPreview.url, VERIFIED_PREVIEW_SUPABASE_URL);
+  assert.equal(resolvedPreview.anonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+  assert.equal(resolvedPreview.usedPreviewFallback, true);
+
+  const response = await authConfigGet({
+    request: previewRequest('/api/auth/config'),
+    env: mismatchedPreviewEnv,
+  } as never);
+  const data = (await response.json()) as {
+    configured?: boolean;
+    supabaseUrl?: string;
+    supabaseAnonKey?: string;
+  };
+  assert.equal(response.status, 200);
+  assert.equal(data.configured, true);
+  assert.equal(data.supabaseUrl, VERIFIED_PREVIEW_SUPABASE_URL);
+  assert.equal(data.supabaseAnonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+
+  const productionEnv = {
+    VITE_SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+    VITE_SUPABASE_ANON_KEY: 'prod-anon-key-placeholder-1234567890',
+  };
+  const resolvedProd = resolveSupabaseBootstrap(
+    productionEnv,
+    new Request('https://vijay-visuals-site.pages.dev/api/auth/config')
+  );
+  assert.equal(resolvedProd.url, 'https://glfeuwzaaazeqcbcsckm.supabase.co');
+  assert.equal(resolvedProd.anonKey, 'prod-anon-key-placeholder-1234567890');
+  assert.equal(resolvedProd.usedPreviewFallback, false);
+});
+
 test('exact stable Preview host uses code-level allowlist with no env var', () => {
   const env = {};
   assert.deepEqual(approvedOrigins(env, previewRequest()), [STABLE_PREVIEW_ORIGIN]);
@@ -330,7 +371,7 @@ test('browser source excludes stale ref and server reset source uses shared reso
   assert.match(supabaseSource, /shouldUseRuntimeSupabaseConfig\(browserHostname\)/);
   assert.match(supabaseSource, /resolveBrowserSupabaseBootstrap\(/);
   assert.equal(resetSource.includes('env.SUPABASE_URL || env.VITE_SUPABASE_URL'), false);
-  assert.match(resetSource, /resolveSupabaseBootstrap\(env\)/);
+  assert.match(resetSource, /resolveSupabaseBootstrap\(env/);
   assert.match(resetSource, /isStablePreviewHost\(hostname\)/);
   assert.match(resetSource, /new URL\(request\.url\)\.hostname/);
   assert.equal(/body\?\.redirectTo|body\.redirectTo/.test(resetSource), false);
@@ -339,4 +380,4 @@ test('browser source excludes stale ref and server reset source uses shared reso
 });
 
 await Promise.all(pending);
-console.log(`PASS preview auth config regression tests: ${passed}/17`);
+console.log(`PASS preview auth config regression tests: ${passed}/18`);

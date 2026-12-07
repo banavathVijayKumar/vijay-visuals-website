@@ -13,18 +13,19 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
   const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
-  const { isPlatformOwner, loading, refreshProfile } = useAuth();
+  const { supabaseUser, profile, isPlatformOwner, loading, handleSupabaseAuthSuccess } = useAuth();
+  const [signedInRole, setSignedInRole] = useState<string | null>(null);
 
   // After login, wait for auth to settle and navigate to correct dashboard
   useEffect(() => {
-    if (!loading && authOpen === false) {
-      if (isPlatformOwner) {
-        onNavigate('owner-dashboard');
-      } else {
-        onNavigate('customer-dashboard');
-      }
+    if (loading || authOpen) return;
+    if (!supabaseUser && !profile && !signedInRole) return;
+    if (isPlatformOwner || signedInRole === 'platform_owner') {
+      onNavigate('owner-dashboard');
+    } else {
+      onNavigate('customer-dashboard');
     }
-  }, [loading, authOpen, isPlatformOwner, onNavigate]);
+  }, [loading, authOpen, supabaseUser, profile, signedInRole, isPlatformOwner, onNavigate]);
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
@@ -54,7 +55,9 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
             isOpen={authOpen}
             initialMode={authMode}
             onClose={() => setAuthOpen(false)}
-            onSuccess={() => {
+            onSuccess={async (sbUser) => {
+              setSignedInRole(sbUser.role);
+              await handleSupabaseAuthSuccess(sbUser);
               setAuthOpen(false);
             }}
           />

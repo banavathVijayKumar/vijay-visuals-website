@@ -177,10 +177,17 @@ export let supabase: SupabaseClient | null =
     ? createClient(initialSupabaseConfig.url, initialSupabaseConfig.anonKey)
     : null;
 
+export type SupabaseInitFailureReason = 'config' | 'network' | null;
+
 let runtimeInitPromise: Promise<SupabaseClient | null> | null = null;
+let lastSupabaseInitFailure: SupabaseInitFailureReason = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
   return supabase;
+}
+
+export function getLastSupabaseInitFailure(): SupabaseInitFailureReason {
+  return lastSupabaseInitFailure;
 }
 
 /**
@@ -191,7 +198,10 @@ export function getSupabaseClient(): SupabaseClient | null {
  *    immediately if baked into the bundle.
  */
 export async function initSupabaseClient(): Promise<SupabaseClient | null> {
-  if (supabase) return supabase;
+  if (supabase) {
+    lastSupabaseInitFailure = null;
+    return supabase;
+  }
   if (runtimeInitPromise) return runtimeInitPromise;
 
   runtimeInitPromise = (async () => {
@@ -203,6 +213,7 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!res.ok || !contentType.includes('application/json')) {
+        lastSupabaseInitFailure = res.status === 503 ? 'config' : 'network';
         return null;
       }
       const data = (await res.json()) as {
@@ -225,10 +236,13 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
       ) {
         supabase = createClient(effectiveConfig.url, effectiveConfig.anonKey);
         isSupabaseConfigured = true;
+        lastSupabaseInitFailure = null;
         return supabase;
       }
+      lastSupabaseInitFailure = 'config';
       return null;
     } catch {
+      lastSupabaseInitFailure = 'network';
       return null;
     } finally {
       if (!supabase) {

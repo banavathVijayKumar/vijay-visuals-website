@@ -88,7 +88,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const hostname = requestHostname(request);
     const origins = approvedOrigins(env, request);
     const callbackUrl = origins.length ? `${origins[0]}/` : '';
-    const bootstrap = resolveSupabaseBootstrap(env);
+    const bootstrap = resolveSupabaseBootstrap(env, request);
     
     return json({
       ok: true,

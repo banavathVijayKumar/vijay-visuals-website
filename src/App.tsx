@@ -996,9 +996,12 @@ function PlatformShell() {
         isOpen={authModalOpen}
         initialMode={authModalMode}
         onClose={closeAuthModal}
-        onSuccess={(sbUser) => {
-          handleSupabaseAuthSuccess(sbUser);
+        onSuccess={async (sbUser) => {
+          await handleSupabaseAuthSuccess(sbUser);
           showToast(`Signed in securely as ${sbUser.full_name} (${sbUser.role}).`);
+          if (activeView === 'studio' || activeView === 'login') {
+            navigateTo(sbUser.role === 'platform_owner' ? 'owner-dashboard' : 'customer-dashboard');
+          }
         }}
       />
 

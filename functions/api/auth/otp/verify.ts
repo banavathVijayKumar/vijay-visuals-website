@@ -21,6 +21,7 @@ import {
 } from '../../_shared';
 import { ensureBoRegistrationSessionTable, ensureOtpTable, hashOtp, timingSafeEqual } from '../_otpShared';
 import { provisionVerifiedCustomer } from '../_supabaseAdmin';
+import { withResolvedSupabaseEnv } from '../../_previewSupabase';
 import { buildRegistrationConfirmationEmailHtml, sendTransactionalEmail } from '../../_email';
 
 // One customer-facing message for every invalid/expired/exhausted code state.
@@ -124,7 +125,8 @@ function identityInspectionFailure(inspection: Extract<D1IdentityInspection, { o
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
-  const { request, env } = context;
+  const { request, env: rawEnv } = context;
+  const env = withResolvedSupabaseEnv(rawEnv, request);
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
   try {

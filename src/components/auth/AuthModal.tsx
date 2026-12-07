@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { initSupabaseClient, authService, UserProfile, UserRole } from '../../lib/supabase';
+import {
+  initSupabaseClient,
+  getLastSupabaseInitFailure,
+  authService,
+  UserProfile,
+  UserRole,
+} from '../../lib/supabase';
+import { mapSignInError, SignInFlowError } from '../../lib/authErrorMessages';
 import {
   PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS,
   completePasswordRecovery,
@@ -856,49 +863,92 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (!client) {
         // Never accept an offline local identity: every authenticated customer
         // endpoint requires a verified Supabase session.
-        throw new Error('Sign in service is unavailable. Please try again later.');
+        const initFailure = getLastSupabaseInitFailure();
+        throw new SignInFlowError(initFailure === 'network' ? 'network_error' : 'config_error');
       }
 
-      const { error: signInError } = await client.auth.signInWithPassword({
+      const { data: signInData, error: signInError } = await client.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
       });
       if (signInError) throw signInError;
 
-      const { data: sessionData } = await client.auth.getSession();
-      const session = sessionData.session;
-      if (!session?.user) {
-        throw new Error('Your secure session could not be created. Please sign in again.');
+      const { data: sessionData, error: sessionError } = await client.auth.getSession();
+      const session = sessionData.session || signInData?.session;
+      if (sessionError || !session?.user || !session?.access_token) {
+        throw new SignInFlowError('session_persistence_failed');
       }
 
-      const { data: profileRow } = await client
-        .from('profiles')
-        .select('id, full_name, role, created_at')
-        .eq('id', session.user.id)
-        .single();
+      // Resolve authoritative account status, role, and identity from /api/me
+      // before completing login.
+      let meRes: Response;
+      try {
+        meRes = await fetch('/api/me', {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          cache: 'no-store',
+        });
+      } catch {
+        await client.auth.signOut().catch(() => {});
+        throw new SignInFlowError('network_error');
+      }
 
-      const role = (profileRow?.role as UserRole) || defaultRole || 'customer';
+      const meContentType = (meRes.headers.get('content-type') || '').toLowerCase();
+      if (meRes.status === 403) {
+        await client.auth.signOut().catch(() => {});
+        throw new SignInFlowError('account_disabled', 403);
+      }
+      if (!meRes.ok || !meContentType.includes('application/json')) {
+        await client.auth.signOut().catch(() => {});
+        throw new SignInFlowError('profile_lookup_failed', meRes.status);
+      }
+
+      const mePayload = (await meRes.json()) as {
+        isPlatformOwner?: boolean;
+        user?: {
+          id?: string;
+          email?: string;
+          name?: string;
+          phone?: string;
+          role?: string;
+        };
+      };
+
+      if (!mePayload?.user) {
+        await client.auth.signOut().catch(() => {});
+        throw new SignInFlowError('profile_lookup_failed');
+      }
+
+      const serverRole = String(mePayload.user.role || '').trim();
+      const role = (
+        mePayload.isPlatformOwner
+          ? 'platform_owner'
+          : serverRole || defaultRole || 'customer'
+      ) as UserRole;
       const profileName = String(
-        profileRow?.full_name || session.user.user_metadata?.full_name || fullName || 'Customer'
+        mePayload.user.name || session.user.user_metadata?.full_name || fullName || 'Customer'
       );
 
       const profile: UserProfile = {
-        id: session.user.id,
-        email: session.user.email || email.trim().toLowerCase(),
+        id: String(mePayload.user.id || session.user.id),
+        email: String(mePayload.user.email || session.user.email || email.trim().toLowerCase()),
         full_name: profileName,
-        phone: String(session.user.user_metadata?.phone || phone || ''),
+        phone: String(mePayload.user.phone || session.user.user_metadata?.phone || phone || ''),
         role,
         status: 'active',
         email_verified: Boolean(session.user.email_confirmed_at),
-        created_at: profileRow?.created_at || session.user.created_at || new Date().toISOString(),
+        created_at: session.user.created_at || new Date().toISOString(),
       };
 
       authService.setCurrentUser(profile);
-      onSuccess(profile);
+      await onSuccess(profile);
       onClose();
-    } catch {
-      // Never render raw Supabase/provider error messages to the user.
-      setError('Authentication failed. Please check your details or try again.');
+    } catch (err) {
+      // Show safe, category-specific guidance without leaking raw tokens, keys, or secrets.
+      setError(mapSignInError(err));
     } finally {
       setBusy(false);
     }

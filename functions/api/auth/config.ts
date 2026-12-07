@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { PagesContext, handleOptions, jsonResponse } from '../_shared';
-import { isStalePreviewSupabaseUrl, resolveSupabaseBootstrap } from '../_previewSupabase';
+import { isStalePreviewSupabaseUrl, resolveSupabaseBootstrap, withResolvedSupabaseEnv } from '../_previewSupabase';
 import { getSupabaseAdminConfig, probeSupabaseAdminClient } from './_supabaseAdmin';
 
 const PLACEHOLDER_URLS = new Set(['https://your-project.supabase.co', 'https://your_project_ref.supabase.co']);
@@ -52,11 +52,12 @@ export async function onRequestOptions(): Promise<Response> {
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
-  const { env } = context;
+  const { env, request } = context;
+  const runtimeEnv = withResolvedSupabaseEnv(env, request);
 
   // Read ONLY public Supabase browser client credentials from Cloudflare env/secrets.
   // Never read or return SUPABASE_SERVICE_ROLE_KEY or any private backend key.
-  const bootstrap = resolveSupabaseBootstrap(env);
+  const bootstrap = resolveSupabaseBootstrap(runtimeEnv, request);
   const supabaseUrl = normalizeSupabaseUrl(bootstrap.url);
   const supabaseAnonKey = bootstrap.anonKey.trim();
 
@@ -67,8 +68,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   // Boolean-only server diagnostics. The service-role/secret key value is never
   // returned to the browser or written to logs. The probe only lists one user
   // and proves that the configured admin credential belongs to this project.
-  const admin = getSupabaseAdminConfig(env);
-  const adminProbe = admin ? await probeSupabaseAdminClient(env) : null;
+  const admin = getSupabaseAdminConfig(runtimeEnv);
+  const adminProbe = admin ? await probeSupabaseAdminClient(runtimeEnv) : null;
   const adminDiagnostics = {
     hasServerAdminCredential: Boolean(admin),
     serverAdminKeyFormat: admin?.keyFormat || null,

@@ -17,7 +17,7 @@ export async function onRequestOptions(): Promise<Response> {
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
-  const { env } = context;
+  const { env, request } = context;
 
   let dbReachable = false;
   if (env.DB) {
@@ -29,7 +29,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
   }
 
-  const supabaseBootstrap = resolveSupabaseBootstrap(env);
+  const supabaseBootstrap = resolveSupabaseBootstrap(env, request);
   const hasSupabaseAuth = Boolean(supabaseBootstrap.url && supabaseBootstrap.anonKey);
   const hasGeminiKey = Boolean(env.GEMINI_API_KEY || env.GOOGLE_API_KEY);
   const hasClaudeKey = Boolean(env.CLAUDE_API_KEY || env.ANTHROPIC_API_KEY);
