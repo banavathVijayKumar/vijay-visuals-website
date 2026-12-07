@@ -7,7 +7,7 @@ import {
   isSupabaseConfigured as initialSupabaseConfigured,
   UserProfile as SupabaseUserProfile,
 } from '../lib/supabase';
-import { apiFetch } from '../lib/api';
+import { ApiError, apiFetch } from '../lib/api';
 import {
   PASSWORD_RECOVERY_INVALID_MESSAGE,
   isRecoverySession,
@@ -171,7 +171,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDeliveryEligible(data.deliveryEligible === true);
       setIsPlatformOwner(data.isPlatformOwner === true);
       setAuthError(null);
-    } catch {
+    } catch (err) {
+      const status =
+        err instanceof ApiError
+          ? err.status
+          : typeof (err as { status?: unknown })?.status === 'number'
+            ? (err as { status: number }).status
+            : null;
+      if (status === 401 || status === 403) {
+        // Never leave a client-side fallback profile active when /api/me explicitly rejects
+        // the session or account; checkout would otherwise misreport the visitor as signed in.
+        setProfile(null);
+        setOwnedTenants([]);
+        setOwnerWorkspaceTenantIds([]);
+        setDeliveryProfiles([]);
+        setDeliveryEligible(false);
+        setIsPlatformOwner(false);
+        authService.logout();
+        setAuthError(err instanceof Error ? err.message : 'Your session has expired. Please sign in again.');
+        if (status === 401) {
+          setSession(null);
+          setSupabaseUser(null);
+          client.auth.signOut().catch(() => {});
+        }
+        return;
+      }
+
       // Even if /api/me is unreachable in local static preview, keep verified Supabase profile active.
       // Delivery access stays closed because eligibility is server-verified.
       setProfile(mappedProfile);

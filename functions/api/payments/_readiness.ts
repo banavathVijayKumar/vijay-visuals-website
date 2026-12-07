@@ -8,6 +8,7 @@
 // ============================================================================
 
 import type { CloudflareEnv } from '../_shared';
+import { envValue } from '../razorpay/_shared';
 
 export interface PaymentReadinessStatus {
   refundPolicyApproved: boolean;
@@ -21,16 +22,8 @@ export interface PaymentReadinessStatus {
 const TRUE_VALUES = new Set(['1', 'true', 'yes', 'approved', 'verified']);
 
 function readBooleanFlag(env: CloudflareEnv | undefined | null, key: string): boolean {
-  const value = String(
-    (env as unknown as Record<string, unknown> | undefined | null)?.[key] ?? ''
-  )
-    .trim()
-    .toLowerCase();
+  const value = envValue(env, key).toLowerCase();
   return TRUE_VALUES.has(value);
-}
-
-function envValue(env: CloudflareEnv | undefined | null, key: string): string {
-  return String((env as unknown as Record<string, unknown> | undefined | null)?.[key] ?? '').trim();
 }
 
 /**

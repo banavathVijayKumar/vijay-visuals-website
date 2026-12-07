@@ -15,6 +15,18 @@ export async function getAuthAccessToken(): Promise<string | null> {
   }
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
   body?: BodyInit | Record<string, unknown> | unknown[] | null;
   timeoutMs?: number;
@@ -86,8 +98,12 @@ export async function apiFetch<T = unknown>(
       }
 
       if (!res.ok) {
-        const errObj = data as { error?: string; message?: string };
-        throw new Error(errObj.error || errObj.message || `Request failed with status ${res.status}`);
+        const errObj = data as { error?: string; message?: string; code?: string };
+        throw new ApiError(
+          errObj.error || errObj.message || `Request failed with status ${res.status}`,
+          res.status,
+          typeof errObj.code === 'string' ? errObj.code : undefined
+        );
       }
 
       if (text && !parsedAsJson) {

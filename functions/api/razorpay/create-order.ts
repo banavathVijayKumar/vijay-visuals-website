@@ -32,6 +32,7 @@ import { getPaymentReadiness } from '../payments/_readiness';
 import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
 import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
 import {
+  RazorpayGatewayError,
   createRazorpayOrder,
   envValue,
   getRazorpayCheckoutKeyId,
@@ -40,6 +41,21 @@ import {
   isRazorpayRequest,
   isRazorpayPreviewRequest,
 } from './_shared';
+
+function razorpayCreateOrderErrorResponse(error: unknown): Response {
+  if (error instanceof RazorpayGatewayError) {
+    return json(
+      {
+        error: error.message,
+        code: error.code,
+        upstreamStatus: error.upstreamStatus,
+      },
+      502
+    );
+  }
+  const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
+  return errorJson(message, 502);
+}
 
 interface PlanRow {
   code: string;
@@ -309,8 +325,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         201
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
-      return errorJson(message, 502);
+      return razorpayCreateOrderErrorResponse(error);
     }
   }
 
@@ -523,7 +538,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       201
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
-    return errorJson(message, 502);
+    return razorpayCreateOrderErrorResponse(error);
   }
 }

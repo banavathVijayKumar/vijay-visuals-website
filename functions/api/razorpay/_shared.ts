@@ -30,8 +30,46 @@ export interface RazorpayPreviewStatus {
   message: string;
 }
 
-export function envValue(env: CloudflareEnv, key: string): string {
-  return String((env as unknown as Record<string, unknown> | undefined)?.[key] ?? '').trim();
+export function envValue(env: CloudflareEnv | undefined | null, key: string): string {
+  let value = String((env as unknown as Record<string, unknown> | undefined | null)?.[key] ?? '').trim();
+  // Strip accidental matching surrounding quotes copied from .env files into dashboard secrets.
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
+}
+
+export class RazorpayGatewayError extends Error {
+  readonly upstreamStatus: number;
+  readonly code: string;
+
+  constructor(message: string, upstreamStatus: number, code = 'razorpay_gateway_error') {
+    super(message);
+    this.name = 'RazorpayGatewayError';
+    this.upstreamStatus = upstreamStatus;
+    this.code = code;
+  }
+}
+
+function buildRazorpayOrderError(response: Response, modeLabel = ''): RazorpayGatewayError {
+  // Never echo provider error bodies: they can contain key identifiers or
+  // account details. Classify HTTP 401 cleanly so server key mismatches are
+  // never mistaken for an unauthenticated customer session.
+  if (response.status === 401) {
+    return new RazorpayGatewayError(
+      `Razorpay gateway rejected the server ${modeLabel}API credentials (upstream HTTP 401). Customer sign-in succeeded; verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Cloudflare Preview settings.`,
+      401,
+      'razorpay_gateway_auth_failed'
+    );
+  }
+  return new RazorpayGatewayError(
+    `Razorpay ${modeLabel}order creation failed (upstream HTTP ${response.status}).`,
+    response.status,
+    'razorpay_gateway_error'
+  );
 }
 
 /** Returns true only for the authorized Preview branch/host. Production always fails closed. */
@@ -309,7 +347,7 @@ export async function createRazorpayOrder(
     }),
   });
   if (!response.ok) {
-    throw new Error(`Razorpay order creation failed (HTTP ${response.status}).`);
+    throw buildRazorpayOrderError(response);
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   return {
@@ -354,9 +392,7 @@ export async function createRazorpayTestOrder(
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    // Never echo provider error bodies: they can contain key identifiers or
-    // other account details. Return a generic failure to the browser only.
-    throw new Error(`Razorpay Test order creation failed (HTTP ${response.status}).`);
+    throw buildRazorpayOrderError(response, 'Test ');
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
