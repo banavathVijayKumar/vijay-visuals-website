@@ -138,7 +138,7 @@ export const TEMPLATE_PACKAGE_ASSIGNMENTS: TemplatePackageAssignment[] = [
     templateId: 'gym-fitness',
     packageCode: 'starter-website',
     rationaleEn: 'Gym service and class listing with enquiry forms. Membership sales are business-side.',
-    rationaleTe: 'జిమ్ సేవ మరియు తరగతి లిస్టింగ్ alongside ఎన్కవిరయీ ఫారమ్‌లతో. సభ్యత్వ విక్రయాలు వ్యాపార-party వైపుకి.',
+    rationaleTe: 'ఎంక్వైరీ ఫారమ్‌లతో కూడిన జిమ్ సేవలు మరియు తరగతుల లిస్టింగ్. సభ్యత్వ విక్రయాలు వ్యాపార సంస్థ వైపు నుండే నిర్వహించబడతాయి.',
     ecommerceCapable: false,
     cartCheckoutImplemented: false,
     contactFormImplemented: true,

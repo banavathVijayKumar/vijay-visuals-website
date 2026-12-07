@@ -530,7 +530,7 @@ export function FeatureExplanation({ lang }: FeatureExplanationProps) {
                         <p className="text-sm text-[#B8B8C8] leading-relaxed">{getText(feat, 'included')}</p>
 
                         <h4 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider mt-4">
-                          {lang === 'te' ? 'ఎదురి ఖర్చు?' : 'Extra cost?'}
+                          {lang === 'te' ? 'అదనపు ఖర్చు?' : 'Extra cost?'}
                         </h4>
                         <p className="text-sm text-[#B8B8C8] leading-relaxed">{getText(feat, 'extra')}</p>
 
