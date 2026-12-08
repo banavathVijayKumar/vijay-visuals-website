@@ -146,18 +146,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const eventType = sanitizeText(String(event.event || 'unknown'), 80) || 'unknown';
-  const paymentEntity = (event?.payload as Record<string, unknown> | undefined)?.payment as
+  const payloadObj = (event?.payload as Record<string, unknown> | undefined) || undefined;
+  const paymentEntity = payloadObj?.payment as Record<string, unknown> | undefined;
+  const paymentDetails = paymentEntity?.entity as Record<string, unknown> | undefined;
+  const orderEntity = (payloadObj?.order as Record<string, unknown> | undefined)?.entity as
     | Record<string, unknown>
     | undefined;
-  const paymentDetails = paymentEntity?.entity as Record<string, unknown> | undefined;
-  const orderEntity = ((event?.payload as Record<string, unknown> | undefined)?.order as
-    | Record<string, unknown>
-    | undefined)?.entity as Record<string, unknown> | undefined;
+  const refundEntity = payloadObj?.refund as Record<string, unknown> | undefined;
+  const refundDetails = refundEntity?.entity as Record<string, unknown> | undefined;
+  const refundId = sanitizeText(String(refundDetails?.id || ''), 120);
   const orderId = sanitizeText(String(paymentDetails?.order_id || orderEntity?.id || ''), 120);
-  const paymentId = sanitizeText(String(paymentDetails?.id || ''), 120);
+  const paymentId = sanitizeText(
+    String(paymentDetails?.id || refundDetails?.payment_id || ''),
+    120
+  );
   const headerEventId = (context.request.headers.get('x-razorpay-event-id') || '').trim();
   const eventId = sanitizeText(
-    headerEventId || `${eventType}:${paymentId || orderId || 'unknown'}`,
+    headerEventId || `${eventType}:${refundId || paymentId || orderId || 'unknown'}`,
     200
   );
 
@@ -171,7 +176,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
         .bind(orderId)
         .first<LedgerRow>()
-    : null;
+    : paymentId
+      ? await context.env.DB.prepare(
+          `SELECT id, owner_id, website_id, purpose, plan_code, plan_name,
+                  billing_cycle, status, razorpay_payment_id, amount_inr,
+                  gst_amount_inr, currency, notes_json
+           FROM platform_payments
+           WHERE razorpay_payment_id = ? LIMIT 1`
+        )
+          .bind(paymentId)
+          .first<LedgerRow>()
+      : null;
 
   const isCreditEvent = eventType === 'payment.captured' || eventType === 'order.paid';
 
@@ -434,14 +449,24 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     )
       .bind(orderId)
       .run();
-  } else if (eventType.startsWith('refund.') && orderId && ledger) {
-    await context.env.DB.prepare(
-      `UPDATE platform_payments
-       SET status = 'refunded', updated_at = datetime('now')
-       WHERE razorpay_order_id = ? AND status = 'paid'`
-    )
-      .bind(orderId)
-      .run();
+  } else if (eventType.startsWith('refund.') && ledger) {
+    if (orderId) {
+      await context.env.DB.prepare(
+        `UPDATE platform_payments
+         SET status = 'refunded', updated_at = datetime('now')
+         WHERE razorpay_order_id = ? AND status = 'paid'`
+      )
+        .bind(orderId)
+        .run();
+    } else if (paymentId) {
+      await context.env.DB.prepare(
+        `UPDATE platform_payments
+         SET status = 'refunded', updated_at = datetime('now')
+         WHERE razorpay_payment_id = ? AND status = 'paid'`
+      )
+        .bind(paymentId)
+        .run();
+    }
   }
 
   return json({

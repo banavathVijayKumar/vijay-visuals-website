@@ -7,7 +7,9 @@ import type { CloudflareEnv } from '../functions/api/_shared';
 import {
   RAZORPAY_PREVIEW_BRANCH,
   RAZORPAY_PREVIEW_HOST,
+  buildRazorpayBasicAuthHeader,
   verifyRazorpayPaymentSignature,
+  verifyRazorpayPreviewAuth,
   verifyRazorpayWebhookSignature,
 } from '../functions/api/razorpay/_shared';
 import { onRequestGet as razorpayConfig } from '../functions/api/razorpay/config';
@@ -98,6 +100,9 @@ class MockD1 {
         if (normalized.includes('from platform_payments') && normalized.includes('razorpay_order_id')) {
           return self.payments.find((row) => row.razorpay_order_id === params[0]) || null;
         }
+        if (normalized.includes('from platform_payments') && normalized.includes('razorpay_payment_id')) {
+          return self.payments.find((row) => row.razorpay_payment_id === params[0]) || null;
+        }
         if (normalized.includes('from payment_webhook_events') && normalized.includes('event_id')) {
           return self.events.find((row) => row.event_id === params[0]) || null;
         }
@@ -187,7 +192,9 @@ class MockD1 {
           return { meta: { changes: 0 } };
         }
         if (normalized.includes("set status = 'refunded'")) {
-          const row = self.payments.find((item) => item.razorpay_order_id === params[0]);
+          const row = normalized.includes('razorpay_payment_id')
+            ? self.payments.find((item) => item.razorpay_payment_id === params[0])
+            : self.payments.find((item) => item.razorpay_order_id === params[0]);
           if (row && row.status === 'paid') {
             row.status = 'refunded';
             self.ledgerUpdates += 1;
@@ -223,6 +230,9 @@ interface FetchCall {
 let originalFetch: typeof fetch;
 let razorpayFetchCalls: FetchCall[] = [];
 
+let mockRazorpayOrderStatus = 200;
+let razorpayAuthHeadersSeen: string[] = [];
+
 function installFetchMock(): void {
   originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -246,9 +256,22 @@ function installFetchMock(): void {
         { id: MOCK_SUPABASE_UID, role: 'customer', full_name: 'Mock Preview Buyer' },
       ]);
     }
+    if (url === 'https://api.razorpay.com/v1/orders?count=1') {
+      const headers = new Headers(init?.headers || {});
+      razorpayAuthHeadersSeen.push(headers.get('Authorization') || '');
+      return jsonResponse({ entity: 'collection', count: 0, items: [] }, 200);
+    }
     if (url === 'https://api.razorpay.com/v1/orders') {
+      const headers = new Headers(init?.headers || {});
+      razorpayAuthHeadersSeen.push(headers.get('Authorization') || '');
       const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
       razorpayFetchCalls.push({ url, init: init || {}, body });
+      if (mockRazorpayOrderStatus !== 200) {
+        return jsonResponse(
+          { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed secret_hint' } },
+          mockRazorpayOrderStatus
+        );
+      }
       return jsonResponse({
         id: MOCK_ORDER_ID,
         amount: body.amount,
@@ -722,6 +745,187 @@ async function main(): Promise<void> {
       razorpayFetchCalls.length === fetchCountBeforeProdOrder,
       'Production order creation makes no Razorpay API call'
     );
+
+    // 13. create-order and verify-auth use identical Basic Auth credentials and create-order surfaces safe diagnostics on upstream 401.
+    const parityDb = new MockD1();
+    const parityEnv = previewEnv(parityDb, { PAYMENT_REFUND_POLICY_APPROVED: 'true' });
+    razorpayAuthHeadersSeen = [];
+    mockRazorpayOrderStatus = 200;
+    const verifyAuthCheck = await verifyRazorpayPreviewAuth(parityEnv);
+    assert(verifyAuthCheck.httpCode === 200, 'verifyRazorpayPreviewAuth passes cleanly with Preview env');
+    const okOrderRes = await razorpayCreateOrder(
+      context(
+        previewRequest(
+          '/api/razorpay/create-order',
+          'POST',
+          { planCode: 'starter-website', websiteId: MOCK_WEBSITE_ID, purpose: 'website_purchase' },
+          { Authorization: 'Bearer local_mock_session' }
+        ),
+        parityEnv
+      )
+    );
+    assert(okOrderRes.status === 201, 'Valid create-order succeeds with HTTP 201');
+    assert(
+      razorpayAuthHeadersSeen.length === 2 &&
+        razorpayAuthHeadersSeen[0] === razorpayAuthHeadersSeen[1] &&
+        razorpayAuthHeadersSeen[0] === buildRazorpayBasicAuthHeader(parityEnv),
+      'verify-auth and create-order send byte-for-byte identical Basic Auth headers'
+    );
+
+    const authFailDb = new MockD1();
+    const authFailEnv = previewEnv(authFailDb, { PAYMENT_REFUND_POLICY_APPROVED: 'true' });
+    mockRazorpayOrderStatus = 401;
+    const order401Res = await razorpayCreateOrder(
+      context(
+        previewRequest(
+          '/api/razorpay/create-order',
+          'POST',
+          { planCode: 'starter-website', websiteId: MOCK_WEBSITE_ID, purpose: 'website_purchase' },
+          { Authorization: 'Bearer local_mock_session' }
+        ),
+        authFailEnv
+      )
+    );
+    mockRazorpayOrderStatus = 200;
+    const order401Raw = await order401Res.text();
+    const order401Body = JSON.parse(order401Raw) as Record<string, unknown>;
+    assert(order401Res.status === 502, 'Upstream Razorpay 401 returns HTTP 502');
+    assert(order401Body.code === 'razorpay_gateway_auth_failed', 'Upstream 401 sets razorpay_gateway_auth_failed code');
+    assert(order401Body.upstreamStatus === 401, 'Upstream 401 exposes upstreamStatus 401');
+    assert(order401Body.maskedKeyId === 'rzp_test_****0000', 'Upstream 401 exposes maskedKeyId metadata only');
+    assert(order401Body.secretConfigured === true, 'Upstream 401 reports secretConfigured boolean');
+    assert(order401Body.deploymentHost === RAZORPAY_PREVIEW_HOST, 'Upstream 401 includes deploymentHost');
+    assert(order401Body.cfPagesBranch === RAZORPAY_PREVIEW_BRANCH, 'Upstream 401 includes cfPagesBranch');
+    assert(authFailDb.payments.length === 0, 'Upstream 401 writes no D1 payment record');
+    assert(!order401Raw.includes(TEST_KEY_ID), 'Upstream 401 response never leaks full Key ID');
+    assert(!order401Raw.includes(TEST_KEY_SECRET), 'Upstream 401 response never leaks Key Secret');
+    assert(!order401Raw.includes('secret_hint'), 'Upstream 401 response discards provider body');
+
+    // 14. payment.failed, refund.created, and refund.processed webhooks update ledger accurately with refund-entity payment_id fallback.
+    const lifecycleDb = new MockD1();
+    lifecycleDb.payments.push(
+      {
+        id: 101,
+        owner_id: MOCK_SUPABASE_UID,
+        purpose: 'website_purchase',
+        plan_code: 'starter-website',
+        status: 'created',
+        razorpay_order_id: 'order_fail_case_1',
+        razorpay_payment_id: null,
+        amount_inr: 1180,
+        notes_json: '{}',
+      },
+      {
+        id: 102,
+        owner_id: MOCK_SUPABASE_UID,
+        purpose: 'website_purchase',
+        plan_code: 'starter-website',
+        status: 'paid',
+        razorpay_order_id: 'order_refund_case_1',
+        razorpay_payment_id: 'pay_refund_case_1',
+        amount_inr: 1180,
+        notes_json: '{}',
+      }
+    );
+    const lifecycleEnv = previewEnv(lifecycleDb);
+    const sendCustomWebhook = async (evtId: string, payloadObj: Record<string, unknown>) => {
+      const raw = JSON.stringify(payloadObj);
+      return razorpayWebhook(
+        context(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, raw),
+              'x-razorpay-event-id': evtId,
+            },
+            body: raw,
+          }),
+          lifecycleEnv
+        )
+      );
+    };
+
+    const failEvt = await sendCustomWebhook('evt_failed_1', {
+      event: 'payment.failed',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_failed_1',
+            order_id: 'order_fail_case_1',
+            status: 'failed',
+          },
+        },
+      },
+    });
+    assert(failEvt.status === 200, 'Signed payment.failed webhook returns HTTP 200');
+    assert(lifecycleDb.payments[0]?.status === 'failed', 'payment.failed transitions created order to failed');
+
+    const failOnPaidEvt = await sendCustomWebhook('evt_failed_on_paid', {
+      event: 'payment.failed',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_failed_2',
+            order_id: 'order_refund_case_1',
+            status: 'failed',
+          },
+        },
+      },
+    });
+    assert(failOnPaidEvt.status === 200, 'payment.failed on already-paid order returns HTTP 200');
+    assert(lifecycleDb.payments[1]?.status === 'paid', 'payment.failed never downgrades a paid order');
+
+    const refundCreatedEvt = await sendCustomWebhook('evt_refund_created_1', {
+      event: 'refund.created',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_mock_1',
+            payment_id: 'pay_refund_case_1',
+            amount: 118000,
+            status: 'processed',
+          },
+        },
+      },
+    });
+    const refundCreatedBody = (await refundCreatedEvt.json()) as Record<string, unknown>;
+    assert(refundCreatedEvt.status === 200, 'Signed refund.created (payment_id only) returns HTTP 200');
+    assert(refundCreatedBody.matched === true, 'refund.created matches ledger via payment_id fallback');
+    assert(lifecycleDb.payments[1]?.status === 'refunded', 'refund.created marks paid ledger refunded');
+
+    const refundProcessedEvt = await sendCustomWebhook('evt_refund_processed_1', {
+      event: 'refund.processed',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_mock_1',
+            payment_id: 'pay_refund_case_1',
+            amount: 118000,
+            status: 'processed',
+          },
+        },
+      },
+    });
+    const refundProcessedBody = (await refundProcessedEvt.json()) as Record<string, unknown>;
+    assert(refundProcessedEvt.status === 200, 'Signed refund.processed returns HTTP 200');
+    assert(refundProcessedBody.duplicate === false && refundProcessedBody.matched === true, 'refund.processed records distinct event cleanly');
+
+    const refundReplayEvt = await sendCustomWebhook('evt_refund_processed_1', {
+      event: 'refund.processed',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_mock_1',
+            payment_id: 'pay_refund_case_1',
+            amount: 118000,
+            status: 'processed',
+          },
+        },
+      },
+    });
+    const refundReplayBody = (await refundReplayEvt.json()) as Record<string, unknown>;
+    assert(refundReplayBody.duplicate === true, 'Duplicate refund.processed replay is idempotently ignored');
   } finally {
     restoreFetch();
   }

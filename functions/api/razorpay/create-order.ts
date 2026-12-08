@@ -33,6 +33,7 @@ import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
 import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
 import {
   RazorpayGatewayError,
+  buildRazorpayCredentialMetadata,
   createRazorpayOrder,
   envValue,
   getRazorpayCheckoutKeyId,
@@ -42,13 +43,28 @@ import {
   isRazorpayPreviewRequest,
 } from './_shared';
 
-function razorpayCreateOrderErrorResponse(error: unknown): Response {
+function razorpayCreateOrderErrorResponse(error: unknown, context: PagesContext): Response {
   if (error instanceof RazorpayGatewayError) {
+    const status = getRazorpayPreviewStatus(context.env);
+    const { keyIdMetadata, secretMetadata } = buildRazorpayCredentialMetadata(context.env);
+    let deploymentHost = '';
+    try {
+      deploymentHost = new URL(context.request.url).hostname.toLowerCase();
+    } catch {
+      deploymentHost = '';
+    }
     return json(
       {
         error: error.message,
         code: error.code,
         upstreamStatus: error.upstreamStatus,
+        mode: status.mode,
+        keyIdPrefix: status.keyIdPrefix,
+        maskedKeyId: keyIdMetadata.maskedKeyId,
+        secretConfigured: secretMetadata.configured,
+        secretStartsWithRzpPrefix: secretMetadata.startsWithRzpPrefix,
+        deploymentHost,
+        cfPagesBranch: envValue(context.env, 'CF_PAGES_BRANCH') || 'unset',
       },
       502
     );
@@ -325,7 +341,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         201
       );
     } catch (error) {
-      return razorpayCreateOrderErrorResponse(error);
+      return razorpayCreateOrderErrorResponse(error, context);
     }
   }
 
@@ -538,6 +554,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       201
     );
   } catch (error) {
-    return razorpayCreateOrderErrorResponse(error);
+    return razorpayCreateOrderErrorResponse(error, context);
   }
 }
