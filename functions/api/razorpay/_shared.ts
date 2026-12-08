@@ -331,12 +331,14 @@ export async function createRazorpayOrder(
   if (!Number.isFinite(input.amountInr) || input.amountInr <= 0) {
     throw new Error('Invalid Razorpay order amount.');
   }
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) {
+    throw new Error('Razorpay Test Mode requires Preview secrets RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  }
   const response = await fetch('https://api.razorpay.com/v1/orders', {
     method: 'POST',
     headers: {
-      Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+      Authorization: authorization,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -373,9 +375,10 @@ export async function createRazorpayTestOrder(
     throw new Error('Invalid Razorpay order amount.');
   }
 
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
-  const authorization = 'Basic ' + btoa(`${keyId}:${keySecret}`);
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) {
+    throw new Error('Razorpay Test Mode requires Preview secrets RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  }
   const body = {
     amount: Math.round(input.amountInr * 100),
     currency: (input.currency || 'INR').toUpperCase(),
@@ -438,8 +441,10 @@ export async function createRazorpayGatewayRefund(
     throw new Error('Gateway payment ID is required for refund.');
   }
 
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) {
+    throw new Error('Razorpay Test Mode requires Preview secrets RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  }
   const payload: Record<string, unknown> = {};
   if (Number.isFinite(input.amountInr) && Number(input.amountInr) > 0) {
     payload.amount = Math.round(Number(input.amountInr) * 100);
@@ -452,7 +457,7 @@ export async function createRazorpayGatewayRefund(
   }
 
   const headers: Record<string, string> = {
-    Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+    Authorization: authorization,
     'Content-Type': 'application/json',
   };
   if (input.idempotencyKey) {
@@ -533,7 +538,14 @@ function maskRazorpayKeyId(keyId: string): string {
   return keyId.length >= 12 ? `****${keyId.slice(-4)}` : '****';
 }
 
-function buildRazorpayCredentialMetadata(env: CloudflareEnv): {
+export function buildRazorpayBasicAuthHeader(env: CloudflareEnv): string {
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  if (!keyId || !keySecret) return '';
+  return 'Basic ' + btoa(`${keyId}:${keySecret}`);
+}
+
+export function buildRazorpayCredentialMetadata(env: CloudflareEnv): {
   keyIdMetadata: RazorpayKeyIdDiagnosticMetadata;
   secretMetadata: RazorpaySecretDiagnosticMetadata;
 } {
@@ -638,10 +650,14 @@ export async function verifyRazorpayPreviewAuth(
   }
 
   try {
+    const authorization = buildRazorpayBasicAuthHeader(env);
+    if (!authorization) {
+      throw new Error('Missing Razorpay credentials.');
+    }
     const response = await fetch('https://api.razorpay.com/v1/orders?count=1', {
       method: 'GET',
       headers: {
-        Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+        Authorization: authorization,
         Accept: 'application/json',
       },
     });
