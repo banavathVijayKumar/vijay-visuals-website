@@ -548,3 +548,101 @@ export async function prepareRazorpayTestCheckout(
 
   return { order, config, open };
 }
+
+export interface RazorpayPreviewAuthResult {
+  status: 'PASS' | 'FAIL';
+  authenticated: boolean;
+  httpStatus: number | null;
+  mode: string;
+  testMode: boolean;
+  keyIdPrefix: string;
+  code: string;
+  message: string;
+  checkedAt: string;
+}
+
+export interface VerifyRazorpayPreviewAuthOptions {
+  hostname?: string;
+  getToken?: () => Promise<string | null>;
+  fetchFn?: typeof fetch;
+}
+
+/**
+ * Owner-only, Preview-only read-only verification helper for
+ * `GET /api/razorpay/verify-auth`. Uses the authenticated Owner session token
+ * in memory without logging/returning it, and returns sanitized metadata only.
+ */
+export async function verifyRazorpayPreviewAuthConnection(
+  options: VerifyRazorpayPreviewAuthOptions = {}
+): Promise<RazorpayPreviewAuthResult> {
+  if (!isPreviewLikeHost(options.hostname)) {
+    throw new Error('Razorpay Test Connection check is available on Preview hosts only.');
+  }
+
+  const getToken =
+    options.getToken ||
+    (async () => {
+      const { getAuthAccessToken } = await import('./api');
+      return getAuthAccessToken();
+    });
+  const token = String((await getToken()) || '').trim();
+  if (!token) {
+    throw new Error('Sign in with the Platform Owner account to run this check.');
+  }
+
+  const send = options.fetchFn || fetch;
+  const response = await send('/api/razorpay/verify-auth', {
+    method: 'GET',
+    cache: 'no-store',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
+
+  const text = await response.text();
+  let parsed: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      const candidate = JSON.parse(text);
+      parsed = asRecord(candidate);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed) {
+    throw new Error('Razorpay verification endpoint returned an unexpected non-JSON response.');
+  }
+
+  const upstreamStatus =
+    typeof parsed.httpStatus === 'number'
+      ? parsed.httpStatus
+      : parsed.httpStatus === null
+        ? null
+        : response.status;
+
+  return {
+    status: parsed.status === 'PASS' && response.ok ? 'PASS' : 'FAIL',
+    authenticated: parsed.authenticated === true && response.ok,
+    httpStatus: upstreamStatus,
+    mode: sanitizeRazorpayDiagnosticText(String(parsed.mode || ''), 40) || 'unknown',
+    testMode: parsed.testMode === true,
+    keyIdPrefix:
+      parsed.keyIdPrefix === 'rzp_test_'
+        ? 'rzp_test_'
+        : sanitizeRazorpayDiagnosticText(String(parsed.keyIdPrefix || ''), 20),
+    code:
+      sanitizeRazorpayDiagnosticText(
+        String(parsed.code || (response.ok ? 'razorpay_test_auth_verified' : `http_${response.status}`)),
+        64
+      ) || `http_${response.status}`,
+    message:
+      sanitizeRazorpayDiagnosticText(
+        String(parsed.message || parsed.error || `Request returned HTTP ${response.status}.`),
+        200
+      ) || `Request returned HTTP ${response.status}.`,
+    checkedAt:
+      sanitizeRazorpayDiagnosticText(String(parsed.checkedAt || new Date().toISOString()), 40) ||
+      new Date().toISOString(),
+  };
+}

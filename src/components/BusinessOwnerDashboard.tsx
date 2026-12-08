@@ -35,6 +35,11 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { canAccessBusinessOwnerDashboard } from '../lib/dashboardAccess';
+import {
+  isPreviewLikeHost,
+  verifyRazorpayPreviewAuthConnection,
+  type RazorpayPreviewAuthResult,
+} from '../lib/razorpayPreviewClient';
 import { useAuth } from '../hooks/useAuth';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { OwnerTemplatePricing } from './OwnerTemplatePricing';
@@ -332,10 +337,35 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
 }) => {
   const { isPlatformOwner, loading, openAuthModal } = useAuth();
   const hasAccess = !loading && canAccessBusinessOwnerDashboard(isPlatformOwner);
+  const showPreviewRazorpayCheck = hasAccess && isPreviewLikeHost();
   const [data, setData] = useState<OwnerDashboardData | null>(null);
   const [module, setModule] = useState<ModuleKey>('overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [razorpayVerifyBusy, setRazorpayVerifyBusy] = useState(false);
+  const [razorpayVerifyResult, setRazorpayVerifyResult] = useState<RazorpayPreviewAuthResult | null>(null);
+  const [razorpayVerifyError, setRazorpayVerifyError] = useState<string | null>(null);
+
+  const handleVerifyRazorpayTestConnection = useCallback(async () => {
+    if (!showPreviewRazorpayCheck || razorpayVerifyBusy) return;
+    setRazorpayVerifyBusy(true);
+    setRazorpayVerifyError(null);
+    try {
+      const result = await verifyRazorpayPreviewAuthConnection();
+      setRazorpayVerifyResult(result);
+      onNotify(
+        `Razorpay Test verification ${result.status} (HTTP ${result.httpStatus ?? 'N/A'})`,
+        result.status === 'PASS' ? 'success' : 'error'
+      );
+    } catch (err: any) {
+      const message = String(err?.message || 'Unable to verify Razorpay Test connection.');
+      setRazorpayVerifyResult(null);
+      setRazorpayVerifyError(message);
+      onNotify(message, 'error');
+    } finally {
+      setRazorpayVerifyBusy(false);
+    }
+  }, [showPreviewRazorpayCheck, razorpayVerifyBusy, onNotify]);
 
   const load = useCallback(async () => {
     if (!hasAccess) return;
@@ -442,6 +472,94 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
         <div className="mb-6 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
           {error}
         </div>
+      ) : null}
+
+      {showPreviewRazorpayCheck ? (
+        <section
+          aria-label="Preview Razorpay Test Connection Check"
+          className="mb-6 rounded-2xl border border-[#D4AF37]/30 bg-[#0D0D14]/95 p-4 sm:p-5"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+                Preview-Only Diagnostics · Read-Only
+              </p>
+              <h2 className="mt-1 text-sm font-semibold text-white">
+                Razorpay Test Mode Credential Check
+              </h2>
+              <p className="mt-0.5 text-xs text-[#9E9EB2]">
+                Runs read-only <code>GET /api/razorpay/verify-auth</code> using your authenticated Owner session. Creates zero orders, payments, refunds, or D1 records.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleVerifyRazorpayTestConnection()}
+              disabled={razorpayVerifyBusy}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-60"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {razorpayVerifyBusy ? 'Verifying…' : 'Verify Razorpay Test Connection'}
+            </button>
+          </div>
+
+          {razorpayVerifyError ? (
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+            >
+              {razorpayVerifyError}
+            </div>
+          ) : null}
+
+          {razorpayVerifyResult ? (
+            <div
+              role="status"
+              className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-[#242433] bg-[#08080C] p-3 text-xs sm:grid-cols-5"
+            >
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Result</p>
+                <p
+                  className={`mt-1 font-bold ${
+                    razorpayVerifyResult.status === 'PASS' ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {razorpayVerifyResult.status}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">HTTP Status</p>
+                <p className="font-mono-tabular mt-1 text-white">
+                  {razorpayVerifyResult.httpStatus !== null
+                    ? `HTTP ${razorpayVerifyResult.httpStatus}`
+                    : 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Test Mode</p>
+                <p className="mt-1 text-white">
+                  {razorpayVerifyResult.testMode ? 'Confirmed (test)' : `No (${razorpayVerifyResult.mode})`}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key Prefix</p>
+                <p className="font-mono-tabular mt-1 text-white">
+                  {razorpayVerifyResult.keyIdPrefix || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Checked At</p>
+                <p className="font-mono-tabular mt-1 text-[#B8B8C8]">
+                  {razorpayVerifyResult.checkedAt}
+                </p>
+              </div>
+              <div className="col-span-2 border-t border-[#1A1A26] pt-2 text-[#B8B8C8] sm:col-span-5">
+                <span className="font-mono-tabular text-[#8E8EA2]">{razorpayVerifyResult.code}</span>
+                {' — '}
+                <span>{razorpayVerifyResult.message}</span>
+              </div>
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {!data ? (

@@ -10,6 +10,9 @@
 // ============================================================================
 
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { CloudflareEnv } from '../functions/api/_shared';
 import { PLATFORM_OWNER_EMAIL } from '../functions/api/_ownerRole';
 import {
@@ -19,6 +22,9 @@ import {
 import {
   onRequestGet as verifyRazorpayAuthGet,
 } from '../functions/api/razorpay/verify-auth';
+import {
+  verifyRazorpayPreviewAuthConnection,
+} from '../src/lib/razorpayPreviewClient';
 
 const TEST_KEY_ID = 'rzp_test_mockonly_verify_auth';
 const TEST_KEY_SECRET = 'mock_test_secret_verify_auth_never_leak';
@@ -352,6 +358,107 @@ async function run(): Promise<void> {
       );
       assert.equal(adminRes.status, 403);
       assert.equal(razorpayCalls.length, 0);
+    });
+
+    await it('client helper attaches Owner session automatically, returns safe PASS/FAIL, and never exposes tokens', async () => {
+      const seenHeaders: string[] = [];
+      const passRes = await verifyRazorpayPreviewAuthConnection({
+        hostname: RAZORPAY_PREVIEW_HOST,
+        getToken: async () => 'owner_jwt_secret_never_expose',
+        fetchFn: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+          const auth = new Headers(init?.headers || {}).get('Authorization') || '';
+          seenHeaders.push(auth);
+          return new Response(
+            JSON.stringify({
+              status: 'PASS',
+              authenticated: true,
+              httpStatus: 200,
+              mode: 'test',
+              testMode: true,
+              keyIdPrefix: 'rzp_test_',
+              code: 'razorpay_test_auth_verified',
+              message: 'Verified cleanly',
+              checkedAt: '2026-12-08T08:30:00.000Z',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          );
+        }) as typeof fetch,
+      });
+
+      assert.equal(seenHeaders[0], 'Bearer owner_jwt_secret_never_expose');
+      assert.equal(passRes.status, 'PASS');
+      assert.equal(passRes.authenticated, true);
+      assert.equal(passRes.httpStatus, 200);
+      assert.equal(passRes.testMode, true);
+      assert.equal(passRes.keyIdPrefix, 'rzp_test_');
+      assert.ok(!JSON.stringify(passRes).includes('owner_jwt_secret_never_expose'));
+
+      const failRes = await verifyRazorpayPreviewAuthConnection({
+        hostname: RAZORPAY_PREVIEW_HOST,
+        getToken: async () => 'owner_jwt_secret_never_expose',
+        fetchFn: (async () =>
+          new Response(
+            JSON.stringify({
+              status: 'FAIL',
+              authenticated: false,
+              httpStatus: 401,
+              mode: 'test',
+              testMode: true,
+              keyIdPrefix: 'rzp_test_',
+              code: 'razorpay_gateway_auth_failed',
+              message: 'Rejected',
+              checkedAt: '2026-12-08T08:30:05.000Z',
+            }),
+            { status: 502, headers: { 'content-type': 'application/json' } }
+          )) as typeof fetch,
+      });
+      assert.equal(failRes.status, 'FAIL');
+      assert.equal(failRes.authenticated, false);
+      assert.equal(failRes.httpStatus, 401);
+      assert.equal(failRes.code, 'razorpay_gateway_auth_failed');
+    });
+
+    await it('client helper refuses Production host and missing Owner token before network fetch', async () => {
+      let called = false;
+      const noopFetch = (async () => {
+        called = true;
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+
+      await assert.rejects(
+        () =>
+          verifyRazorpayPreviewAuthConnection({
+            hostname: 'vijay-visuals-site.pages.dev',
+            getToken: async () => 'owner_jwt',
+            fetchFn: noopFetch,
+          }),
+        /Preview hosts only/
+      );
+
+      await assert.rejects(
+        () =>
+          verifyRazorpayPreviewAuthConnection({
+            hostname: RAZORPAY_PREVIEW_HOST,
+            getToken: async () => null,
+            fetchFn: noopFetch,
+          }),
+        /Platform Owner account/
+      );
+      assert.equal(called, false);
+    });
+
+    await it('Founder Workspace UI wires Verify Razorpay Test Connection behind Owner + Preview gates only', () => {
+      const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+      const dashboardSource = fs.readFileSync(
+        path.join(rootDir, 'src/components/BusinessOwnerDashboard.tsx'),
+        'utf8'
+      );
+      assert.ok(dashboardSource.includes('Verify Razorpay Test Connection'));
+      assert.ok(dashboardSource.includes('hasAccess && isPreviewLikeHost()'));
+      assert.ok(dashboardSource.includes('verifyRazorpayPreviewAuthConnection'));
+      assert.ok(!dashboardSource.includes('RAZORPAY_KEY_SECRET'));
+      assert.ok(!dashboardSource.includes('/api/razorpay/create-order'));
+      assert.ok(!dashboardSource.includes('localStorage'));
     });
   } finally {
     globalThis.fetch = originalFetch;
