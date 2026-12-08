@@ -1,0 +1,366 @@
+// ============================================================================
+// VIJAY VISUALS — READ-ONLY RAZORPAY PREVIEW AUTH VERIFICATION REGRESSION SUITE
+// Tests `GET /api/razorpay/verify-auth` across:
+//   - Successful Test credential verification (GET /v1/orders?count=1 -> PASS)
+//   - Upstream HTTP 401 failure (FAIL without leaking credentials/orders)
+//   - Missing credentials & Live key blocking in Preview
+//   - Production blocking (HTTP 410 before reading secrets or calling APIs)
+//   - Unauthorized access (401 unauthenticated, 403 non-owner)
+//   - Zero D1 writes
+// ============================================================================
+
+import assert from 'node:assert/strict';
+import type { CloudflareEnv } from '../functions/api/_shared';
+import { PLATFORM_OWNER_EMAIL } from '../functions/api/_ownerRole';
+import {
+  RAZORPAY_PREVIEW_BRANCH,
+  RAZORPAY_PREVIEW_HOST,
+} from '../functions/api/razorpay/_shared';
+import {
+  onRequestGet as verifyRazorpayAuthGet,
+} from '../functions/api/razorpay/verify-auth';
+
+const TEST_KEY_ID = 'rzp_test_mockonly_verify_auth';
+const TEST_KEY_SECRET = 'mock_test_secret_verify_auth_never_leak';
+const OWNER_UID = 'owner_verify_auth_uid';
+const OWNER_EMAIL = PLATFORM_OWNER_EMAIL;
+
+let passed = 0;
+let failed = 0;
+
+async function it(label: string, fn: () => Promise<void> | void): Promise<void> {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`  PASS  ${label}`);
+  } catch (err: any) {
+    failed += 1;
+    console.error(`  FAIL  ${label}: ${err?.message || err}`);
+  }
+}
+
+class ReadOnlyVerifyD1 {
+  writes = 0;
+
+  prepare(sql: string) {
+    const self = this;
+    const normalized = sql.trim().toLowerCase();
+    return {
+      bind(..._params: unknown[]) {
+        return this;
+      },
+      async first<T = any>(): Promise<T | null> {
+        if (normalized.includes('from platform_owner')) {
+          return {
+            singleton_id: 1,
+            user_id: OWNER_UID,
+            email: OWNER_EMAIL,
+            full_name: 'Platform Owner',
+            status: 'active',
+          } as T;
+        }
+        return null;
+      },
+      async all<T = any>() {
+        return { results: [] as T[], success: true };
+      },
+      async run() {
+        self.writes += 1;
+        throw new Error(`Unexpected D1 write in read-only verify-auth: ${sql}`);
+      },
+    };
+  }
+}
+
+function makeEnv(db: ReadOnlyVerifyD1, overrides: Record<string, unknown> = {}): CloudflareEnv {
+  return {
+    DB: db as any,
+    RAZORPAY_KEY_ID: TEST_KEY_ID,
+    RAZORPAY_KEY_SECRET: TEST_KEY_SECRET,
+    CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH,
+    VITE_SUPABASE_URL: 'https://mock-preview-supabase.invalid',
+    VITE_SUPABASE_ANON_KEY: 'mock_anon_key',
+    ...overrides,
+  } as CloudflareEnv;
+}
+
+function makeCtx(request: Request, env: CloudflareEnv): any {
+  return {
+    request,
+    env,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  };
+}
+
+let mockAuthUser: { id: string; email: string; role: string } | null = {
+  id: OWNER_UID,
+  email: OWNER_EMAIL,
+  role: 'platform_owner',
+};
+let mockRazorpayStatus = 200;
+let razorpayCalls: Array<{ url: string; method: string; auth: string }> = [];
+
+const originalFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : (input as Request).url;
+
+  if (url.includes('/auth/v1/user')) {
+    if (!mockAuthUser) return new Response('{}', { status: 401 });
+    return new Response(
+      JSON.stringify({
+        id: mockAuthUser.id,
+        email: mockAuthUser.email,
+        email_confirmed_at: '2026-01-01T00:00:00.000Z',
+        user_metadata: { full_name: 'Mock User' },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }
+
+  if (url.includes('/rest/v1/profiles')) {
+    if (!mockAuthUser) return new Response('[]', { status: 401 });
+    return new Response(
+      JSON.stringify([{ id: mockAuthUser.id, role: mockAuthUser.role, full_name: 'Mock User' }]),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }
+
+  if (url.startsWith('https://api.razorpay.com/')) {
+    const headers = new Headers(init?.headers || {});
+    razorpayCalls.push({
+      url,
+      method: String(init?.method || 'GET').toUpperCase(),
+      auth: headers.get('Authorization') || '',
+    });
+    const body =
+      mockRazorpayStatus === 200
+        ? {
+            entity: 'collection',
+            count: 1,
+            items: [{ id: 'order_secret_should_never_appear', receipt: 'secret_rcpt', notes: { pii: 'hidden@example.com' } }],
+          }
+        : { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed secret_hint' } };
+    return new Response(JSON.stringify(body), {
+      status: mockRazorpayStatus,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+
+  throw new Error(`Unexpected URL in test-razorpay-verify-auth: ${url}`);
+}) as typeof fetch;
+
+async function run(): Promise<void> {
+  console.log('====================================================================');
+  console.log('READ-ONLY RAZORPAY PREVIEW AUTH VERIFICATION REGRESSIONS');
+  console.log('====================================================================');
+
+  try {
+    await it('successful authentication returns PASS, HTTP 200, Test Mode, zero secrets/PII, zero D1 writes', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      mockRazorpayStatus = 200;
+      razorpayCalls = [];
+
+      const res = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db)
+        )
+      );
+
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('Cache-Control'), 'no-store');
+      const rawText = await res.text();
+      assert.ok(!rawText.includes(TEST_KEY_ID), 'Must not expose full Key ID');
+      assert.ok(!rawText.includes(TEST_KEY_SECRET), 'Must not expose Key Secret');
+      assert.ok(!rawText.includes('Basic '), 'Must not expose Authorization header');
+      assert.ok(!rawText.includes('order_secret_should_never_appear'), 'Must not leak upstream order items');
+      assert.ok(!rawText.includes('hidden@example.com'), 'Must not leak upstream customer PII');
+
+      const body = JSON.parse(rawText);
+      assert.equal(body.status, 'PASS');
+      assert.equal(body.authenticated, true);
+      assert.equal(body.httpStatus, 200);
+      assert.equal(body.mode, 'test');
+      assert.equal(body.testMode, true);
+      assert.equal(body.keyIdPrefix, 'rzp_test_');
+      assert.ok(typeof body.checkedAt === 'string' && body.checkedAt.length > 10);
+
+      assert.equal(razorpayCalls.length, 1);
+      assert.equal(razorpayCalls[0].url, 'https://api.razorpay.com/v1/orders?count=1');
+      assert.equal(razorpayCalls[0].method, 'GET');
+      assert.equal(
+        razorpayCalls[0].auth,
+        'Basic ' + Buffer.from(`${TEST_KEY_ID}:${TEST_KEY_SECRET}`).toString('base64')
+      );
+      assert.equal(db.writes, 0);
+    });
+
+    await it('upstream HTTP 401 returns FAIL, upstream status 401, and never leaks credentials or upstream error body', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      mockRazorpayStatus = 401;
+      razorpayCalls = [];
+
+      const res = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db)
+        )
+      );
+
+      assert.equal(res.status, 502);
+      const rawText = await res.text();
+      assert.ok(!rawText.includes(TEST_KEY_ID));
+      assert.ok(!rawText.includes(TEST_KEY_SECRET));
+      assert.ok(!rawText.includes('secret_hint'));
+
+      const body = JSON.parse(rawText);
+      assert.equal(body.status, 'FAIL');
+      assert.equal(body.authenticated, false);
+      assert.equal(body.httpStatus, 401);
+      assert.equal(body.testMode, true);
+      assert.equal(body.code, 'razorpay_gateway_auth_failed');
+      assert.equal(db.writes, 0);
+    });
+
+    await it('missing Preview credentials fail closed with HTTP 503 and call neither Razorpay nor D1 writes', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      razorpayCalls = [];
+
+      const res = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, { RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '' })
+        )
+      );
+
+      assert.equal(res.status, 503);
+      const body = (await res.json()) as Record<string, any>;
+      assert.equal(body.status, 'FAIL');
+      assert.equal(body.authenticated, false);
+      assert.equal(body.httpStatus, null);
+      assert.equal(body.code, 'razorpay_credentials_missing');
+      assert.equal(razorpayCalls.length, 0);
+      assert.equal(db.writes, 0);
+    });
+
+    await it('Live key in Preview is blocked with HTTP 403 and never calls api.razorpay.com', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      razorpayCalls = [];
+
+      const res = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, { RAZORPAY_KEY_ID: 'rzp_live_blocked_in_preview' })
+        )
+      );
+
+      assert.equal(res.status, 403);
+      const body = (await res.json()) as Record<string, any>;
+      assert.equal(body.status, 'FAIL');
+      assert.equal(body.testMode, false);
+      assert.equal(body.code, 'live_key_blocked_in_preview');
+      assert.equal(razorpayCalls.length, 0);
+    });
+
+    await it('Production host and Production branch fail closed with HTTP 410 before auth or Razorpay calls', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      razorpayCalls = [];
+
+      const prodHostRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request('https://vijay-visuals-site.pages.dev/api/razorpay/verify-auth', {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db)
+        )
+      );
+      assert.equal(prodHostRes.status, 410);
+
+      const prodBranchRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request('https://master.vijay-visuals-site.pages.dev/api/razorpay/verify-auth', {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, { CF_PAGES_BRANCH: 'master' })
+        )
+      );
+      assert.equal(prodBranchRes.status, 410);
+      assert.equal(razorpayCalls.length, 0);
+      assert.equal(db.writes, 0);
+    });
+
+    await it('unauthenticated requests return HTTP 401 and non-owner users return HTTP 403', async () => {
+      const db = new ReadOnlyVerifyD1();
+      razorpayCalls = [];
+
+      const unauthRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+          }),
+          makeEnv(db)
+        )
+      );
+      assert.equal(unauthRes.status, 401);
+
+      mockAuthUser = { id: 'cust_1', email: 'customer@example.invalid', role: 'customer' };
+      const customerRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer customer_session_token' },
+          }),
+          makeEnv(db)
+        )
+      );
+      assert.equal(customerRes.status, 403);
+
+      mockAuthUser = { id: 'admin_1', email: 'admin@example.invalid', role: 'super_admin' };
+      const adminRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer admin_session_token' },
+          }),
+          makeEnv(db)
+        )
+      );
+      assert.equal(adminRes.status, 403);
+      assert.equal(razorpayCalls.length, 0);
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  console.log('--------------------------------------------------------------------');
+  console.log(`RESULT: ${passed} passed, ${failed} failed`);
+  console.log('====================================================================');
+  if (failed > 0) process.exitCode = 1;
+}
+
+void run();

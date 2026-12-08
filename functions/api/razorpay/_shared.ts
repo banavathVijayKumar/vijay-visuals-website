@@ -478,3 +478,160 @@ export async function createRazorpayGatewayRefund(
     currency: String(data.currency || 'INR'),
   };
 }
+
+export interface RazorpayAuthVerificationResult {
+  status: 'PASS' | 'FAIL';
+  authenticated: boolean;
+  httpStatus: number | null;
+  mode: RazorpayPreviewMode;
+  testMode: boolean;
+  keyIdPrefix: string;
+  code: string;
+  message: string;
+  checkedAt: string;
+}
+
+/**
+ * Read-only, non-payment verification of Preview Razorpay Test credentials via
+ * `GET https://api.razorpay.com/v1/orders?count=1`. Never creates orders,
+ * charges, refunds, or D1 records, and discards all upstream response bodies.
+ */
+export async function verifyRazorpayPreviewAuth(
+  env: CloudflareEnv
+): Promise<{ httpCode: number; result: RazorpayAuthVerificationResult }> {
+  const checkedAt = new Date().toISOString();
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+
+  if (!keyId || !keySecret) {
+    return {
+      httpCode: 503,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'unconfigured',
+        testMode: false,
+        keyIdPrefix: '',
+        code: 'razorpay_credentials_missing',
+        message: 'Preview RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured.',
+        checkedAt,
+      },
+    };
+  }
+
+  if (keyId.startsWith('rzp_live_')) {
+    return {
+      httpCode: 403,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'live_locked',
+        testMode: false,
+        keyIdPrefix: 'rzp_live_',
+        code: 'live_key_blocked_in_preview',
+        message: 'Live Razorpay keys are blocked in Preview. Only rzp_test_ keys are allowed.',
+        checkedAt,
+      },
+    };
+  }
+
+  if (!keyId.startsWith('rzp_test_')) {
+    return {
+      httpCode: 503,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'invalid_key',
+        testMode: false,
+        keyIdPrefix: '',
+        code: 'invalid_test_key_prefix',
+        message: 'RAZORPAY_KEY_ID must start with rzp_test_ in Preview.',
+        checkedAt,
+      },
+    };
+  }
+
+  try {
+    const response = await fetch('https://api.razorpay.com/v1/orders?count=1', {
+      method: 'GET',
+      headers: {
+        Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+        Accept: 'application/json',
+      },
+    });
+    // Drain/cancel body without parsing or returning upstream orders/customer PII.
+    try {
+      await response.body?.cancel?.();
+    } catch {
+      // Ignore stream cancellation errors.
+    }
+
+    if (response.ok) {
+      return {
+        httpCode: 200,
+        result: {
+          status: 'PASS',
+          authenticated: true,
+          httpStatus: response.status,
+          mode: 'test',
+          testMode: true,
+          keyIdPrefix: 'rzp_test_',
+          code: 'razorpay_test_auth_verified',
+          message: 'Razorpay Test Mode server API credentials authenticated cleanly (read-only check).',
+          checkedAt,
+        },
+      };
+    }
+
+    if (response.status === 401) {
+      return {
+        httpCode: 502,
+        result: {
+          status: 'FAIL',
+          authenticated: false,
+          httpStatus: 401,
+          mode: 'test',
+          testMode: true,
+          keyIdPrefix: 'rzp_test_',
+          code: 'razorpay_gateway_auth_failed',
+          message:
+            'Razorpay gateway rejected the Preview Test API credentials (upstream HTTP 401).',
+          checkedAt,
+        },
+      };
+    }
+
+    return {
+      httpCode: 502,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: response.status,
+        mode: 'test',
+        testMode: true,
+        keyIdPrefix: 'rzp_test_',
+        code: 'razorpay_gateway_error',
+        message: `Razorpay Test API verification failed (upstream HTTP ${response.status}).`,
+        checkedAt,
+      },
+    };
+  } catch {
+    return {
+      httpCode: 502,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'test',
+        testMode: true,
+        keyIdPrefix: 'rzp_test_',
+        code: 'razorpay_network_error',
+        message: 'Unable to reach Razorpay API from Preview.',
+        checkedAt,
+      },
+    };
+  }
+}
