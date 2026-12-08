@@ -7,13 +7,18 @@
 // - Razorpay is the sole platform payment gateway.
 // ============================================================================
 
-import { FREE_START_PLAN_CODE, isAuthorizedWebsitePackageCode } from '../_planTiers';
+import {
+  FREE_START_PLAN_CODE,
+  isAuthorizedWebsitePackageCode,
+  isTemplatePlanCode,
+} from '../_planTiers';
 import {
   checkDurablePackageEntitlement,
   customerApprovalBlockedResponse,
   provisionLifetimeEntitlement,
 } from '../_tenantAccess';
-import { CloudflareEnv } from '../_shared';
+import { APPROVED_PACKAGE_CODES, getTemplatePackage } from '../../../src/lib/templatePackageMapping';
+import { CloudflareEnv, sanitizeText } from '../_shared';
 
 export type WebhookFlowType = 'platform_subscription' | 'seller_order' | 'domain_service';
 
@@ -47,6 +52,240 @@ export interface WebsitePackageProvisionResult {
 
 function text(value: unknown): string {
   return String(value ?? '').trim().toLowerCase();
+}
+
+function sanitizeSlugSegment(raw: unknown, fallback = 'site'): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return cleaned || fallback;
+}
+
+function parseTemplateNotes(raw: unknown): {
+  templateId: string;
+  businessName: string;
+  packageCode: string;
+  tagline: string;
+  primaryColor: string;
+  accentColor: string;
+} {
+  let notesObj: Record<string, unknown> = {};
+  let customObj: Record<string, unknown> = {};
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        notesObj = parsed as Record<string, unknown>;
+        const nested = notesObj.customization;
+        if (typeof nested === 'string' && nested.trim()) {
+          const parsedNested = JSON.parse(nested);
+          if (parsedNested && typeof parsedNested === 'object' && !Array.isArray(parsedNested)) {
+            customObj = parsedNested as Record<string, unknown>;
+          }
+        } else if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+          customObj = nested as Record<string, unknown>;
+        }
+      }
+    } catch {
+      // Ignore malformed notes JSON and use safe SKU defaults.
+    }
+  }
+  return {
+    templateId: sanitizeText(String(customObj.templateId || notesObj.template_id || ''), 80).toLowerCase(),
+    businessName: sanitizeText(String(customObj.businessName || notesObj.business_name || ''), 100),
+    packageCode: sanitizeText(String(customObj.packageCode || notesObj.package_code || ''), 60).toLowerCase(),
+    tagline: sanitizeText(String(customObj.tagline || ''), 160),
+    primaryColor: sanitizeText(String(customObj.primaryColor || ''), 20),
+    accentColor: sanitizeText(String(customObj.accentColor || ''), 20),
+  };
+}
+
+export interface PaidTemplateWebsiteInput {
+  platformPaymentId: number;
+  ownerId: string;
+  planCode: string;
+  planName?: string | null;
+  orderId: string;
+  razorpayPaymentId: string;
+  notesJson?: string | null;
+  existingWebsiteId?: string | null;
+}
+
+/**
+ * Idempotently resolves or creates an unpublished website draft for a verified
+ * pre-website `tpl-*` purchase (`platform_payments.website_id` was NULL) and
+ * links `platform_payments.website_id` so entitlement provisioning and customer
+ * dashboard status work seamlessly after verified webhook settlement.
+ */
+export async function ensureWebsiteForPaidTemplateOrder(
+  env: CloudflareEnv,
+  input: PaidTemplateWebsiteInput
+): Promise<string | null> {
+  const existing = String(input.existingWebsiteId || '').trim();
+  if (existing) return existing;
+
+  const planCode = text(input.planCode);
+  if (!env.DB || !input.platformPaymentId || !input.ownerId || !isTemplatePlanCode(planCode)) {
+    return null;
+  }
+
+  // 1. Re-read platform_payments in case a concurrent worker linked it first.
+  const currentLedger = await env.DB.prepare(
+    'SELECT website_id FROM platform_payments WHERE id = ? LIMIT 1'
+  )
+    .bind(input.platformPaymentId)
+    .first<{ website_id: string | null }>();
+  if (currentLedger?.website_id && String(currentLedger.website_id).trim()) {
+    return String(currentLedger.website_id).trim();
+  }
+
+  // 2. Check durable entitlement tables by payment identity before creating a site.
+  const paymentRef = String(input.razorpayPaymentId || '').trim();
+  let linkedWebsiteId = '';
+  try {
+    const viaLink = await env.DB.prepare(
+      `SELECT le.website_id
+       FROM platform_payment_entitlements ppe
+       INNER JOIN tenant_lifetime_entitlements le ON le.id = ppe.entitlement_id
+       WHERE ppe.payment_id = ? AND le.website_id <> ''
+       LIMIT 1`
+    )
+      .bind(input.platformPaymentId)
+      .first<{ website_id: string }>();
+    if (viaLink?.website_id) linkedWebsiteId = viaLink.website_id;
+  } catch {
+    // Ignore optional join if schema is minimal.
+  }
+
+  if (!linkedWebsiteId && paymentRef) {
+    try {
+      const viaEnt = await env.DB.prepare(
+        `SELECT website_id FROM tenant_lifetime_entitlements
+         WHERE (payment_reference = ? OR source_reference = ?) AND website_id <> ''
+         LIMIT 1`
+      )
+        .bind(paymentRef, paymentRef)
+        .first<{ website_id: string }>();
+      if (viaEnt?.website_id) linkedWebsiteId = viaEnt.website_id;
+    } catch {
+      const viaEnt = await env.DB.prepare(
+        `SELECT website_id FROM tenant_lifetime_entitlements
+         WHERE source_reference = ? AND website_id <> ''
+         LIMIT 1`
+      )
+        .bind(paymentRef)
+        .first<{ website_id: string }>();
+      if (viaEnt?.website_id) linkedWebsiteId = viaEnt.website_id;
+    }
+  }
+
+  if (linkedWebsiteId) {
+    await env.DB.prepare(
+      `UPDATE platform_payments
+       SET website_id = ?, updated_at = datetime('now')
+       WHERE id = ? AND (website_id IS NULL OR website_id = '')`
+    )
+      .bind(linkedWebsiteId, input.platformPaymentId)
+      .run();
+    return linkedWebsiteId;
+  }
+
+  // 3. Deterministic draft website creation (safe against concurrent replays).
+  const parsedNotes = parseTemplateNotes(input.notesJson);
+  const templateId = parsedNotes.templateId || planCode.slice(4);
+  const assignment = getTemplatePackage(templateId);
+  const packageCode =
+    assignment?.packageCode ||
+    (parsedNotes.packageCode && parsedNotes.packageCode in APPROVED_PACKAGE_CODES
+      ? parsedNotes.packageCode
+      : 'business-website');
+  const packageMeta =
+    APPROVED_PACKAGE_CODES[packageCode as keyof typeof APPROVED_PACKAGE_CODES];
+  const planTier =
+    packageCode === 'starter-website'
+      ? 'starter_website'
+      : packageCode === 'ecommerce-website'
+        ? 'ecommerce_website'
+        : 'website_only';
+  const businessName =
+    parsedNotes.businessName ||
+    sanitizeText(String(input.planName || ''), 100) ||
+    `${packageMeta?.name || 'Website'} — ${templateId}`;
+
+  const orderTag =
+    String(input.orderId || '')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(-10)
+      .toLowerCase() || 'ord';
+  const websiteId = `tpl_${input.platformPaymentId}_${orderTag}`.slice(0, 60);
+  const slugBase = sanitizeSlugSegment(businessName, sanitizeSlugSegment(templateId, 'site'));
+
+  let publicSlug = `${slugBase}-${input.platformPaymentId}`.slice(0, 60);
+  const clash = await env.DB.prepare(
+    'SELECT website_id FROM customer_website_publications WHERE public_slug = ? LIMIT 1'
+  )
+    .bind(publicSlug)
+    .first<{ website_id: string }>();
+  if (clash && clash.website_id !== websiteId) {
+    publicSlug = `${slugBase.slice(0, 36)}-${input.platformPaymentId}-${orderTag.slice(-4)}`.slice(0, 60);
+  }
+
+  const websiteJson = JSON.stringify({
+    name: businessName,
+    slug: publicSlug,
+    templateId,
+    templateName: sanitizeText(String(input.planName || packageMeta?.name || templateId), 120),
+    packageCode,
+    planCode,
+    planTier,
+    tagline: parsedNotes.tagline,
+    primaryColor: parsedNotes.primaryColor || '#D4AF37',
+    accentColor: parsedNotes.accentColor || '#0D0D12',
+    templateVersion: '1.0.0',
+  });
+
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO customer_website_publications (
+      website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, 'unpublished', '', datetime('now'), datetime('now'))`
+  )
+    .bind(websiteId, input.ownerId, publicSlug, businessName, websiteJson)
+    .run();
+
+  // If a racing insert took the candidate slug concurrently, fall back once to websiteId slug.
+  const createdPub = await env.DB.prepare(
+    'SELECT website_id FROM customer_website_publications WHERE website_id = ? LIMIT 1'
+  )
+    .bind(websiteId)
+    .first<{ website_id: string }>();
+  if (!createdPub) {
+    const fallbackSlug = `${slugBase.slice(0, 24)}-${websiteId}`.slice(0, 60);
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO customer_website_publications (
+        website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'unpublished', '', datetime('now'), datetime('now'))`
+    )
+      .bind(websiteId, input.ownerId, fallbackSlug, businessName, websiteJson)
+      .run();
+  }
+
+  await env.DB.prepare(
+    `UPDATE platform_payments
+     SET website_id = ?, updated_at = datetime('now')
+     WHERE id = ? AND (website_id IS NULL OR website_id = '')`
+  )
+    .bind(websiteId, input.platformPaymentId)
+    .run();
+
+  const finalLedger = await env.DB.prepare(
+    'SELECT website_id FROM platform_payments WHERE id = ? LIMIT 1'
+  )
+    .bind(input.platformPaymentId)
+    .first<{ website_id: string | null }>();
+  return String(finalLedger?.website_id || websiteId).trim() || null;
 }
 
 /** Free Start is a lifetime entitlement, but it is never a paid package. */

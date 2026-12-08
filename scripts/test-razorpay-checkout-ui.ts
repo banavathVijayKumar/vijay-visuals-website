@@ -370,6 +370,9 @@ async function main(): Promise<void> {
       ownerTag.includes('!paymentReadiness.testReady') && ownerTag.includes('!p.priceInr'),
       'OwnerOperationsSuite Razorpay option uses test-readiness gate'
     );
+    assert.ok(studioTag.includes('websiteId='), 'StudioLanding Razorpay option passes websiteId');
+    assert.ok(builderTag.includes('websiteId='), 'WebsiteBuilder Razorpay option passes websiteId');
+    assert.ok(ownerTag.includes('websiteId='), 'OwnerOperationsSuite Razorpay option passes websiteId');
   });
 
   await it('no customer surface passes an amount into the Test Mode component', () => {
@@ -480,7 +483,7 @@ async function main(): Promise<void> {
 
   await it('server create-order supplies test key id and GST percent without secrets', () => {
     assert.ok(createOrderApi.includes('checkoutKeyId,'));
-    assert.ok(createOrderApi.includes('gstPercent: plan.gst_percent'));
+    assert.ok(createOrderApi.includes('gstPercent: effectiveGstPercent'));
     assert.ok(sharedApi.includes('keyId.startsWith(\'rzp_test_\')'));
     assert.ok(!createOrderApi.includes('RAZORPAY_KEY_SECRET,'));
     assert.ok(!createOrderApi.includes('RAZORPAY_WEBHOOK_SECRET,'));

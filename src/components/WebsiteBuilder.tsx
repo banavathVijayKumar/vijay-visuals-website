@@ -2813,18 +2813,29 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   </>
                 )}
               </div>
+              {!purchaseModalWebsiteId && paymentReadiness.testReady && (
+                <div
+                  role="status"
+                  className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
+                >
+                  Save your website draft first so this package purchase binds to an active website ID.
+                </div>
+              )}
               {paymentReadiness.testReady && checkoutPrice && checkoutPrice.finalPayableInr > 0 && (
                 <RazorpayTestCheckout
                   planCode={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).code}
                   itemName={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).name}
                   purpose="website_purchase"
-                  disabled={checkoutBusy || !paymentReadiness.testReady || !checkoutPrice}
+                  websiteId={purchaseModalWebsiteId || undefined}
+                  disabled={checkoutBusy || !paymentReadiness.testReady || !checkoutPrice || !purchaseModalWebsiteId}
                   disabledReason={
                     !paymentReadiness.testReady
                       ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                       : !checkoutPrice
                         ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                        : 'Razorpay Test checkout is unavailable in this state.'
+                        : !purchaseModalWebsiteId
+                          ? 'Save a website draft before continuing to package checkout.'
+                          : 'Razorpay Test checkout is unavailable in this state.'
                   }
                   prefill={{
                     name: profile?.name || '',

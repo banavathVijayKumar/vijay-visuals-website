@@ -179,6 +179,62 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const websites = websitesRes.results || [];
     if (!websites.length) {
+      // Surface an unlinked pending/created pre-website template order cleanly,
+      // while never marking it active until a durable entitlement exists.
+      const unlinkedPayment = await env.DB.prepare(
+        `SELECT id, plan_code, plan_name, billing_cycle, status, signature_verified,
+                base_amount_inr, gst_amount_inr, amount_inr, receipt, paid_at, created_at,
+                refund_id, razorpay_order_id, razorpay_payment_id
+         FROM platform_payments
+         WHERE (owner_id = ? OR owner_id = ?)
+           AND (website_id IS NULL OR website_id = '')
+           AND purpose IN ('platform_subscription', 'website_purchase', 'addon')
+         ORDER BY id DESC LIMIT 1`
+      )
+        .bind(auth.user.id, auth.user.authSubject)
+        .first<PaymentRow>();
+
+      if (unlinkedPayment) {
+        const verifiedPayment =
+          ['paid', 'captured', 'settled', 'success'].includes(String(unlinkedPayment.status || '').toLowerCase()) &&
+          unlinkedPayment.signature_verified === 1;
+        let pendingStatus = deriveDisplayPackageStatus(
+          { hasActiveSubscription: false, canPublish: false, isFreeStart: false },
+          unlinkedPayment.status,
+          null
+        );
+        if (verifiedPayment && pendingStatus === 'none') {
+          pendingStatus = 'pending';
+        }
+        return json({
+          ...account,
+          packageStatus: pendingStatus,
+          planCode: unlinkedPayment.plan_code || '',
+          planName:
+            sanitizeText(unlinkedPayment.plan_name || '', 120) ||
+            humanizePlanName(unlinkedPayment.plan_code || '') ||
+            'No package selected',
+          paymentStatus: unlinkedPayment.status || null,
+          signatureVerified: Boolean(unlinkedPayment.signature_verified),
+          verifiedPayment,
+          canPublish: false,
+          currentPeriodEnd: null,
+          isFreeStart: false,
+          amountInr: Number(unlinkedPayment.amount_inr || 0),
+          baseAmountInr: Number(unlinkedPayment.base_amount_inr || 0),
+          gstAmountInr: Number(unlinkedPayment.gst_amount_inr || 0),
+          receiptNumber: unlinkedPayment.receipt || null,
+          gatewayOrderId: unlinkedPayment.razorpay_order_id || null,
+          gatewayPaymentId: unlinkedPayment.razorpay_payment_id || null,
+          purchaseDate: unlinkedPayment.paid_at || unlinkedPayment.created_at || null,
+          activationDate: null,
+          billingCycle: unlinkedPayment.billing_cycle || 'one_time',
+          lockedReason: lockedReason(pendingStatus),
+          websiteId: null,
+          websites: [],
+        });
+      }
+
       return json({
         ...account,
         packageStatus: 'none' as DisplayPackageStatus,

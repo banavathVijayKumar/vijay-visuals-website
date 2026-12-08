@@ -29,6 +29,8 @@ import {
 } from '../functions/api/payments/_packageActivationEmail';
 import { onRequestPost as razorpayWebhook } from '../functions/api/webhooks/razorpay';
 import { onRequestPost as razorpayVerify } from '../functions/api/razorpay/verify';
+import { onRequestPost as customerPackageActivation } from '../functions/api/customer/package-activation';
+import { onRequestGet as customerPackageStatus } from '../functions/api/customer/package-status';
 import { RAZORPAY_PREVIEW_BRANCH, RAZORPAY_PREVIEW_HOST } from '../functions/api/razorpay/_shared';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -75,8 +77,11 @@ class LocalD1Adapter {
           get<T = any>(): T | undefined {
             return db.prepare(sql).get(...params) as T | undefined;
           },
-          all<T = any>(): T[] {
-            return db.prepare(sql).all(...params) as T[];
+          all<T = any>() {
+            return Promise.resolve({
+              results: db.prepare(sql).all(...params) as T[],
+              success: true,
+            });
           },
           run(): { success: boolean; meta?: { changes?: number; last_row_id?: number } } {
             const info = db.prepare(sql).run(...params) as any;
@@ -1020,6 +1025,312 @@ try {
          WHERE event_type = 'package_activation' AND idempotency_key LIKE ?`,
         `package_activation:${String(okLedgerId)}:%`
       ),
+      1
+    );
+  });
+
+  await it('pre-website tpl-* order rejects mismatched webhook amount/currency/order and never activates from frontend', async () => {
+    const tplUser = 'owner_tpl_preweb_reject';
+    const tplOrder = 'order_tpl_reject_1';
+    const tplPayment = 'pay_tpl_reject_1';
+    seedUser(tplUser, 'owner_tpl_reject@example.invalid');
+    db.prepare(
+      `INSERT INTO platform_payments (
+        website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+        base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+        razorpay_mode, razorpay_order_id, signature_verified, status, notes_json,
+        created_at, updated_at
+      ) VALUES (
+        NULL, ?, 'website_purchase', 'tpl-photography-studio', 'Starter Package — photography-studio',
+        'one_time', 2999, 0, 0, 2999, 'INR', 'test', ?, 0, 'created', ?,
+        datetime('now'), datetime('now')
+      )`
+    )
+      .bind(
+        tplUser,
+        tplOrder,
+        JSON.stringify({
+          templateId: 'photography-studio',
+          customization: JSON.stringify({
+            templateId: 'photography-studio',
+            businessName: 'Reject Photo Co',
+            packageCode: 'starter-website',
+            planCode: 'tpl-photography-studio',
+          }),
+        })
+      )
+      .run();
+
+    authUserId = tplUser;
+
+    // 1. Frontend signature verify never activates or creates a website.
+    const verifyRes = await razorpayVerify({
+      request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: 'Bearer mock_preview_session',
+        },
+        body: JSON.stringify({
+          razorpay_order_id: tplOrder,
+          razorpay_payment_id: tplPayment,
+          razorpay_signature: hmacHex(TEST_KEY_SECRET, `${tplOrder}|${tplPayment}`),
+        }),
+      }),
+      env: emailEnv,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    } as any);
+    assert.equal(verifyRes.status, 200);
+    assert.equal(((await verifyRes.json()) as any).entitlement, 'unchanged');
+
+    // 2. Activation check before webhook stays pending.
+    const preActRes = await customerPackageActivation({
+      request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/customer/package-activation`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: 'Bearer mock_preview_session',
+        },
+        body: JSON.stringify({ razorpayOrderId: tplOrder, razorpayPaymentId: tplPayment }),
+      }),
+      env: emailEnv,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    } as any);
+    const preActBody = (await preActRes.json()) as any;
+    assert.equal(preActBody.activated, false);
+    assert.equal(preActBody.activationStatus, 'payment_pending_verification');
+
+    // 3. Package status before webhook reports pending, never active.
+    const preStatusRes = await customerPackageStatus({
+      request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/customer/package-status`, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer mock_preview_session' },
+      }),
+      env: emailEnv,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    } as any);
+    const preStatusBody = (await preStatusRes.json()) as any;
+    assert.equal(preStatusBody.packageStatus, 'pending');
+    assert.equal(preStatusBody.canPublish, false);
+
+    // 4. Signed webhook with wrong amount, currency, or mismatched order id is rejected (409).
+    const postRawWebhook = async (evtId: string, payloadObj: Record<string, unknown>) => {
+      const raw = JSON.stringify(payloadObj);
+      return razorpayWebhook({
+        request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, raw),
+            'x-razorpay-event-id': evtId,
+          },
+          body: raw,
+        }),
+        env: emailEnv,
+        params: {},
+        next: async () => new Response(null, { status: 204 }),
+      } as any);
+    };
+
+    const badAmountRes = await postRawWebhook('evt_tpl_bad_amt', {
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: { id: tplPayment, order_id: tplOrder, amount: 100, currency: 'INR', status: 'captured' },
+        },
+      },
+    });
+    assert.equal(badAmountRes.status, 409);
+    assert.equal(((await badAmountRes.json()) as any).reason, 'amount_mismatch');
+
+    const badCurrencyRes = await postRawWebhook('evt_tpl_bad_cur', {
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: { id: tplPayment, order_id: tplOrder, amount: 299900, currency: 'USD', status: 'captured' },
+        },
+      },
+    });
+    assert.equal(badCurrencyRes.status, 409);
+    assert.equal(((await badCurrencyRes.json()) as any).reason, 'currency_mismatch');
+
+    const badOrderRes = await postRawWebhook('evt_tpl_bad_ord', {
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: { id: tplPayment, order_id: tplOrder, amount: 299900, currency: 'INR', status: 'captured' },
+        },
+        order: { entity: { id: 'order_different_mismatch', amount: 299900, currency: 'INR' } },
+      },
+    });
+    assert.equal(badOrderRes.status, 409);
+    assert.equal(((await badOrderRes.json()) as any).reason, 'order_payload_mismatch');
+
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM customer_website_publications WHERE owner_id = ?', tplUser),
+      0
+    );
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements WHERE owner_id = ?', tplUser),
+      0
+    );
+  });
+
+  await it('signed payment.captured webhook for pre-website tpl-* creates draft website, provisions entitlement, updates dashboard, and stays idempotent on replay', async () => {
+    const tplUser = 'owner_tpl_preweb_ok';
+    const tplOrder = 'order_tpl_ok_1';
+    const tplPayment = 'pay_tpl_ok_1';
+    seedUser(tplUser, 'owner_tpl_ok@example.invalid');
+    const insertRes = db.prepare(
+      `INSERT INTO platform_payments (
+        website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+        base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+        razorpay_mode, razorpay_order_id, signature_verified, status, notes_json,
+        created_at, updated_at
+      ) VALUES (
+        NULL, ?, 'website_purchase', 'tpl-hospital-clinic', 'Gold Package — hospital-clinic',
+        'one_time', 7999, 0, 0, 7999, 'INR', 'test', ?, 0, 'created', ?,
+        datetime('now'), datetime('now')
+      )`
+    )
+      .bind(
+        tplUser,
+        tplOrder,
+        JSON.stringify({
+          gateway: 'razorpay_test',
+          plan_code: 'tpl-hospital-clinic',
+          customization: JSON.stringify({
+            templateId: 'hospital-clinic',
+            businessName: 'Prana Preview Clinic',
+            packageCode: 'business-website',
+            planCode: 'tpl-hospital-clinic',
+          }),
+        })
+      )
+      .run();
+    const tplLedgerId = Number(insertRes.meta?.last_row_id || 0);
+
+    resendMode = 'success';
+    resendCalls = 0;
+    authUserId = tplUser;
+
+    const sendSignedWebhook = async (evtId: string, eventName: 'payment.captured' | 'order.paid') => {
+      const raw = JSON.stringify({
+        event: eventName,
+        payload: {
+          payment: {
+            entity: { id: tplPayment, order_id: tplOrder, amount: 799900, currency: 'INR', status: 'captured' },
+          },
+          ...(eventName === 'order.paid'
+            ? { order: { entity: { id: tplOrder, amount: 799900, currency: 'INR', status: 'paid' } } }
+            : {}),
+        },
+        event_id: evtId,
+      });
+      return razorpayWebhook({
+        request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, raw),
+            'x-razorpay-event-id': evtId,
+          },
+          body: raw,
+        }),
+        env: emailEnv,
+        params: {},
+        next: async () => new Response(null, { status: 204 }),
+      } as any);
+    };
+
+    const webhookRes = await sendSignedWebhook('evt_tpl_capture_1', 'payment.captured');
+    const webhookBody = (await webhookRes.json()) as Record<string, any>;
+    assert.equal(webhookRes.status, 200);
+    assert.equal(webhookBody.entitlementApplied, true);
+    assert.equal(webhookBody.activationEmail, 'sent');
+    assert.equal(resendCalls, 1);
+
+    const ledgerRow = db
+      .prepare('SELECT website_id, status, signature_verified FROM platform_payments WHERE id = ?')
+      .bind(tplLedgerId)
+      .get() as any;
+    assert.equal(ledgerRow?.status, 'paid');
+    assert.equal(Number(ledgerRow?.signature_verified), 1);
+    assert.ok(String(ledgerRow?.website_id || '').startsWith(`tpl_${tplLedgerId}_`));
+
+    const provisionedSiteId = String(ledgerRow.website_id);
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM customer_website_publications WHERE website_id = ? AND owner_id = ?', provisionedSiteId, tplUser),
+      1
+    );
+    assert.equal(
+      count(
+        `SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements
+         WHERE website_id = ? AND owner_id = ? AND plan_code = 'tpl-hospital-clinic' AND entitlement_type = 'one_time_purchase' AND status = 'active'`,
+        provisionedSiteId,
+        tplUser
+      ),
+      1
+    );
+
+    // Package activation check confirms webhook-backed activation cleanly.
+    const actRes = await customerPackageActivation({
+      request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/customer/package-activation`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: 'Bearer mock_preview_session',
+        },
+        body: JSON.stringify({ razorpayOrderId: tplOrder, razorpayPaymentId: tplPayment }),
+      }),
+      env: emailEnv,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    } as any);
+    const actBody = (await actRes.json()) as any;
+    assert.equal(actRes.status, 200);
+    assert.equal(actBody.activated, true);
+    assert.equal(actBody.activationStatus, 'active');
+    assert.equal(actBody.websiteId, provisionedSiteId);
+
+    // Dashboard package status reports active durable entitlement & package details.
+    const statusRes = await customerPackageStatus({
+      request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/customer/package-status`, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer mock_preview_session' },
+      }),
+      env: emailEnv,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    } as any);
+    const statusBody = (await statusRes.json()) as any;
+    assert.equal(statusRes.status, 200);
+    assert.equal(statusBody.packageStatus, 'active');
+    assert.equal(statusBody.canPublish, true);
+    assert.equal(statusBody.planCode, 'tpl-hospital-clinic');
+    assert.equal(statusBody.websiteId, provisionedSiteId);
+    assert.equal(statusBody.billingCycle, 'one_time');
+
+    // Duplicate webhook replay (same event_id + distinct order.paid event_id) is strictly idempotent.
+    const replaySame = await sendSignedWebhook('evt_tpl_capture_1', 'payment.captured');
+    const replaySameBody = (await replaySame.json()) as any;
+    assert.equal(replaySameBody.duplicate, true);
+
+    const replayOrderPaid = await sendSignedWebhook('evt_tpl_order_paid_2', 'order.paid');
+    const replayOrderPaidBody = (await replayOrderPaid.json()) as any;
+    assert.equal(replayOrderPaidBody.duplicate, true);
+    assert.equal(replayOrderPaidBody.reason, 'payment_already_entitled');
+    assert.equal(resendCalls, 1);
+
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM customer_website_publications WHERE owner_id = ?', tplUser),
+      1
+    );
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements WHERE owner_id = ?', tplUser),
       1
     );
   });

@@ -221,21 +221,25 @@ async function run(): Promise<void> {
     assert.equal(res.status, 401);
   });
 
-  await it('Owner GET returns all 36 tpl-* rows', async () => {
+  await it('Owner GET returns all 37 tpl-* rows', async () => {
     const res = await getTemplates(OWNER);
     assert.equal(res.status, 200);
     const data = await json<{ templates: any[]; category?: string; billingCycle?: string }>(res);
-    assert.equal(data.templates.length, 36);
-    assert.equal(new Set(data.templates.map((row) => row.code)).size, 36);
+    assert.equal(data.templates.length, 37);
+    assert.equal(new Set(data.templates.map((row) => row.code)).size, 37);
     assert.ok(data.templates.every((row) => String(row.code).startsWith('tpl-')));
     assert.equal(data.category, 'template');
     assert.equal(data.billingCycle, 'one_time');
   });
 
-  await it('all 36 rows start inactive and zero price', async () => {
+  await it('all 37 rows start inactive with expected seeded baseline prices', async () => {
     const data = await json<{ templates: any[] }>(await getTemplates(OWNER));
     assert.ok(data.templates.every((row) => row.active === false));
-    assert.ok(data.templates.every((row) => row.priceInr === 0));
+    assert.ok(
+      data.templates.every((row) =>
+        row.code === 'tpl-premium-portfolio-37' ? row.priceInr === 2999 : row.priceInr === 0
+      )
+    );
     assert.ok(data.templates.every((row) => Array.isArray(row.included) && row.included.length > 0));
     assert.ok(data.templates.every((row) => Array.isArray(row.excluded) && row.excluded.length > 0));
     assert.ok(data.templates.every((row) => typeof row.maintenanceTerms === 'string'));

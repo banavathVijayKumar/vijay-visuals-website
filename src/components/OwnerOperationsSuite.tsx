@@ -373,13 +373,16 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                       itemName={p.name}
                       billingCycle={p.billingCycle === 'yearly' ? 'yearly' : 'monthly'}
                       purpose="platform_subscription"
-                      disabled={!paymentReadiness.testReady || !p.priceInr}
+                      websiteId={tenant.websiteId || undefined}
+                      disabled={!paymentReadiness.testReady || !p.priceInr || !tenant.websiteId}
                       disabledReason={
                         !paymentReadiness.testReady
                           ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                           : !p.priceInr
                             ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                            : 'Razorpay Test checkout is unavailable in this state.'
+                            : !tenant.websiteId
+                              ? 'Select or save a website draft with an active website ID before upgrading.'
+                              : 'Razorpay Test checkout is unavailable in this state.'
                       }
                       onVerified={() =>
                         onNotify(

@@ -6,11 +6,12 @@
 // - Production is blocked before any secret is read or any database call is made.
 // ============================================================================
 
-import { CINEBHARAT_PLAN_CODE } from '../_planTiers';
+import { CINEBHARAT_PLAN_CODE, isTemplatePlanCode } from '../_planTiers';
 import type { PagesContext } from '../_shared';
 import { errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
 import { provisionCineBharatAfterPaidPayment, type ProvisionCineBharatResult } from '../cinebharat/_core';
 import {
+  ensureWebsiteForPaidTemplateOrder,
   hasDurableWebsitePackageEntitlement,
   isPaidOneTimeWebsitePackage,
   provisionPaidWebsitePackage,
@@ -329,27 +330,42 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       } catch {
         cinebharatInstall = { ok: false, reason: 'webhook_auto_install_deferred' };
       }
-    } else if (entitlementApplied && ledger.website_id && ledger.owner_id) {
+    } else if (entitlementApplied && ledger.owner_id && (ledger.website_id || isTemplatePlanCode(ledger.plan_code || ''))) {
       const ownerId = ledger.owner_id;
-      const websiteId = ledger.website_id;
       let provisioningResult: Awaited<ReturnType<typeof provisionPaidWebsitePackage>> | null =
         null;
+      let provisionedWebsiteId = String(ledger.website_id || '').trim();
 
       try {
-        provisioningResult = await provisionPaidWebsitePackage(context.env, {
-          entityType: 'platform_package',
-          purpose: ledger.purpose,
-          billingCycle: ledger.billing_cycle,
-          planCode: ledger.plan_code,
-          referenceId: ledger.plan_code,
-          websiteId,
-          ownerId,
-          orderId,
-          razorpayPaymentId: paymentId,
-          platformPaymentId: ledger.id,
-          source: 'razorpay_webhook',
-          publishWebsite: false,
-        });
+        if (!provisionedWebsiteId && isTemplatePlanCode(ledger.plan_code || '')) {
+          provisionedWebsiteId =
+            (await ensureWebsiteForPaidTemplateOrder(context.env, {
+              platformPaymentId: ledger.id,
+              ownerId,
+              planCode: ledger.plan_code || '',
+              planName: ledger.plan_name,
+              orderId,
+              razorpayPaymentId: paymentId,
+              notesJson: ledger.notes_json,
+              existingWebsiteId: ledger.website_id,
+            })) || '';
+        }
+        if (provisionedWebsiteId) {
+          provisioningResult = await provisionPaidWebsitePackage(context.env, {
+            entityType: 'platform_package',
+            purpose: ledger.purpose,
+            billingCycle: ledger.billing_cycle,
+            planCode: ledger.plan_code,
+            referenceId: ledger.plan_code,
+            websiteId: provisionedWebsiteId,
+            ownerId,
+            orderId,
+            razorpayPaymentId: paymentId,
+            platformPaymentId: ledger.id,
+            source: 'razorpay_webhook',
+            publishWebsite: false,
+          });
+        }
       } catch (error) {
         await writeAuditLog(context.env, {
           actorId: ownerId,
@@ -370,6 +386,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       // was actually created/re-read. Recurring or non-package flows never send
       // this package-activation mail.
       if (
+        provisionedWebsiteId &&
         provisioningResult?.handled &&
         provisioningResult.oneTimePackage &&
         provisioningResult.entitlementId
@@ -380,7 +397,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         try {
           activationEmail = await sendPackageActivationEmail(context.env, {
             ownerId,
-            websiteId,
+            websiteId: provisionedWebsiteId,
             platformPaymentId: ledger.id,
             orderId,
             paymentId,

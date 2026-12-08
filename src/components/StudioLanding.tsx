@@ -170,10 +170,19 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   const [propBusy, setPropBusy] = useState(false);
   const [lockedProposal, setLockedProposal] = useState<{ proposalNumber: string; grandTotalInr: number; gstInr: number } | null>(null);
 
-  const { profile, openAuthModal } = useAuth();
+  const { profile, ownedTenants, openAuthModal } = useAuth();
   const [buyingPlan, setBuyingPlan] = useState<PlatformPlanRecord | null>(null);
+  const [selectedCheckoutWebsiteId, setSelectedCheckoutWebsiteId] = useState('');
   const [purchasing, setPurchasing] = useState(false);
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const selectableCheckoutWebsites = useMemo(
+    () => ownedTenants.filter((item) => Boolean(String(item.websiteId || '').trim())),
+    [ownedTenants]
+  );
+  const activeCheckoutWebsiteId =
+    selectableCheckoutWebsites.find((w) => w.websiteId === selectedCheckoutWebsiteId)?.websiteId ||
+    selectableCheckoutWebsites[0]?.websiteId ||
+    '';
   const checkoutPrice = useMemo(
     () => (buyingPlan ? describePlanCheckoutPrice(buyingPlan) : null),
     [buyingPlan]
@@ -1920,24 +1929,68 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               Preview platform checkout uses Razorpay Test Mode only. Only Razorpay is the intended platform gateway. Online checkout remains disabled until activation.
             </div>
 
+            {selectableCheckoutWebsites.length > 0 ? (
+              <div className="mb-4 rounded-lg border border-[#1E1E2C] bg-[#0A0A0F] p-3">
+                <label className="block text-[10px] uppercase tracking-wide text-[#8E8EA0] mb-1">
+                  Target Website Draft
+                </label>
+                {selectableCheckoutWebsites.length === 1 ? (
+                  <p className="text-[11px] font-medium text-white">
+                    {selectableCheckoutWebsites[0].name} ({selectableCheckoutWebsites[0].slug})
+                  </p>
+                ) : (
+                  <select
+                    value={activeCheckoutWebsiteId}
+                    onChange={(e) => setSelectedCheckoutWebsiteId(e.target.value)}
+                    className="w-full rounded border border-[#2B2B3C] bg-[#08080C] px-2.5 py-2 text-[11px] text-white outline-none focus:border-[#D4AF37]"
+                  >
+                    {selectableCheckoutWebsites.map((site) => (
+                      <option key={site.websiteId} value={site.websiteId}>
+                        {site.name} ({site.slug})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            ) : (
+              <div role="status" className="mb-4 rounded-lg border border-amber-500/35 bg-amber-950/20 p-3 space-y-2 text-[11px] text-[#D8C7A5]">
+                <p>
+                  Create or save a website draft first so this package entitlement attaches to your website.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuyingPlan(null);
+                    onNavigate('builder');
+                  }}
+                  className="rounded border border-[#D4AF37]/60 px-3 py-1.5 text-[11px] font-semibold text-[#ECC86A] hover:bg-[#D4AF37]/10"
+                >
+                  Open Website Builder to Create Draft
+                </button>
+              </div>
+            )}
+
             <RazorpayTestCheckout
               planCode={buyingPlan.code}
               itemName={buyingPlan.name}
               purpose="platform_subscription"
+              websiteId={activeCheckoutWebsiteId || undefined}
               prefill={{
                 name: profile?.name || '',
                 email: profile?.email || '',
                 contact: profile?.phone || '',
               }}
               disabled={
-                purchasing || !paymentReadiness.testReady || !checkoutPrice
+                purchasing || !paymentReadiness.testReady || !checkoutPrice || !activeCheckoutWebsiteId
               }
               disabledReason={
                 !paymentReadiness.testReady
                   ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                   : !checkoutPrice
                     ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                    : 'Razorpay Test checkout is unavailable in this state.'
+                    : !activeCheckoutWebsiteId
+                      ? 'Create or select a website draft in Website Builder before purchasing a package.'
+                      : 'Razorpay Test checkout is unavailable in this state.'
               }
               onVerified={() =>
                 onNotify(

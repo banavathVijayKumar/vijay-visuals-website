@@ -48,19 +48,20 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   try {
-    // Find the payment ledger entry
+    // Find the payment ledger entry by order ID (read-only status check; never activates here).
     const payment = await env.DB.prepare(
-      `SELECT id, website_id, plan_code, plan_name, status, signature_verified,
+      `SELECT id, owner_id, website_id, plan_code, plan_name, status, signature_verified,
               base_amount_inr, gst_amount_inr, amount_inr, receipt, paid_at, created_at,
               razorpay_order_id, razorpay_payment_id
        FROM platform_payments
-       WHERE razorpay_order_id = ? AND razorpay_payment_id = ?
+       WHERE razorpay_order_id = ?
        LIMIT 1`
     )
-      .bind(razorpayOrderId, razorpayPaymentId)
+      .bind(razorpayOrderId)
       .first<{
         id: number;
-        website_id: string;
+        owner_id: string;
+        website_id: string | null;
         plan_code: string;
         plan_name: string;
         status: string;
@@ -72,7 +73,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         paid_at: string | null;
         created_at: string;
         razorpay_order_id: string;
-        razorpay_payment_id: string;
+        razorpay_payment_id: string | null;
       }>();
 
     if (!payment) {
@@ -85,10 +86,34 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       });
     }
 
-    // Check if payment is verified
+    if (
+      payment.owner_id !== auth.user.id &&
+      payment.owner_id !== auth.user.authSubject
+    ) {
+      return json({
+        ok: true,
+        activated: false,
+        alreadyActive: false,
+        activationStatus: 'not_owner',
+        status: 'You do not own this payment order.',
+      });
+    }
+
+    if (payment.razorpay_payment_id && payment.razorpay_payment_id !== razorpayPaymentId) {
+      return json({
+        ok: true,
+        activated: false,
+        alreadyActive: false,
+        activationStatus: 'payment_mismatch',
+        status: 'Razorpay payment ID does not match the recorded order.',
+      });
+    }
+
+    // Check if payment is verified by webhook
     const isVerified =
       ['paid', 'captured', 'settled', 'success'].includes(String(payment.status || '').toLowerCase()) &&
-      payment.signature_verified === 1;
+      payment.signature_verified === 1 &&
+      payment.razorpay_payment_id === razorpayPaymentId;
 
     if (!isVerified) {
       return json({
@@ -96,8 +121,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         activated: false,
         alreadyActive: false,
         activationStatus: 'payment_pending_verification',
-        status: 'Payment is awaiting server-side Razorpay verification.',
-        websiteId: payment.website_id,
+        status: 'Payment is awaiting server-side Razorpay webhook verification.',
+        ...(payment.website_id ? { websiteId: payment.website_id } : {}),
+      });
+    }
+
+    if (!payment.website_id) {
+      return json({
+        ok: true,
+        activated: false,
+        alreadyActive: false,
+        activationStatus: 'webhook_processing',
+        status: 'Payment verified. Website draft and package entitlement are still being provisioned by the webhook.',
       });
     }
 
@@ -125,7 +160,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const entitlement = await checkDurablePackageEntitlement(
       env,
       payment.website_id,
-      auth.user.id
+      payment.owner_id
     );
 
     if (entitlement.hasActiveSubscription && entitlement.canPublish) {
