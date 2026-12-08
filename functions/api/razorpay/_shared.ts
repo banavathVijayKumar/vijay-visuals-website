@@ -500,6 +500,8 @@ export interface RazorpaySecretDiagnosticMetadata {
   hasWhitespace: boolean;
   hasQuotes: boolean;
   hasEquals: boolean;
+  equalsConfiguredKeyId: boolean;
+  startsWithRzpPrefix: boolean;
 }
 
 export interface RazorpayAuthVerificationResult {
@@ -559,6 +561,8 @@ function buildRazorpayCredentialMetadata(env: CloudflareEnv): {
       hasWhitespace: /\s/.test(rawSecret),
       hasQuotes: /["'`]/.test(rawSecret),
       hasEquals: rawSecret.includes('='),
+      equalsConfiguredKeyId: keySecret.length > 0 && keySecret === keyId,
+      startsWithRzpPrefix: keySecret.startsWith('rzp_'),
     },
   };
 }

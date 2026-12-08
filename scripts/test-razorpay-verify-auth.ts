@@ -519,6 +519,8 @@ async function run(): Promise<void> {
         hasWhitespace: false,
         hasQuotes: false,
         hasEquals: false,
+        equalsConfiguredKeyId: false,
+        startsWithRzpPrefix: false,
       });
     });
 
@@ -558,6 +560,72 @@ async function run(): Promise<void> {
       assert.equal(body.secretMetadata.hasWhitespace, true);
       assert.equal(body.secretMetadata.hasQuotes, true);
       assert.equal(body.secretMetadata.hasEquals, true);
+      assert.equal(body.secretMetadata.equalsConfiguredKeyId, false);
+      assert.equal(body.secretMetadata.startsWithRzpPrefix, false);
+    });
+
+    await it('verify-auth detects when Secret equals Key ID or starts with rzp_ without leaking Secret value', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      mockRazorpayStatus = 401;
+
+      const sameKeyIdRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, {
+            RAZORPAY_KEY_ID: EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+            RAZORPAY_KEY_SECRET: EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+          })
+        )
+      );
+      assert.equal(sameKeyIdRes.status, 502);
+      const sameRawText = await sameKeyIdRes.text();
+      assert.ok(!sameRawText.includes(EXPECTED_PREVIEW_RAZORPAY_KEY_ID), 'Must never leak Secret even if equal to Key ID');
+      assert.ok(!sameRawText.includes('U9Usp21VFe'), 'Must mask middle characters');
+      const sameBody = JSON.parse(sameRawText);
+      assert.equal(sameBody.secretMetadata.equalsConfiguredKeyId, true);
+      assert.equal(sameBody.secretMetadata.startsWithRzpPrefix, true);
+
+      const otherRzpSecret = 'rzp_test_DifferentKey99';
+      const otherRzpRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, {
+            RAZORPAY_KEY_ID: EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+            RAZORPAY_KEY_SECRET: otherRzpSecret,
+          })
+        )
+      );
+      assert.equal(otherRzpRes.status, 502);
+      const otherRawText = await otherRzpRes.text();
+      assert.ok(!otherRawText.includes(otherRzpSecret));
+      assert.ok(!otherRawText.includes('DifferentKey99'));
+      const otherBody = JSON.parse(otherRawText);
+      assert.equal(otherBody.secretMetadata.equalsConfiguredKeyId, false);
+      assert.equal(otherBody.secretMetadata.startsWithRzpPrefix, true);
+
+      const emptySecretRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, {
+            RAZORPAY_KEY_ID: '',
+            RAZORPAY_KEY_SECRET: '',
+          })
+        )
+      );
+      assert.equal(emptySecretRes.status, 503);
+      const emptyBody = (await emptySecretRes.json()) as Record<string, any>;
+      assert.equal(emptyBody.secretMetadata.equalsConfiguredKeyId, false);
+      assert.equal(emptyBody.secretMetadata.startsWithRzpPrefix, false);
     });
 
     await it('public /api/razorpay/config endpoint never exposes keyIdMetadata or secretMetadata', async () => {
