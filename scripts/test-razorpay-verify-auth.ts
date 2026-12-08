@@ -10,15 +10,20 @@
 // ============================================================================
 
 import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CloudflareEnv } from '../functions/api/_shared';
 import { PLATFORM_OWNER_EMAIL } from '../functions/api/_ownerRole';
 import {
+  EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
   RAZORPAY_PREVIEW_BRANCH,
   RAZORPAY_PREVIEW_HOST,
 } from '../functions/api/razorpay/_shared';
+import {
+  onRequestGet as razorpayConfigGet,
+} from '../functions/api/razorpay/config';
 import {
   onRequestGet as verifyRazorpayAuthGet,
 } from '../functions/api/razorpay/verify-auth';
@@ -459,6 +464,125 @@ async function run(): Promise<void> {
       assert.ok(!dashboardSource.includes('RAZORPAY_KEY_SECRET'));
       assert.ok(!dashboardSource.includes('/api/razorpay/create-order'));
       assert.ok(!dashboardSource.includes('localStorage'));
+    });
+
+    await it('verify-auth returns masked Key ID, exact expected match, and Secret shape flags without leaking any secret characters or hashes', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      mockRazorpayStatus = 401;
+      razorpayCalls = [];
+
+      const distinctSecret = 'Zx9Qp4Lm8Rt2Wv6Yn3Kc7Bh5';
+      const secretSha256 = crypto.createHash('sha256').update(distinctSecret).digest('hex');
+
+      const res = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, {
+            RAZORPAY_KEY_ID: EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+            RAZORPAY_KEY_SECRET: distinctSecret,
+          })
+        )
+      );
+
+      assert.equal(res.status, 502);
+      const rawText = await res.text();
+      assert.ok(!rawText.includes(EXPECTED_PREVIEW_RAZORPAY_KEY_ID), 'Must not expose full expected Key ID');
+      assert.ok(!rawText.includes('U9Usp21VFe'), 'Must mask middle characters of Key ID');
+      assert.ok(!rawText.includes(distinctSecret), 'Must not expose secret');
+      assert.ok(!rawText.includes(secretSha256), 'Must not expose secret hash');
+      assert.ok(!rawText.includes(secretSha256.slice(0, 8)), 'Must not expose partial secret hash');
+      for (let i = 0; i <= distinctSecret.length - 3; i += 1) {
+        const chunk = distinctSecret.slice(i, i + 3);
+        assert.ok(!rawText.includes(chunk), `Must not expose partial secret chunk "${chunk}"`);
+      }
+
+      const body = JSON.parse(rawText);
+      assert.deepEqual(body.keyIdMetadata, {
+        configured: true,
+        maskedKeyId: 'rzp_test_****WiA3',
+        length: 23,
+        normalizedLength: 23,
+        matchesExpectedTestKeyId: true,
+        hasWhitespace: false,
+        hasQuotes: false,
+        hasEquals: false,
+      });
+      assert.deepEqual(body.secretMetadata, {
+        configured: true,
+        length: 24,
+        normalizedLength: 24,
+        alphanumericOnly: true,
+        hasWhitespace: false,
+        hasQuotes: false,
+        hasEquals: false,
+      });
+    });
+
+    await it('verify-auth detects Secret whitespace, quotes, equals-sign, and Key ID mismatch without leaking characters', async () => {
+      const db = new ReadOnlyVerifyD1();
+      mockAuthUser = { id: OWNER_UID, email: OWNER_EMAIL, role: 'platform_owner' };
+      mockRazorpayStatus = 401;
+
+      const malformedSecret = ' "RAZORPAY_KEY_SECRET=Ab8Cd2Ef9Gh4Jk7Mn1Pq5Rs3"\n';
+      const malformedRes = await verifyRazorpayAuthGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/verify-auth`, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer owner_session_token' },
+          }),
+          makeEnv(db, {
+            RAZORPAY_KEY_ID: ` ${EXPECTED_PREVIEW_RAZORPAY_KEY_ID} `,
+            RAZORPAY_KEY_SECRET: malformedSecret,
+          })
+        )
+      );
+
+      assert.equal(malformedRes.status, 502);
+      const rawText = await malformedRes.text();
+      assert.ok(!rawText.includes('Ab8Cd2Ef'));
+      assert.ok(!rawText.includes('Mn1Pq5Rs3'));
+      assert.ok(!rawText.includes('RAZORPAY_KEY_SECRET='));
+
+      const body = JSON.parse(rawText);
+      assert.equal(body.keyIdMetadata.maskedKeyId, 'rzp_test_****WiA3');
+      assert.equal(body.keyIdMetadata.length, 25);
+      assert.equal(body.keyIdMetadata.normalizedLength, 23);
+      assert.equal(body.keyIdMetadata.matchesExpectedTestKeyId, false);
+      assert.equal(body.keyIdMetadata.hasWhitespace, true);
+      assert.equal(body.secretMetadata.configured, true);
+      assert.equal(body.secretMetadata.alphanumericOnly, false);
+      assert.equal(body.secretMetadata.hasWhitespace, true);
+      assert.equal(body.secretMetadata.hasQuotes, true);
+      assert.equal(body.secretMetadata.hasEquals, true);
+    });
+
+    await it('public /api/razorpay/config endpoint never exposes keyIdMetadata or secretMetadata', async () => {
+      const db = new ReadOnlyVerifyD1();
+      const configRes = await razorpayConfigGet(
+        makeCtx(
+          new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/razorpay/config`, {
+            method: 'GET',
+          }),
+          makeEnv(db, {
+            RAZORPAY_KEY_ID: EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+            RAZORPAY_KEY_SECRET: 'Zx9Qp4Lm8Rt2Wv6Yn3Kc7Bh5',
+            RAZORPAY_WEBHOOK_SECRET: 'whsec_test_only',
+          })
+        )
+      );
+
+      assert.equal(configRes.status, 200);
+      const rawText = await configRes.text();
+      assert.ok(!rawText.includes('keyIdMetadata'));
+      assert.ok(!rawText.includes('secretMetadata'));
+      assert.ok(!rawText.includes('maskedKeyId'));
+      assert.ok(!rawText.includes('matchesExpectedTestKeyId'));
+      assert.ok(!rawText.includes('WiA3'));
+      assert.ok(!rawText.includes('Zx9Qp4'));
     });
   } finally {
     globalThis.fetch = originalFetch;

@@ -479,6 +479,29 @@ export async function createRazorpayGatewayRefund(
   };
 }
 
+export const EXPECTED_PREVIEW_RAZORPAY_KEY_ID = 'rzp_test_U9Usp21VFeWiA3';
+
+export interface RazorpayKeyIdDiagnosticMetadata {
+  configured: boolean;
+  maskedKeyId: string;
+  length: number;
+  normalizedLength: number;
+  matchesExpectedTestKeyId: boolean;
+  hasWhitespace: boolean;
+  hasQuotes: boolean;
+  hasEquals: boolean;
+}
+
+export interface RazorpaySecretDiagnosticMetadata {
+  configured: boolean;
+  length: number;
+  normalizedLength: number;
+  alphanumericOnly: boolean;
+  hasWhitespace: boolean;
+  hasQuotes: boolean;
+  hasEquals: boolean;
+}
+
 export interface RazorpayAuthVerificationResult {
   status: 'PASS' | 'FAIL';
   authenticated: boolean;
@@ -486,9 +509,58 @@ export interface RazorpayAuthVerificationResult {
   mode: RazorpayPreviewMode;
   testMode: boolean;
   keyIdPrefix: string;
+  keyIdMetadata: RazorpayKeyIdDiagnosticMetadata;
+  secretMetadata: RazorpaySecretDiagnosticMetadata;
   code: string;
   message: string;
   checkedAt: string;
+}
+
+function rawEnvString(env: CloudflareEnv | undefined | null, key: string): string {
+  const raw = (env as unknown as Record<string, unknown> | undefined | null)?.[key];
+  return typeof raw === 'string' ? raw : raw == null ? '' : String(raw);
+}
+
+function maskRazorpayKeyId(keyId: string): string {
+  if (!keyId) return '';
+  if (keyId.startsWith('rzp_test_') || keyId.startsWith('rzp_live_')) {
+    const prefix = keyId.slice(0, 9);
+    const suffix = keyId.length >= 16 ? keyId.slice(-4) : '';
+    return `${prefix}****${suffix}`;
+  }
+  return keyId.length >= 12 ? `****${keyId.slice(-4)}` : '****';
+}
+
+function buildRazorpayCredentialMetadata(env: CloudflareEnv): {
+  keyIdMetadata: RazorpayKeyIdDiagnosticMetadata;
+  secretMetadata: RazorpaySecretDiagnosticMetadata;
+} {
+  const rawKeyId = rawEnvString(env, 'RAZORPAY_KEY_ID');
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const rawSecret = rawEnvString(env, 'RAZORPAY_KEY_SECRET');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+
+  return {
+    keyIdMetadata: {
+      configured: keyId.length > 0,
+      maskedKeyId: maskRazorpayKeyId(keyId),
+      length: rawKeyId.length,
+      normalizedLength: keyId.length,
+      matchesExpectedTestKeyId: rawKeyId === EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+      hasWhitespace: /\s/.test(rawKeyId),
+      hasQuotes: /["'`]/.test(rawKeyId),
+      hasEquals: rawKeyId.includes('='),
+    },
+    secretMetadata: {
+      configured: keySecret.length > 0,
+      length: rawSecret.length,
+      normalizedLength: keySecret.length,
+      alphanumericOnly: rawSecret.length > 0 && /^[A-Za-z0-9]+$/.test(rawSecret),
+      hasWhitespace: /\s/.test(rawSecret),
+      hasQuotes: /["'`]/.test(rawSecret),
+      hasEquals: rawSecret.includes('='),
+    },
+  };
 }
 
 /**
@@ -502,6 +574,7 @@ export async function verifyRazorpayPreviewAuth(
   const checkedAt = new Date().toISOString();
   const keyId = envValue(env, 'RAZORPAY_KEY_ID');
   const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const { keyIdMetadata, secretMetadata } = buildRazorpayCredentialMetadata(env);
 
   if (!keyId || !keySecret) {
     return {
@@ -513,6 +586,8 @@ export async function verifyRazorpayPreviewAuth(
         mode: 'unconfigured',
         testMode: false,
         keyIdPrefix: '',
+        keyIdMetadata,
+        secretMetadata,
         code: 'razorpay_credentials_missing',
         message: 'Preview RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured.',
         checkedAt,
@@ -530,6 +605,8 @@ export async function verifyRazorpayPreviewAuth(
         mode: 'live_locked',
         testMode: false,
         keyIdPrefix: 'rzp_live_',
+        keyIdMetadata,
+        secretMetadata,
         code: 'live_key_blocked_in_preview',
         message: 'Live Razorpay keys are blocked in Preview. Only rzp_test_ keys are allowed.',
         checkedAt,
@@ -547,6 +624,8 @@ export async function verifyRazorpayPreviewAuth(
         mode: 'invalid_key',
         testMode: false,
         keyIdPrefix: '',
+        keyIdMetadata,
+        secretMetadata,
         code: 'invalid_test_key_prefix',
         message: 'RAZORPAY_KEY_ID must start with rzp_test_ in Preview.',
         checkedAt,
@@ -579,6 +658,8 @@ export async function verifyRazorpayPreviewAuth(
           mode: 'test',
           testMode: true,
           keyIdPrefix: 'rzp_test_',
+          keyIdMetadata,
+          secretMetadata,
           code: 'razorpay_test_auth_verified',
           message: 'Razorpay Test Mode server API credentials authenticated cleanly (read-only check).',
           checkedAt,
@@ -596,6 +677,8 @@ export async function verifyRazorpayPreviewAuth(
           mode: 'test',
           testMode: true,
           keyIdPrefix: 'rzp_test_',
+          keyIdMetadata,
+          secretMetadata,
           code: 'razorpay_gateway_auth_failed',
           message:
             'Razorpay gateway rejected the Preview Test API credentials (upstream HTTP 401).',
@@ -613,6 +696,8 @@ export async function verifyRazorpayPreviewAuth(
         mode: 'test',
         testMode: true,
         keyIdPrefix: 'rzp_test_',
+        keyIdMetadata,
+        secretMetadata,
         code: 'razorpay_gateway_error',
         message: `Razorpay Test API verification failed (upstream HTTP ${response.status}).`,
         checkedAt,
@@ -628,6 +713,8 @@ export async function verifyRazorpayPreviewAuth(
         mode: 'test',
         testMode: true,
         keyIdPrefix: 'rzp_test_',
+        keyIdMetadata,
+        secretMetadata,
         code: 'razorpay_network_error',
         message: 'Unable to reach Razorpay API from Preview.',
         checkedAt,
