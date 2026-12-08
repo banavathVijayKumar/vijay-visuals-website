@@ -231,12 +231,16 @@ export function SecurityTrustSlider({
               key={i}
               type="button"
               onClick={() => goTo(i)}
-              className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full transition-all ${
-                i === activeIndex ? 'bg-[#D4AF37] sm:w-8' : 'bg-[#D4AF37]/30 hover:bg-[#D4AF37]/60'
-              } focus:outline-none focus:ring-2 focus-ring focus:ring-[#D4AF37] focus:ring-offset-1 focus:ring-offset-[#050507]`}
+              className="group inline-flex h-11 w-11 items-center justify-center rounded-full focus:outline-none focus:ring-2 focus-ring focus:ring-[#D4AF37] focus:ring-offset-1 focus:ring-offset-[#050507]"
               aria-label={`Slide ${i + 1}`}
               aria-current={i === activeIndex ? 'true' : 'false'}
-            />
+            >
+              <span
+                className={`block h-2 rounded-full transition-all sm:h-2.5 ${
+                  i === activeIndex ? 'w-6 bg-[#D4AF37] sm:w-8' : 'w-2 bg-[#D4AF37]/30 group-hover:bg-[#D4AF37]/60 sm:w-2.5'
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}
@@ -248,7 +252,7 @@ export function SecurityTrustSlider({
           <button
             type="button"
             onClick={() => setIsPaused(false)}
-            className="flex items-center gap-1.5 text-[10px] sm:text-xs text-[#B8B8C8] hover:text-white focus:outline-none focus:ring-1 focus:ring-[#D4AF37] rounded"
+            className="inline-flex min-h-11 items-center gap-1.5 text-[10px] sm:text-xs text-[#B8B8C8] hover:text-white focus:outline-none focus:ring-1 focus:ring-[#D4AF37] rounded"
             aria-label={t.playAria}
           >
             <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -258,7 +262,7 @@ export function SecurityTrustSlider({
           <button
             type="button"
             onClick={() => setIsPaused(true)}
-            className="flex items-center gap-1.5 text-[10px] sm:text-xs text-[#B8B8C8] hover:text-white focus:outline-none focus:ring-1 focus:ring-[#D4AF37] rounded"
+            className="inline-flex min-h-11 items-center gap-1.5 text-[10px] sm:text-xs text-[#B8B8C8] hover:text-white focus:outline-none focus:ring-1 focus:ring-[#D4AF37] rounded"
             aria-label={t.pauseAria}
           >
             <Pause className="w-3 h-3 sm:w-3.5 sm:h-3.5" />

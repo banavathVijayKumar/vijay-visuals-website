@@ -277,7 +277,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
             <button
               type="button"
               onClick={() => setCategory('all')}
-              className={`rounded-full border px-3 py-1.5 text-[11px] ${
+              className={`inline-flex min-h-11 items-center rounded-full border px-3.5 py-1.5 text-[11px] ${
                 category === 'all'
                   ? 'border-[#D4AF37] bg-[#D4AF37] text-[#08080A] font-semibold'
                   : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
@@ -293,7 +293,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setCategory(item.id)}
-                  className={`rounded-full border px-3 py-1.5 text-[11px] ${
+                  className={`inline-flex min-h-11 items-center rounded-full border px-3.5 py-1.5 text-[11px] ${
                     category === item.id
                       ? 'border-[#D4AF37] bg-[#D4AF37] text-[#08080A] font-semibold'
                       : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
@@ -359,21 +359,21 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCineBharatDemo?.()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#D4AF37]/50 text-xs font-semibold text-[#F5E2AC] hover:bg-[#1E1A12]"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg border border-[#D4AF37]/50 text-xs font-semibold text-[#F5E2AC] hover:bg-[#1E1A12]"
                 >
                   <Eye className="w-3.5 h-3.5" /> View Live Demo
                 </button>
                 <button
                   type="button"
                   onClick={() => onCustomizeCineBharat?.()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#D4AF37]/50 text-xs font-semibold text-[#D4AF37] hover:bg-[#161410]"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg border border-[#D4AF37]/50 text-xs font-semibold text-[#D4AF37] hover:bg-[#161410]"
                 >
                   <Settings className="w-3.5 h-3.5" /> Customize Template
                 </button>
                 <button
                   type="button"
                   onClick={() => onBuyCineBharat?.()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
                 >
                   Buy This Template <ArrowRight className="w-3.5 h-3.5" />
                 </button>
@@ -515,7 +515,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                             }
                             onOpenStorefront(demoSlug);
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#2B2B3C] bg-[#101018] px-2 py-2 text-[11px] font-semibold text-[#C5C5D6] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-[#2B2B3C] bg-[#101018] px-2 py-2 text-[11px] font-semibold text-[#C5C5D6] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           {demoSlug ? 'View Demo' : 'No live demo yet'}
@@ -525,7 +525,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                           onClick={() => {
                             navigateToTemplateSales(template.id);
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
                         >
                           <ArrowRight className="w-3.5 h-3.5" />
                           Buy Now
@@ -534,7 +534,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                       <button
                         type="button"
                         onClick={() => setDetailTemplateId(template.id)}
-                        className="w-full text-center text-[11px] text-[#B8B8C8] hover:text-[#ECC86A] hover:underline mt-2"
+                        className="mt-2 inline-flex min-h-11 w-full items-center justify-center text-center text-[11px] text-[#B8B8C8] hover:text-[#ECC86A] hover:underline"
                       >
                         See features & terms
                       </button>
@@ -574,7 +574,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 type="button"
                 onClick={() => setDetailTemplateId(null)}
                 aria-label="Close template details"
-                className="rounded-md border border-[#2A2A38] p-2 text-[#B8B8C8] hover:text-white"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A2A38] text-[#B8B8C8] hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -727,7 +727,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 type="button"
                 onClick={() => setPurchaseTemplateId(null)}
                 aria-label="Close purchase summary"
-                className="rounded-md border border-[#2A2A38] p-2 text-[#B8B8C8] hover:text-white"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#2A2A38] text-[#B8B8C8] hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -865,7 +865,7 @@ const PhotoAttribution: React.FC = () => (
       href="https://www.pexels.com/license/"
       target="_blank"
       rel="noopener noreferrer"
-      className="text-[#D8C99A] underline decoration-[#8E8EA2]/60 underline-offset-2 hover:text-[#ECC86A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+      className="tap-expand text-[#D8C99A] underline decoration-[#8E8EA2]/60 underline-offset-2 hover:text-[#ECC86A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
     >
       Pexels License
     </a>
@@ -874,7 +874,7 @@ const PhotoAttribution: React.FC = () => (
 );
 
 const sampleChipClass = (active: boolean): string =>
-  `rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
+  `inline-flex min-h-11 items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
     active
       ? 'border-[#D4AF37] bg-[#D4AF37] text-[#08080A]'
       : 'border-[#2A2A38] bg-[#101018] text-[#C5C5D6] hover:text-white'
@@ -1074,7 +1074,7 @@ const SampleWebsitePreview: React.FC<{
               onNotify('Sample enquiry only — no message was sent. This is a design demo, not a live business enquiry.')
             }
             data-testid="sample-enquire"
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#D4AF37]/50 bg-[#15120A] px-3 py-2 text-[11px] font-bold text-[#ECC86A] transition-colors hover:border-[#D4AF37] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#D4AF37]/50 bg-[#15120A] px-3 py-2 text-[11px] font-bold text-[#ECC86A] transition-colors hover:border-[#D4AF37] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
           >
             Enquire about this sample
             <ArrowRight className="h-3.5 w-3.5" />

@@ -156,6 +156,19 @@
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+  /* Expands the tap area of inline text links to ~44px without changing layout. */
+  .tap-expand {
+    position: relative;
+  }
+  .tap-expand::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

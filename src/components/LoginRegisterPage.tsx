@@ -34,7 +34,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           <button
             type="button"
             onClick={() => onNavigate('studio')}
-            className="flex items-center gap-2 text-[#B8B8C8] hover:text-white transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 text-[#B8B8C8] hover:text-white transition-colors"
           >
             <ArrowRight className="w-4 h-4 rotate-180" />
             <span className="text-sm font-medium">Back to Home</span>
@@ -95,7 +95,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           <button
             type="button"
             onClick={() => { setAuthMode('register_bo'); setAuthOpen(true); }}
-            className="w-full py-2.5 rounded-lg border border-[#D4AF37]/30 bg-[#0A0A0F] text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
+            className="w-full min-h-11 py-2.5 rounded-lg border border-[#D4AF37]/30 bg-[#0A0A0F] text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
           >
             Register as Business Owner
           </button>

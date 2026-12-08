@@ -50,42 +50,42 @@ export const VijayVisualsLogo: React.FC<VijayVisualsLogoProps> = ({
     >
       <defs>
         <linearGradient id="compGoldMain" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#FFF3C4" />
-          <stop offset="25%" stop-color="#F5D061" />
-          <stop offset="50%" stop-color="#D4AF37" />
-          <stop offset="75%" stop-color="#AA7C11" />
-          <stop offset="100%" stop-color="#6B4E00" />
+          <stop offset="0%" stopColor="#FFF3C4" />
+          <stop offset="25%" stopColor="#F5D061" />
+          <stop offset="50%" stopColor="#D4AF37" />
+          <stop offset="75%" stopColor="#AA7C11" />
+          <stop offset="100%" stopColor="#6B4E00" />
         </linearGradient>
 
         <linearGradient id="compGoldGleam" x1="0%" y1="50%" x2="100%" y2="50%">
-          <stop offset="0%" stop-color="#AA7C11" />
-          <stop offset="35%" stop-color="#FDF3CD" />
-          <stop offset="70%" stop-color="#D4AF37" />
-          <stop offset="100%" stop-color="#7A5600" />
+          <stop offset="0%" stopColor="#AA7C11" />
+          <stop offset="35%" stopColor="#FDF3CD" />
+          <stop offset="70%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#7A5600" />
         </linearGradient>
 
         <linearGradient id="compGoldBevel" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#684700" />
-          <stop offset="50%" stop-color="#E5C158" />
-          <stop offset="100%" stop-color="#FFF6D6" />
+          <stop offset="0%" stopColor="#684700" />
+          <stop offset="50%" stopColor="#E5C158" />
+          <stop offset="100%" stopColor="#FFF6D6" />
         </linearGradient>
 
         <linearGradient id="compNavyDeep" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#12336D" />
-          <stop offset="40%" stop-color="#0A1D3F" />
-          <stop offset="100%" stop-color="#040C1A" />
+          <stop offset="0%" stopColor="#12336D" />
+          <stop offset="40%" stopColor="#0A1D3F" />
+          <stop offset="100%" stopColor="#040C1A" />
         </linearGradient>
 
         <linearGradient id="compNavyFacet" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#1C4B9E" />
-          <stop offset="50%" stop-color="#0F2B5C" />
-          <stop offset="100%" stop-color="#061329" />
+          <stop offset="0%" stopColor="#1C4B9E" />
+          <stop offset="50%" stopColor="#0F2B5C" />
+          <stop offset="100%" stopColor="#061329" />
         </linearGradient>
 
         <radialGradient id="compLensGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#1E4B92" stop-opacity="0.9" />
-          <stop offset="70%" stop-color="#0B2148" stop-opacity="0.95" />
-          <stop offset="100%" stop-color="#030A17" />
+          <stop offset="0%" stopColor="#1E4B92" stopOpacity="0.9" />
+          <stop offset="70%" stopColor="#0B2148" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#030A17" />
         </radialGradient>
       </defs>
 

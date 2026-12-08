@@ -91,7 +91,7 @@ export const StorefrontMapPreview: React.FC<StorefrontMapPreviewProps> = ({
           )}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold"
+          className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold"
         >
           <Navigation className="w-3.5 h-3.5" />
           <span>Get Directions</span>
@@ -113,7 +113,7 @@ export const StorefrontMapPreview: React.FC<StorefrontMapPreviewProps> = ({
                 href={buildDirectionsUrl(null, null, fallbackAddress)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[#ECC86A] hover:underline pt-1"
+                className="inline-flex min-h-11 items-center gap-1.5 text-[#ECC86A] hover:underline pt-1"
               >
                 <Navigation className="w-3.5 h-3.5" />
                 <span>Open in Google Maps</span>
@@ -247,7 +247,7 @@ export const StorefrontMapPreview: React.FC<StorefrontMapPreviewProps> = ({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#D4AF37]/50 text-[#ECC86A] text-xs font-semibold hover:bg-[#19170E]"
+                className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-md border border-[#D4AF37]/50 text-[#ECC86A] text-xs font-semibold hover:bg-[#19170E]"
               >
                 <Navigation className="w-3.5 h-3.5" />
                 <span>Open Directions in Google Maps</span>

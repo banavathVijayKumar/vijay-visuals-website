@@ -349,7 +349,7 @@ export function StorefrontReviews({
           type="button"
           onClick={() => openWriteModal()}
           disabled={isDemoStore}
-          className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold transition-all shadow-lg ${
+          className={`inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold transition-all shadow-lg ${
             isDemoStore
               ? 'cursor-not-allowed border border-[#3A3A4E] bg-[#16161F] text-[#8E8EA2]'
               : 'bg-[#D4AF37] text-[#08080A] hover:bg-[#E5BF45] shadow-[#D4AF37]/10'
@@ -409,7 +409,7 @@ export function StorefrontReviews({
               <button
                 type="button"
                 onClick={() => setSelectedStarFilter(null)}
-                className="text-[11px] text-[#ECC86A] hover:underline"
+                className="tap-expand text-[11px] text-[#ECC86A] hover:underline"
               >
                 Clear filter ({selectedStarFilter}★)
               </button>
@@ -425,7 +425,7 @@ export function StorefrontReviews({
                 key={stars}
                 type="button"
                 onClick={() => setSelectedStarFilter(isSelected ? null : stars)}
-                className={`w-full flex items-center gap-3 text-xs py-1 px-2 rounded-md transition-colors ${
+                className={`w-full flex min-h-11 items-center gap-3 text-xs py-1 px-2 rounded-md transition-colors ${
                   isSelected ? 'bg-[#D4AF37]/15 ring-1 ring-[#D4AF37]' : 'hover:bg-[#181824]'
                 }`}
               >
@@ -502,7 +502,7 @@ export function StorefrontReviews({
               setVerifiedOnlyFilter(false);
               setWithPhotosFilter(false);
             }}
-            className={`px-3 py-1 rounded-md font-medium transition-colors ${
+            className={`inline-flex min-h-11 items-center px-3 py-1 rounded-md font-medium transition-colors ${
               !selectedStarFilter && selectedProductFilter === null && !verifiedOnlyFilter && !withPhotosFilter
                 ? 'bg-[#D4AF37] text-[#08080A]'
                 : 'bg-[#161622] text-[#A5A5B8] hover:text-white'
@@ -514,7 +514,7 @@ export function StorefrontReviews({
           <button
             type="button"
             onClick={() => setVerifiedOnlyFilter((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
               verifiedOnlyFilter
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 : 'bg-[#161622] text-[#A5A5B8] hover:text-white'
@@ -527,7 +527,7 @@ export function StorefrontReviews({
           <button
             type="button"
             onClick={() => setWithPhotosFilter((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
               withPhotosFilter
                 ? 'bg-[#D4AF37]/20 text-[#ECC86A] border border-[#D4AF37]/40'
                 : 'bg-[#161622] text-[#A5A5B8] hover:text-white'
@@ -544,7 +544,7 @@ export function StorefrontReviews({
                 const val = e.target.value;
                 setSelectedProductFilter(val === '' ? null : Number(val));
               }}
-              className="rounded-md border border-[#252538] bg-[#161622] px-2.5 py-1 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="min-h-11 rounded-md border border-[#252538] bg-[#161622] px-2.5 py-1 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
             >
               <option value="">All Products & Services</option>
               <option value="0">Overall Business Reviews</option>
@@ -583,7 +583,7 @@ export function StorefrontReviews({
             <button
               type="button"
               onClick={() => openWriteModal()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:bg-[#E5BF45]"
+              className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:bg-[#E5BF45]"
             >
               <Plus className="w-4 h-4" />
               Write First Review

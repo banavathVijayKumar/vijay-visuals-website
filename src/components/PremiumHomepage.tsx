@@ -41,6 +41,24 @@ import { initiatePlatformCheckout } from '../lib/razorpayClient';
 import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
 import { AppView, PlatformPlanRecord } from '../types/platform';
 import founderPortrait from '../assets/images/founder_hero_portrait.png';
+import heroVijayStudio from '../assets/images/hero_vijay_studio_1795055804014.jpg';
+import storeFashionRoyal from '../assets/images/store_fashion_royal_1795055802960.jpg';
+import storeGroceryOrganic from '../assets/images/store_grocery_organic_1795055803860.jpg';
+import storeElectronicsAudio from '../assets/images/store_electronics_audio_1795055804216.jpg';
+import storeGourmetDining from '../assets/images/store_gourmet_dining_1795055802368.jpg';
+
+// Category banners in content.ts use dev-style "/src/assets/images/..." paths that
+// are not served by the production build. Resolve them to bundled asset URLs so
+// the homepage never renders broken photos.
+const LOCAL_BANNER_MAP: Record<string, string> = {
+  '/src/assets/images/hero_vijay_studio_1795055804014.jpg': heroVijayStudio,
+  '/src/assets/images/store_fashion_royal_1795055802960.jpg': storeFashionRoyal,
+  '/src/assets/images/store_grocery_organic_1795055803860.jpg': storeGroceryOrganic,
+  '/src/assets/images/store_electronics_audio_1795055804216.jpg': storeElectronicsAudio,
+  '/src/assets/images/store_gourmet_dining_1795055802368.jpg': storeGourmetDining,
+};
+
+const bannerSrc = (src: string) => LOCAL_BANNER_MAP[src] ?? src;
 
 const FEATURED_TEMPLATE_IDS = [
   'grocery-store',
@@ -157,49 +175,49 @@ export function PremiumHomepage({
 
   return (
     <main className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
-      {/* 1. Premium Header + Navigation */}
-      <header className="sticky top-0 z-50 border-b border-[#14141e]/60 bg-[#060609]/90 backdrop-blur-md w-full">
+      {/* 1. Premium Header + Navigation — hidden on phones to avoid a second sticky bar. */}
+      <header className="hidden sm:block sticky top-0 z-50 border-b border-[#14141e]/60 bg-[#060609]/90 backdrop-blur-md w-full">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4">
           <nav className="hidden sm:flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs font-medium text-[#A7A7BA]">
             <a
               href="#hero"
               onClick={(e) => { e.preventDefault(); document.getElementById('hero')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
+              className="inline-flex min-h-11 items-center px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
             >
               Home
             </a>
             <a
               href="#templates"
               onClick={(e) => { e.preventDefault(); document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
+              className="inline-flex min-h-11 items-center px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
             >
               Templates
             </a>
             <a
               href="#categories"
               onClick={(e) => { e.preventDefault(); document.getElementById('categories')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
+              className="inline-flex min-h-11 items-center px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
             >
               Categories
             </a>
             <a
               href="#packages"
               onClick={(e) => { e.preventDefault(); document.getElementById('packages')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
+              className="inline-flex min-h-11 items-center px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
             >
               Packages
             </a>
             <a
               href="#offers"
               onClick={(e) => { e.preventDefault(); document.getElementById('offers')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
+              className="inline-flex min-h-11 items-center px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
             >
               Offers
             </a>
             <a
               href="/my-account"
               onClick={(e) => { e.preventDefault(); onNavigate('customer-dashboard'); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
+              className="inline-flex min-h-11 items-center px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
             >
               My Account
             </a>
@@ -209,7 +227,7 @@ export function PremiumHomepage({
             {profile ? (
               <button
                 type="button"
-                className="px-3 py-1.5 rounded-lg text-[10px] font-semibold text-[#ECC86A] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/10 transition-colors"
+                className="min-h-11 px-3 py-1.5 rounded-lg text-[10px] font-semibold text-[#ECC86A] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/10 transition-colors"
                 onClick={() => onNavigate('customer-dashboard')}
               >
                 <User className="w-3.5 h-3.5 mr-1.5" /> {profile.name || 'Account'}
@@ -217,7 +235,7 @@ export function PremiumHomepage({
             ) : (
               <button
                 type="button"
-                className="px-3.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#08080A] font-bold text-[10px] hover:bg-[#ECC86A] transition-colors"
+                className="min-h-11 px-3.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#08080A] font-bold text-[10px] hover:bg-[#ECC86A] transition-colors"
                 onClick={() => { signInWithGoogle?.(); }}
               >
                 Sign In
@@ -238,7 +256,7 @@ export function PremiumHomepage({
       <section id="hero" className="relative h-[70vh] sm:h-[80vh] lg:h-[90vh] flex items-center justify-center overflow-hidden bg-[#050507]">
         <div className="absolute inset-0 w-full h-full">
           <img
-            src="/assets/images/hero_vijay_studio_1795055804014.jpg"
+            src={heroVijayStudio}
             alt="Vijay Visuals premium website marketplace"
             width={1920}
             height={1080}
@@ -349,9 +367,9 @@ export function PremiumHomepage({
                   <div className="p-4">
                     <h3 className="text-sm font-semibold text-white group-hover:text-[#ECC86A] transition-colors mb-1">{template.name}</h3>
                     <p className="text-xs text-[#8E8EA2] mb-4">{template.category}</p>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-bold text-white">Included with package</span>
-                      <div className="flex gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 text-xs font-bold text-white sm:text-sm">Included with package</span>
+                      <div className="flex shrink-0 gap-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -360,7 +378,7 @@ export function PremiumHomepage({
                             } catch {}
                             onNavigate('marketplace');
                           }}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-white transition-colors"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-white transition-colors"
                           aria-label={`Preview ${template.name}`}
                         >
                           <Eye className="w-4 h-4" />
@@ -368,7 +386,7 @@ export function PremiumHomepage({
                         <button
                           type="button"
                           onClick={() => { handleBuyTemplate(template.id); }}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A] transition-colors"
+                          className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A] transition-colors"
                           aria-label={`Choose ${template.name}`}
                         >
                           <CreditCard className="w-4 h-4" />
@@ -404,7 +422,7 @@ export function PremiumHomepage({
                 >
                   <div className="absolute inset-0 w-full h-full">
                     <img
-                      src={cat.defaultBanner}
+                      src={bannerSrc(cat.defaultBanner)}
                       alt={cat.label}
                       width={400}
                       height={300}
@@ -625,36 +643,36 @@ export function PremiumHomepage({
             </div>
             <div>
               <h4 className="text-white font-semibold text-sm mb-4">Marketplace</h4>
-              <ul className="space-y-2 text-xs text-[#B8B8C8]">
-                <li><a href="#templates" className="hover:text-[#ECC86A] transition-colors">Templates</a></li>
-                <li><a href="#categories" className="hover:text-[#ECC86A] transition-colors">Categories</a></li>
-                <li><a href="#packages" className="hover:text-[#ECC86A] transition-colors">Packages</a></li>
-                <li><a href="#offers" className="hover:text-[#ECC86A] transition-colors">Offers</a></li>
+              <ul className="space-y-1 text-xs text-[#B8B8C8]">
+                <li><a href="#templates" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Templates</a></li>
+                <li><a href="#categories" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Categories</a></li>
+                <li><a href="#packages" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Packages</a></li>
+                <li><a href="#offers" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Offers</a></li>
               </ul>
             </div>
             <div>
               <h4 className="text-white font-semibold text-sm mb-4">Customer</h4>
-              <ul className="space-y-2 text-xs text-[#B8B8C8]">
-                <li><a href="/my-account" className="hover:text-[#ECC86A] transition-colors">My Account</a></li>
-                <li><a href="#" className="hover:text-[#ECC86A] transition-colors">Customer Dashboard</a></li>
-                <li><a href="#" className="hover:text-[#ECC86A] transition-colors">Support</a></li>
+              <ul className="space-y-1 text-xs text-[#B8B8C8]">
+                <li><a href="/my-account" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">My Account</a></li>
+                <li><a href="#" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Customer Dashboard</a></li>
+                <li><a href="#" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Support</a></li>
               </ul>
             </div>
             <div>
               <h4 className="text-white font-semibold text-sm mb-4">Legal</h4>
-              <ul className="space-y-2 text-xs text-[#B8B8C8]">
-                <li><a href="/privacy" className="hover:text-[#ECC86A] transition-colors">Privacy</a></li>
-                <li><a href="/terms" className="hover:text-[#ECC86A] transition-colors">Terms</a></li>
-                <li><a href="/refund" className="hover:text-[#ECC86A] transition-colors">Refund</a></li>
+              <ul className="space-y-1 text-xs text-[#B8B8C8]">
+                <li><a href="/privacy" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Privacy</a></li>
+                <li><a href="/terms" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Terms</a></li>
+                <li><a href="/refund" className="inline-flex min-h-11 min-w-11 items-center pr-2 hover:text-[#ECC86A] transition-colors">Refund</a></li>
               </ul>
             </div>
           </div>
           <div className="border-t border-[#1A1A26] pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B6B84]">
             <p>Made in India · Built for the World</p>
-            <p>
-              <a href="/privacy" className="hover:text-[#ECC86A]">Privacy</a> ·
-              <a href="/terms" className="hover:text-[#ECC86A]">Terms</a> ·
-              <a href="/refund" className="hover:text-[#ECC86A]">Refund</a>
+            <p className="flex flex-wrap items-center justify-center gap-1">
+              <a href="/privacy" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-[#ECC86A]">Privacy</a> ·
+              <a href="/terms" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-[#ECC86A]">Terms</a> ·
+              <a href="/refund" className="inline-flex min-h-11 min-w-11 items-center justify-center px-1 hover:text-[#ECC86A]">Refund</a>
             </p>
           </div>
         </div>

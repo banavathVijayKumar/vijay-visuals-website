@@ -348,7 +348,7 @@ export function BannerSlider({
           <button
             type="button"
             onClick={prev}
-            className="relative z-20 pointer-events-auto p-2 rounded-full bg-[#0A0A0F]/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
+            className="relative z-20 pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#0A0A0F]/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
             aria-label={t.prev}
           >
             <ChevronLeft className="w-5 h-5" />
@@ -356,7 +356,7 @@ export function BannerSlider({
           <button
             type="button"
             onClick={next}
-            className="relative z-20 pointer-events-auto p-2 rounded-full bg-[#0A0A0F]/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
+            className="relative z-20 pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#0A0A0F]/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
             aria-label={t.next}
           >
             <ChevronRight className="w-5 h-5" />
@@ -365,31 +365,35 @@ export function BannerSlider({
       )}
 
       {showControls && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-20 pointer-events-auto">
+        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-1 z-20 pointer-events-auto">
           {effectiveBanners.map((_, i) => (
             <button
               key={i}
               type="button"
               onClick={() => goTo(i)}
-              className={`w-2 h-2 rounded-full transition-all ${
-                i === activeIndex ? 'bg-[#D4AF37] w-6' : 'bg-[#D4AF37]/30 hover:bg-[#D4AF37]/60'
-              }`}
+              className="group inline-flex h-11 w-11 items-center justify-center rounded-full"
               aria-label={`Slide ${i + 1}`}
               aria-current={i === activeIndex ? 'true' : undefined}
-            />
+            >
+              <span
+                className={`block h-2 rounded-full transition-all ${
+                  i === activeIndex ? 'bg-[#D4AF37] w-6' : 'bg-[#D4AF37]/30 group-hover:bg-[#D4AF37]/60 w-2'
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}
 
       {showControls && !reducedMotion && (
-        <div className="absolute top-4 left-6 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0A0A0F]/80 backdrop-blur border border-[#1A1A26]">
+        <div className="absolute top-4 left-6 z-20 flex min-h-11 items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0A0A0F]/80 backdrop-blur border border-[#1A1A26]">
           {isPaused ? (
-            <button type="button" onClick={() => setIsPaused(false)} className="flex items-center gap-1 text-[10px] text-[#B8B8C8] hover:text-white" aria-label="Resume autoplay">
+            <button type="button" onClick={() => setIsPaused(false)} className="inline-flex min-h-11 items-center gap-1 text-[10px] text-[#B8B8C8] hover:text-white" aria-label="Resume autoplay">
               <Play className="w-3 h-3" />
               <span>Resume</span>
             </button>
           ) : (
-            <button type="button" onClick={() => setIsPaused(true)} className="flex items-center gap-1 text-[10px] text-[#B8B8C8] hover:text-white" aria-label="Pause autoplay">
+            <button type="button" onClick={() => setIsPaused(true)} className="inline-flex min-h-11 items-center gap-1 text-[10px] text-[#B8B8C8] hover:text-white" aria-label="Pause autoplay">
               <Pause className="w-3 h-3" />
               <span>Pause</span>
             </button>

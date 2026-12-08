@@ -1288,7 +1288,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 key={l}
                 type="button"
                 onClick={() => setAiLang(l)}
-                className={`px-2 py-1 rounded ${
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded px-3.5 py-1 text-[11px] ${
                   aiLang === l ? 'bg-[#D4AF37] text-[#08080A] font-semibold' : 'text-[#A3A3B5]'
                 }`}
               >
@@ -1309,7 +1309,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             type="button"
             disabled={aiGenerating}
             onClick={handleGenerateAiBlueprint}
-            className="px-5 py-2.5 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold shrink-0 disabled:opacity-60"
+            className="min-h-11 px-5 py-2.5 rounded-md bg-gold-gradient text-[#08080A] text-xs font-semibold shrink-0 disabled:opacity-60"
           >
             {aiGenerating ? 'Generating Blueprint...' : 'Generate AI Website Draft'}
           </button>
@@ -1392,7 +1392,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                     <button
                       type="button"
                       onClick={() => setLogoStudioOpen(true)}
-                      className="text-[11px] text-[#ECC86A] hover:underline flex items-center gap-1 font-medium"
+                      className="inline-flex min-h-11 items-center gap-1 text-[11px] font-medium text-[#ECC86A] hover:underline"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>Open Logo Studio</span>
@@ -1406,9 +1406,9 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                       onChange={(e) => setLogoText(e.target.value.toUpperCase())}
                       className="w-20 rounded-md border border-[#2A2A38] bg-[#08080C] px-2.5 py-2 text-xs text-white font-luxury"
                     />
-                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#D4AF37]/40 bg-[#14120A] px-2 py-2 text-[11px] text-[#ECC86A] cursor-pointer hover:bg-[#1E1A0E]">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{logoImage ? 'Change Logo' : 'Upload Logo'}</span>
+                    <label className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-[#D4AF37]/40 bg-[#14120A] px-2 py-2 text-[11px] text-[#ECC86A] cursor-pointer hover:bg-[#1E1A0E]">
+                      <Upload className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{logoImage ? 'Change Logo' : 'Upload Logo'}</span>
                       <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleUploadLogo} className="hidden" />
                     </label>
                   </div>
@@ -1428,7 +1428,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                             setSlugManuallyEdited(false);
                             setFormError(null);
                           }}
-                          className="text-[10px] text-[#ECC86A] hover:underline"
+                          className="inline-flex min-h-11 items-center text-[10px] text-[#ECC86A] hover:underline"
                         >
                           Use suggested
                         </button>
@@ -1652,7 +1652,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                     key={b.label}
                     type="button"
                     onClick={() => setBannerImage(b.url)}
-                    className={`px-2.5 py-1 rounded text-[11px] border ${
+                    className={`inline-flex min-h-11 items-center rounded border px-3 py-1 text-[11px] ${
                       bannerImage === b.url
                         ? 'border-[#D4AF37] text-[#ECC86A] bg-[#18160E]'
                         : 'border-[#252534] text-[#9B9BAE]'
@@ -1690,7 +1690,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               ).map(([key, label]) => (
                 <label
                   key={key}
-                  className={`flex items-center gap-2 rounded-md border px-2.5 py-2 cursor-pointer ${
+                  className={`flex min-h-11 items-center gap-2 rounded-md border px-2.5 py-2 cursor-pointer ${
                     enabledModules[key]
                       ? 'border-[#D4AF37]/40 bg-[#17140B] text-white'
                       : 'border-[#222230] bg-[#09090D] text-[#8E8EA2]'
@@ -1705,7 +1705,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                         [key]: e.target.checked,
                       }))
                     }
-                    className="accent-[#D4AF37]"
+                    className="h-4 w-4 shrink-0 accent-[#D4AF37]"
                   />
                   <span className="text-[11px]">{label}</span>
                 </label>
@@ -1969,7 +1969,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 />
               </div>
               <div className="col-span-2">
-                <label className="flex items-center gap-2 text-xs text-[#D4D4E2] cursor-pointer">
+                <label className="flex min-h-11 items-center gap-2 text-xs text-[#D4D4E2] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={codEnabled}
@@ -2095,7 +2095,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               <button
                 type="button"
                 onClick={() => setCatalogTab('products')}
-                className={`rounded-md border px-3 py-1.5 text-[11px] ${
+                className={`inline-flex min-h-11 items-center rounded-md border px-3 py-1.5 text-[11px] ${
                   catalogTab === 'products'
                     ? 'border-[#D4AF37] bg-[#1C1A12] text-[#ECC86A]'
                     : 'border-[#2A2A38] text-[#A3A3B5]'
@@ -2106,7 +2106,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               <button
                 type="button"
                 onClick={() => setCatalogTab('services')}
-                className={`rounded-md border px-3 py-1.5 text-[11px] ${
+                className={`inline-flex min-h-11 items-center rounded-md border px-3 py-1.5 text-[11px] ${
                   catalogTab === 'services'
                     ? 'border-[#D4AF37] bg-[#1C1A12] text-[#ECC86A]'
                     : 'border-[#2A2A38] text-[#A3A3B5]'
@@ -2121,7 +2121,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 <button
                   type="button"
                   onClick={addProduct}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#D4AF37]/50 px-3 py-1.5 text-[11px] font-semibold text-[#ECC86A]"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[#D4AF37]/50 px-3 py-1.5 text-[11px] font-semibold text-[#ECC86A]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Product
@@ -2174,7 +2174,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                           aria-label="Product category"
                           className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
                         />
-                        <label className="flex items-center gap-1.5 rounded border border-[#2A2A38] px-2 py-1.5 text-[10px] text-[#B8B8C8]">
+                        <label className="flex min-h-11 items-center gap-1.5 rounded border border-[#2A2A38] px-2 py-1.5 text-[10px] text-[#B8B8C8]">
                           <input
                             type="checkbox"
                             checked={product.active}
@@ -2273,7 +2273,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                           aria-label="Service sort order"
                           className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
                         />
-                        <label className="flex items-center gap-1.5 rounded border border-[#2A2A38] px-2 py-1.5 text-[10px] text-[#B8B8C8]">
+                        <label className="flex min-h-11 items-center gap-1.5 rounded border border-[#2A2A38] px-2 py-1.5 text-[10px] text-[#B8B8C8]">
                           <input
                             type="checkbox"
                             checked={service.active}
@@ -2358,7 +2358,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               type="button"
               onClick={(e) => handlePublish(e, false)}
               disabled={saving}
-              className="w-full py-2.5 rounded-md border border-[#2B2B3C] bg-[#0E0E15] text-[#C5C5D6] text-xs font-medium hover:text-white hover:border-[#D4AF37]/50 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full min-h-11 py-2.5 rounded-md border border-[#2B2B3C] bg-[#0E0E15] text-[#C5C5D6] text-xs font-medium hover:text-white hover:border-[#D4AF37]/50 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
             >
               <Save className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Save as Unpublished Draft (Free)</span>
@@ -2369,7 +2369,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
               onClick={(e) => void handleSaveDraftAndContinue(e)}
               disabled={saving || !onContinueToPackages}
               data-testid="builder-save-draft-and-continue"
-              className="w-full py-2.5 rounded-md border border-[#D4AF37]/40 bg-[#12100A] text-[#ECC86A] text-xs font-medium hover:border-[#D4AF37]/70 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full min-h-11 py-2.5 rounded-md border border-[#D4AF37]/40 bg-[#12100A] text-[#ECC86A] text-xs font-medium hover:border-[#D4AF37]/70 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save Draft and Continue to Package Selection</span>
@@ -2427,7 +2427,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   key={device}
                   type="button"
                   onClick={() => setPreviewDevice(device)}
-                  className={`p-1.5 rounded ${previewDevice === device ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#8E8EA0]'}`}
+                  className={`inline-flex h-11 w-11 items-center justify-center rounded ${previewDevice === device ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#8E8EA0]'}`}
                   aria-label={`${device} preview`}
                 >
                   {device === 'desktop' ? (
@@ -2496,10 +2496,10 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   <div key={sec} className="flex items-center justify-between rounded border border-[#1E1E2B] bg-[#09090D] px-3 py-1.5">
                     <span className="capitalize text-[#D5D5E2]">{idx + 1}. {sec} Section</span>
                     <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => moveSection(idx, -1)} className="p-1 text-[#8E8EA2] hover:text-white" aria-label="Move up">
+                      <button type="button" onClick={() => moveSection(idx, -1)} className="inline-flex h-11 w-11 items-center justify-center rounded text-[#8E8EA2] hover:bg-[#14141E] hover:text-white" aria-label="Move up">
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
-                      <button type="button" onClick={() => moveSection(idx, 1)} className="p-1 text-[#8E8EA2] hover:text-white" aria-label="Move down">
+                      <button type="button" onClick={() => moveSection(idx, 1)} className="inline-flex h-11 w-11 items-center justify-center rounded text-[#8E8EA2] hover:bg-[#14141E] hover:text-white" aria-label="Move down">
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -2525,7 +2525,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                         className="min-w-0 flex-1 rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1 text-xs text-white"
                       />
                       <span className="shrink-0 text-[10px] text-[#7E7E92]">/{pg.slug}</span>
-                      <label className="flex shrink-0 items-center gap-1 text-[10px] text-[#9A9AAE]">
+                      <label className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 text-[10px] text-[#9A9AAE]">
                         <input
                           type="checkbox"
                           checked={pg.inNav !== false}
@@ -2541,7 +2541,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                       <button
                         type="button"
                         onClick={() => setCustomPages((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-rose-400 hover:text-rose-300"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
                         aria-label="Remove page"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

@@ -1013,7 +1013,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               disabled={busy || otpDigits.join('').length !== 6}
               type="submit"
-              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+              className="w-full mt-4 min-h-11 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
             >
               {busy ? 'Verifying Code…' : 'Verify & Complete Account'}
             </button>
@@ -1081,7 +1081,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               disabled={busy || otpDigits.join('').length !== 6}
               type="submit"
-              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+              className="w-full mt-4 min-h-11 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
             >
               {busy ? 'Verifying Code…' : 'Verify Email'}
             </button>
@@ -1149,7 +1149,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <button
               disabled={busy || otpDigits.join('').length !== 6}
               type="submit"
-              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+              className="w-full mt-4 min-h-11 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
             >
               {busy ? 'Verifying Code…' : 'Verify Mobile'}
             </button>
@@ -1249,7 +1249,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-2.5 text-[#606072] hover:text-white"
+                        className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded text-[#606072] hover:text-white"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1294,7 +1294,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-2.5 text-[#606072] hover:text-white"
+                      className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded text-[#606072] hover:text-white"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1320,7 +1320,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-2.5 text-[#606072] hover:text-white"
+                      className="absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded text-[#606072] hover:text-white"
                       aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                     >
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1334,7 +1334,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('forgot')}
-                    className="text-[11px] text-[#DFBA5A] hover:underline"
+                    className="inline-flex min-h-11 items-center text-[11px] text-[#DFBA5A] hover:underline"
                   >
                     Forgot password?
                   </button>
@@ -1351,7 +1351,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 disabled={busy || (mode === 'forgot' && (resetCooldown > 0 || hourlyRemainingSeconds > 0))}
                 type="submit"
-                className="w-full mt-2 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-60"
+                className="w-full mt-2 min-h-11 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-60"
               >
                 {busy
                   ? 'Please wait…'
@@ -1378,7 +1378,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className="text-[#DFBA5A] hover:underline font-bold"
+                className="tap-expand text-[#DFBA5A] hover:underline font-bold"
               >
                 Sign In
               </button>
@@ -1389,7 +1389,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className="text-[#DFBA5A] hover:underline font-bold"
+                className="tap-expand text-[#DFBA5A] hover:underline font-bold"
               >
                 Sign In
               </button>
@@ -1400,7 +1400,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className="text-[#DFBA5A] hover:underline font-bold"
+                className="tap-expand text-[#DFBA5A] hover:underline font-bold"
               >
                 Sign In
               </button>
@@ -1411,7 +1411,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('signin')}
-                className="text-[#DFBA5A] hover:underline font-bold"
+                className="tap-expand text-[#DFBA5A] hover:underline font-bold"
               >
                 Back to Sign In
               </button>
@@ -1422,7 +1422,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('register')}
-                className="text-[#DFBA5A] hover:underline font-bold"
+                className="tap-expand text-[#DFBA5A] hover:underline font-bold"
               >
                 Create Account
               </button>{' '}
@@ -1431,7 +1431,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <button
                 type="button"
                 onClick={() => switchMode('register_bo')}
-                className="text-[#DFBA5A] hover:underline font-bold"
+                className="tap-expand text-[#DFBA5A] hover:underline font-bold"
               >
                 Business Owner
               </button>

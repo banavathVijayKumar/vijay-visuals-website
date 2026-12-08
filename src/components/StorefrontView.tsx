@@ -1122,25 +1122,25 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <span className="truncate text-xs font-semibold text-white">{tenant.name}</span>
             </a>
             <nav aria-label="Storefront sections" className="hidden md:flex items-center gap-4 text-xs text-[#B8B8C8]">
-              <a href="#store-home" className="hover:text-[#ECC86A]">Home</a>
+              <a href="#store-home" className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-[#ECC86A]">Home</a>
               {(modules.ecommerce || products.length > 0) && (
-                <a href="#store-catalog" className="hover:text-[#ECC86A]">
+                <a href="#store-catalog" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
                   {['restaurant', 'cloud-kitchen', 'bakery'].some((k) => tenant.category.toLowerCase().includes(k))
                     ? 'Menu'
                     : 'Catalog'}
                 </a>
               )}
               {services.length > 0 && (
-                <a href="#store-services" className="hover:text-[#ECC86A]">Services</a>
+                <a href="#store-services" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">Services</a>
               )}
               {modules.gallery && galleryItems.length > 0 && (
-                <a href="#store-gallery" className="hover:text-[#ECC86A]">Gallery</a>
+                <a href="#store-gallery" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">Gallery</a>
               )}
-              <a href="#store-contact" className="hover:text-[#ECC86A]">Contact & Policies</a>
+              <a href="#store-contact" className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">Contact & Policies</a>
               {navCustomPages
                 .filter((page) => page.inNav !== false)
                 .map((page) => (
-                  <a key={page.slug} href={`#page-${page.slug}`} className="hover:text-[#ECC86A]">
+                  <a key={page.slug} href={`#page-${page.slug}`} className="inline-flex min-h-11 items-center hover:text-[#ECC86A]">
                     {page.title}
                   </a>
                 ))}
@@ -1160,7 +1160,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   setBookPhone(profile?.phone || '');
                   setBookingOpen(true);
                 }}
-                className="inline-flex min-h-11 items-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-[#E8E8ED] hover:border-[#D4AF37]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-[#E8E8ED] hover:border-[#D4AF37]"
               >
                 <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span className="hidden sm:inline">Book Slot</span>
@@ -1170,7 +1170,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               type="button"
               aria-label="Open AI support"
               onClick={() => setChatOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-[#E8E8ED] hover:border-[#D4AF37]"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-[#E8E8ED] hover:border-[#D4AF37]"
             >
               <Bot className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span className="hidden sm:inline">AI Support</span>
@@ -1192,7 +1192,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         {/* Mobile section chips keep navigation visible without a bottom nav. */}
         <nav aria-label="Storefront quick sections" className="border-t border-[#1E1E2A] md:hidden">
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 py-2">
-            <a href="#store-home" className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-3 text-xs font-semibold text-[#ECC86A]">Home</a>
+            <a href="#store-home" className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-3 text-xs font-semibold text-[#ECC86A]">Home</a>
             {(modules.ecommerce || products.length > 0) && (
               <a href="#store-catalog" className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]">Menu / Catalog</a>
             )}
@@ -1203,16 +1203,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <a href="#store-gallery" className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]">Gallery</a>
             )}
             {modules.reviews && (
-              <a href="#store-reviews" className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]">Reviews</a>
+              <a href="#store-reviews" className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]">Reviews</a>
             )}
-            <a href="#store-contact" className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]">Contact</a>
+            <a href="#store-contact" className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]">Contact</a>
             {navCustomPages
               .filter((page) => page.inNav !== false)
               .map((page) => (
                 <a
                   key={page.slug}
                   href={`#page-${page.slug}`}
-                  className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-[#2A2A38] px-3 text-xs text-[#D4D4E2]"
                 >
                   {page.title}
                 </a>
@@ -1396,7 +1396,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-11 items-center px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                     categoryFilter === cat
                       ? 'bg-[#D4AF37] text-[#08080A]'
                       : 'bg-[#12121A] text-[#A3A3B5] border border-[#242432] hover:text-white'
@@ -1445,7 +1445,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setWholesaleMode((v) => !v)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium border ${
+                  className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-md text-xs font-medium border ${
                     wholesaleMode
                       ? 'border-[#D4AF37] bg-[#1B180E] text-[#ECC86A]'
                       : 'border-[#252534] bg-[#0D0D13] text-[#A5A5B8]'
@@ -1880,7 +1880,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     href={buildWhatsAppUrl(tenant.whatsapp, tenant.phone, tenant.currency, tenant.name)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/30"
+                    className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded border border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/30"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>WhatsApp Enquiry</span>
@@ -1896,7 +1896,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   }
                   setQuoteOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-gold-gradient text-[#08080A] font-semibold"
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded bg-gold-gradient text-[#08080A] font-semibold"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>Request Custom Quote</span>
@@ -1906,7 +1906,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   href={seoConfig.googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-[#2A2A38] text-[#B8B8C8] hover:text-white"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded border border-[#2A2A38] text-[#B8B8C8] hover:text-white"
                 >
                   <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>Google Maps</span>
@@ -1921,22 +1921,22 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               tenant.socialLinks?.website) && (
               <div className="flex flex-wrap gap-2 pt-2 text-[11px]">
                 {tenant.socialLinks?.instagram && (
-                  <a href={tenant.socialLinks.instagram} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
+                  <a href={tenant.socialLinks.instagram} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
                     <ExternalLink className="w-3 h-3" /> Instagram
                   </a>
                 )}
                 {tenant.socialLinks?.facebook && (
-                  <a href={tenant.socialLinks.facebook} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
+                  <a href={tenant.socialLinks.facebook} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
                     <ExternalLink className="w-3 h-3" /> Facebook
                   </a>
                 )}
                 {tenant.socialLinks?.youtube && (
-                  <a href={tenant.socialLinks.youtube} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
+                  <a href={tenant.socialLinks.youtube} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
                     <ExternalLink className="w-3 h-3" /> YouTube
                   </a>
                 )}
                 {tenant.socialLinks?.website && (
-                  <a href={tenant.socialLinks.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
+                  <a href={tenant.socialLinks.website} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded border border-[#262636] text-[#ECC86A] hover:border-[#D4AF37]">
                     <Globe className="w-3 h-3" /> Website
                   </a>
                 )}
@@ -1952,7 +1952,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     <a
                       key={page.slug}
                       href={`#page-${page.slug}`}
-                      className="px-2.5 py-1 rounded text-[11px] border border-[#262634] text-[#A5A5B8] hover:text-white"
+                      className="inline-flex min-h-11 items-center px-2.5 py-1 rounded text-[11px] border border-[#262634] text-[#A5A5B8] hover:text-white"
                     >
                       {page.title}
                     </a>
@@ -2027,7 +2027,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             <button
               type="submit"
               disabled={newsBusy}
-              className="px-4 py-2 rounded bg-gold-gradient text-[#08080A] font-semibold"
+              className="min-h-11 px-4 py-2 rounded bg-gold-gradient text-[#08080A] font-semibold"
             >
               {newsBusy ? 'Subscribing...' : 'Subscribe with Consent'}
             </button>

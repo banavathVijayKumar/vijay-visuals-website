@@ -106,14 +106,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#1E1E28]/80 bg-[#060810]/95 backdrop-blur-md w-full">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 sm:h-18 flex items-center justify-between gap-2 sm:gap-4 md:gap-6">
+      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-16 sm:h-18 flex items-center justify-between gap-2 sm:gap-4 md:gap-6">
         
         {/* Left: Official Circular Logo + Brand Title + Tagline */}
         <a
           href="/"
           onClick={(event) => handleSectionClick(event, 'hero')}
           aria-label="Vijay Visuals — home"
-          className="flex min-h-11 items-center gap-2.5 sm:gap-3 cursor-pointer shrink-0 group select-none min-w-0"
+          className="flex min-h-11 min-w-0 items-center gap-2 sm:gap-3 cursor-pointer shrink-0 group select-none"
         >
           <div className="relative w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-full p-[1.5px] bg-gradient-to-tr from-[#D4AF37] via-[#FFF2B8] to-[#966F17] shadow-[0_0_12px_rgba(212,175,55,0.35)] group-hover:scale-105 transition-transform">
             <img
@@ -127,7 +127,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             />
           </div>
           <div className="flex flex-col min-w-0">
-            <span className="font-luxury font-black text-sm sm:text-base tracking-[0.14em] bg-gradient-to-r from-[#FFF3C7] via-[#ECC86A] to-[#C29729] bg-clip-text text-transparent leading-none drop-shadow-sm">
+            <span className="font-luxury font-black text-[11px] tracking-[0.08em] sm:text-base sm:tracking-[0.14em] bg-gradient-to-r from-[#FFF3C7] via-[#ECC86A] to-[#C29729] bg-clip-text text-transparent leading-none drop-shadow-sm whitespace-nowrap">
               VIJAY VISUALS
             </span>
           </div>
@@ -379,6 +379,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             onClick={() => setMobileOpen((prev) => !prev)}
             className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-[#A3A3B5] hover:text-white rounded-lg hover:bg-[#1E1E28] transition-colors shrink-0"
             aria-label="Toggle navigation menu"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-site-menu"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -387,7 +389,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
 
       {/* Mobile Slide-Down Menu */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-[#1E1E28] bg-[#070A14]/98 backdrop-blur-xl px-4 py-4 space-y-2 max-h-[80vh] overflow-y-auto">
+        <div id="mobile-site-menu" className="lg:hidden border-t border-[#1E1E28] bg-[#070A14]/98 backdrop-blur-xl px-4 py-4 space-y-2 max-h-[80vh] overflow-y-auto">
           {/* Primary quick links — Amazon-style horizontal chips, no bottom nav needed. */}
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-3 border-b border-[#1A1F30]">
             <button

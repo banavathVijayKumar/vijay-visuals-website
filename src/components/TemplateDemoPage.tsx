@@ -222,41 +222,45 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
             {/* Header / Navigation */}
             <header className="border-b border-[#242433] bg-[#0A0A0F]">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex items-center justify-between py-6">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg border border-white/20 bg-black/50 flex items-center justify-center overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-4 sm:py-6">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="w-10 h-10 shrink-0 rounded-lg border border-white/20 bg-black/50 flex items-center justify-center overflow-hidden">
                       <img src={visual.logo} alt={visual.businessName} width="40" height="40" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     </div>
-                    <div>
-                      <h1 className="font-bold text-white text-lg tracking-tight">{visual.businessName}</h1>
-                      <p className="text-[11px] text-[#B8B8C8]">{visual.headline}</p>
+                    <div className="min-w-0">
+                      <h1 className="truncate font-bold text-white text-base sm:text-lg tracking-tight">{visual.businessName}</h1>
+                      <p className="truncate text-[11px] text-[#B8B8C8]">{visual.headline}</p>
                     </div>
                   </div>
                   <div className="hidden md:flex items-center gap-6 text-xs font-medium text-[#B8B8C8]">
-                    <button type="button" className="hover:text-white transition-colors">Home</button>
-                    <button type="button" className="hover:text-white transition-colors">Catalog</button>
-                    <button type="button" className="hover:text-white transition-colors">About</button>
-                    <button type="button" className="hover:text-white transition-colors">Contact</button>
+                    <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-white transition-colors">Home</button>
+                    <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-white transition-colors">Catalog</button>
+                    <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-white transition-colors">About</button>
+                    <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-white transition-colors">Contact</button>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => setViewport('desktop')}
-                      className={`p-2 rounded hover:bg-[#1A1A26] transition-colors ${viewport === 'desktop' ? 'bg-[#2A2A3E] text-[#D4AF37]' : 'text-[#8E8EA2]'}`} title="Desktop view"
+                      aria-label="Desktop preview"
+                      aria-pressed={viewport === 'desktop'}
+                      className={`inline-flex h-11 w-11 items-center justify-center rounded hover:bg-[#1A1A26] transition-colors ${viewport === 'desktop' ? 'bg-[#2A2A3E] text-[#D4AF37]' : 'text-[#8E8EA2]'}`} title="Desktop view"
                     >
                       <Monitor className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setViewport('mobile')}
-                      className={`p-2 rounded hover:bg-[#1A1A26] transition-colors ${viewport === 'mobile' ? 'bg-[#2A2A3E] text-[#D4AF37]' : 'text-[#8E8EA2]'}`} title="Mobile view"
+                      aria-label="Mobile preview"
+                      aria-pressed={viewport === 'mobile'}
+                      className={`inline-flex h-11 w-11 items-center justify-center rounded hover:bg-[#1A1A26] transition-colors ${viewport === 'mobile' ? 'bg-[#2A2A3E] text-[#D4AF37]' : 'text-[#8E8EA2]'}`} title="Mobile view"
                     >
                       <Smartphone className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={onBack}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2B2B3C] bg-[#101018] text-xs font-semibold text-[#C5C5D6] hover:text-white"
+                      className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded border border-[#2B2B3C] bg-[#101018] text-xs font-semibold text-[#C5C5D6] hover:text-white"
                     >
                       <ArrowRight className="w-3 h-3" /> Back
                     </button>
@@ -264,7 +268,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onReturnToSales(template.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#D4AF37]/40 bg-[#08080A]/60 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A]"
+                        className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded border border-[#D4AF37]/40 bg-[#08080A]/60 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A]"
                       >
                         <Layout className="w-3 h-3" /> Sales Page
                       </button>
@@ -318,7 +322,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                       key={cat}
                       type="button"
                       onClick={() => setActiveCategory(cat)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                      className={`inline-flex min-h-11 items-center px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
                         activeCategory === cat
                           ? 'bg-[#D4AF37] text-[#08080A]'
                           : 'border border-[#242433] bg-[#0A0A0F] text-[#B8B8C8] hover:text-white hover:border-[#D4AF37]'
@@ -365,8 +369,9 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                           <button
                             type="button"
                             onClick={() => addToCart(product)}
-                            className="p-2 rounded hover:bg-[#1A1A26] transition-colors"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded hover:bg-[#1A1A26] transition-colors"
                             title="Add to cart"
+                            aria-label={`Add ${product.name} to cart`}
                           >
                             <Plus className="w-4 h-4" />
                           </button>
@@ -402,7 +407,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                 <div className="p-6 border-b border-[#242433]">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-bold text-white">Shopping Cart</h3>
-                    <button type="button" onClick={() => setCartOpen(false)} className="text-[#8E8EA2] hover:text-white">
+                    <button type="button" onClick={() => setCartOpen(false)} aria-label="Close cart" className="inline-flex h-11 w-11 items-center justify-center rounded text-[#8E8EA2] hover:text-white">
                       <X className="w-5 h-5" />
                     </button>
                   </div>
@@ -440,25 +445,28 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => updateQuantity(item.product.id, -1)}
-                                  className="p-1.5 rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
                                   title="Decrease"
+                                  aria-label="Decrease quantity"
                                 >
-                                  <span className="w-3 h-3 flex items-center justify-center">−</span>
+                                  <span className="flex h-3 w-3 items-center justify-center">−</span>
                                 </button>
                                 <span className="text-xs font-mono text-white">{item.quantity}</span>
                                 <button
                                   type="button"
                                   onClick={() => updateQuantity(item.product.id, 1)}
-                                  className="p-1.5 rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
                                   title="Increase"
+                                  aria-label="Increase quantity"
                                 >
                                   <Plus className="w-3 h-3" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removeFromCart(item.product.id)}
-                                  className="text-[#EF4444] hover:text-[#EF4444]/80"
+                                  className="inline-flex h-11 w-11 items-center justify-center rounded text-[#EF4444] hover:text-[#EF4444]/80"
                                   title="Remove"
+                                  aria-label={`Remove ${item.product.name}`}
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -514,7 +522,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
               <div className="relative w-full max-w-md p-4 bg-[#0A0A0F] border border-[#242433] rounded-2xl shadow-2xl">
                 <div className="flex items-center justify-between mb-6">
                   <h3 className="text-lg font-bold text-white">Simulated Checkout</h3>
-                  <button type="button" onClick={() => setCheckoutOpen(false)} className="text-[#8E8EA2] hover:text-white">
+                  <button type="button" onClick={() => setCheckoutOpen(false)} aria-label="Close checkout" className="inline-flex h-11 w-11 items-center justify-center rounded text-[#8E8EA2] hover:text-white">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -539,7 +547,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                     <button
                       type="button"
           onClick={() => setCheckoutOpen(false)}
-          className="px-6 py-2 rounded border border-[#D4AF37] text-[#D4AF37] text-xs font-bold hover:bg-[#D4AF37] hover:text-[#08080A]"
+          className="min-h-11 px-6 py-2 rounded border border-[#D4AF37] text-[#D4AF37] text-xs font-bold hover:bg-[#D4AF37] hover:text-[#08080A]"
         >
           Close
                     </button>
@@ -555,7 +563,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                               key={method}
                               type="button"
                               onClick={() => setCheckoutMethod(method)}
-                              className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                              className={`inline-flex min-h-11 items-center px-3.5 py-1.5 rounded text-xs font-medium transition-colors ${
                                 checkoutMethod === method
                                   ? 'bg-[#D4AF37] text-[#08080A]'
                                   : 'border border-[#242433] bg-[#08080A] text-[#B8B8C8]'

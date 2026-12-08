@@ -567,7 +567,7 @@ export function TemplateSalesPage({
                     type="button"
                     onClick={() => setPreviewDevice('desktop')}
                     aria-label="Desktop preview"
-                    className={`rounded px-2 py-1 text-[10px] font-semibold flex items-center gap-1 ${previewDevice === 'desktop' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
+                    className={`inline-flex min-h-11 items-center rounded px-2 py-1 text-[10px] font-semibold gap-1 ${previewDevice === 'desktop' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
                   >
                     <Monitor className="w-3 h-3" /> Desktop
                   </button>
@@ -575,7 +575,7 @@ export function TemplateSalesPage({
                     type="button"
                     onClick={() => setPreviewDevice('tablet')}
                     aria-label="Tablet preview"
-                    className={`rounded px-2 py-1 text-[10px] font-semibold flex items-center gap-1 ${previewDevice === 'tablet' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
+                    className={`inline-flex min-h-11 items-center rounded px-2 py-1 text-[10px] font-semibold gap-1 ${previewDevice === 'tablet' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
                   >
                     <Tablet className="w-3 h-3" /> Tablet
                   </button>
@@ -583,7 +583,7 @@ export function TemplateSalesPage({
                     type="button"
                     onClick={() => setPreviewDevice('mobile')}
                     aria-label="Mobile preview"
-                    className={`rounded px-2 py-1 text-[10px] font-semibold flex items-center gap-1 ${previewDevice === 'mobile' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
+                    className={`inline-flex min-h-11 items-center rounded px-2 py-1 text-[10px] font-semibold gap-1 ${previewDevice === 'mobile' ? 'bg-[#D4AF37] text-[#08080A]' : 'text-[#A3A3B5]'}`}
                   >
                     <Smartphone className="w-3 h-3" /> Mobile
                   </button>
