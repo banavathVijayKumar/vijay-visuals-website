@@ -18,6 +18,8 @@ import { VijayVisualsLogo } from '../VijayVisualsLogo';
 const EMAIL_DELIVERY_UNAVAILABLE_MESSAGE =
   'Email verification is temporarily unavailable. Your account has not been created. Please try again later.';
 
+import { classifyAuthError, type SafeAuthError } from '../../lib/authError';
+
 export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
 
 interface AuthModalProps {
@@ -896,9 +898,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       authService.setCurrentUser(profile);
       onSuccess(profile);
       onClose();
-    } catch {
+    } catch (err: unknown) {
       // Never render raw Supabase/provider error messages to the user.
-      setError('Authentication failed. Please check your details or try again.');
+      // Map known error categories to safe, user-friendly messages.
+      const safeError = classifyAuthError(err);
+      setError(safeError.message);
+      if (safeError.log && typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') {
+        console.error('[AuthModal] Sign-in failed:', safeError.log);
+      }
     } finally {
       setBusy(false);
     }
