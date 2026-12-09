@@ -78,6 +78,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Invalid Razorpay payment signature; no entitlement was activated.', 400);
   }
 
+  // Record that the client-side signature was verified. Status remains 'created'
+  // until the verified Razorpay webhook transitions it to 'paid'. This is
+  // idempotent: re-verifying the same payment is safe.
+  await context.env.DB.prepare(
+    `UPDATE platform_payments
+     SET signature_verified = 1, updated_at = datetime('now')
+     WHERE razorpay_order_id = ? AND signature_verified = 0`
+  )
+    .bind(orderId)
+    .run();
+
   return json({
     verified: true,
     razorpayOrderId: orderId,
