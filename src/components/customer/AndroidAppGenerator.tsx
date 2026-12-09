@@ -162,7 +162,7 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#E8E8ED]">Android App (AAB)</h2>
+          <h2 className="text-xl font-bold text-gray-900">Android App (AAB)</h2>
           <p className="text-[#8E8EA2] text-sm">
             Generate a signed Android App Bundle from your website for Play Store publishing.
           </p>
@@ -181,7 +181,7 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">App Name</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={appName}
                 onChange={(e) => setAppName(e.target.value)}
                 placeholder="My Store"
@@ -190,7 +190,7 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Package Name</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={packageName}
                 onChange={(e) => setPackageName(e.target.value)}
                 placeholder="com.mystore.app"
@@ -200,7 +200,7 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
               <div>
                 <label className="block text-xs text-[#6B6B80] uppercase mb-1">Version Code</label>
                 <input
-                  className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                  className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                   type="number"
                   value={versionCode}
                   onChange={(e) => setVersionCode(e.target.value)}
@@ -209,13 +209,13 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
               <div>
                 <label className="block text-xs text-[#6B6B80] uppercase mb-1">Version Name</label>
                 <input
-                  className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                  className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                   value={versionName}
                   onChange={(e) => setVersionName(e.target.value)}
                 />
               </div>
             </div>
-            <div className="pt-4 border-t border-[#1A1A24]">
+            <div className="pt-4 border-t border-gray-200">
               <p className="text-xs text-[#6B6B80] mb-3">
                 AAB generation requires Android SDK + Play Console integration (not available in local Preview).
                 A job will be queued for processing when the build pipeline is configured.
@@ -236,11 +236,11 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
         <div className="bg-[#0E0E15] rounded-xl border border-[#252534] p-6">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded bg-[#08080A] border border-[#1A1A24] flex items-center justify-center text-[#D4AF37]">
+              <div className="w-10 h-10 rounded bg-white border border-gray-200 flex items-center justify-center text-[#D4AF37]">
                 <Smartphone className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-sm font-medium text-[#E8E8ED]">{job.appName}</div>
+                <div className="text-sm font-medium text-gray-900">{job.appName}</div>
                 <div className="text-xs text-[#8E8EA2]">{job.packageName}</div>
               </div>
             </div>
@@ -254,7 +254,7 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
           </div>
 
           {job.status === 'completed' && job.aabUrl && (
-            <div className="mt-4 flex items-center justify-between pt-4 border-t border-[#1A1A24]">
+            <div className="mt-4 flex items-center justify-between pt-4 border-t border-gray-200">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">Download AAB</div>
                 <div className="flex items-center gap-2">
@@ -271,7 +271,7 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
                       href={job.qrCodeUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="ml-2 p-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#D4AF37] hover:text-[#ECC86A] transition-colors"
+                      className="ml-2 p-2 rounded bg-white border border-gray-200 text-[#D4AF37] hover:text-[#ECC86A] transition-colors"
                       title="QR Code"
                     >
                       <ExternalLink className="w-4 h-4" />
@@ -301,8 +301,8 @@ export function AndroidAppGenerator({ lang = 'en', websiteId }: AndroidAppGenera
         </div>
       )}
 
-      <div className="bg-[#08080A]/30 rounded-lg border border-[#1A1A24] p-4">
-        <h3 className="text-sm font-semibold text-[#E8E8ED] mb-3">Important Notes</h3>
+      <div className="bg-white/30 rounded-lg border border-gray-200 p-4">
+        <h3 className="text-sm font-semibold text-gray-900 mb-3">Important Notes</h3>
         <ul className="text-xs text-[#8E8EA2] space-y-2 list-disc pl-5">
           <li>Signed AAB files are required for Google Play Store publishing.</li>
           <li>Play Console integration is required for direct submission — not available in local Preview.</li>

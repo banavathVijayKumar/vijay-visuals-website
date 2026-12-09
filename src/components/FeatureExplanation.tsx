@@ -470,11 +470,11 @@ export function FeatureExplanation({ lang }: FeatureExplanationProps) {
             return (
               <div
                 key={feat.id}
-                className="rounded-xl border border-[#242433] bg-[#0A0A0F] overflow-hidden transition-colors"
+                className="rounded-xl border border-[#242433] bg-white overflow-hidden transition-colors"
               >
                 <button
                   onClick={() => toggle(feat.id)}
-                  className="flex items-center justify-between w-full px-6 py-4 text-left bg-[#0A0A0F] hover:bg-[#0E0E15] transition-colors group"
+                  className="flex items-center justify-between w-full px-6 py-4 text-left bg-white hover:bg-[#0E0E15] transition-colors group"
                   aria-expanded={open}
                 >
                   <div className="flex items-center gap-3">
@@ -495,7 +495,7 @@ export function FeatureExplanation({ lang }: FeatureExplanationProps) {
                 </button>
 
                 {open && (
-                  <div className="border-t border-[#242433] bg-[#08080A]/50 p-6 space-y-4">
+                  <div className="border-t border-[#242433] bg-white/50 p-6 space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-3">
                         <h4 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider">

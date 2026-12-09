@@ -75,7 +75,7 @@ export function BannerSettings({ banner, onUpdate, lang = 'en' }: BannerSettings
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+      <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
         <h3 className="text-sm font-bold text-white mb-6">{t.design}</h3>
 
         <div className="space-y-6">
@@ -247,7 +247,7 @@ export function BannerSettings({ banner, onUpdate, lang = 'en' }: BannerSettings
               step="500"
               value={banner.slideDuration}
               onChange={(e) => update('slideDuration', parseInt(e.target.value, 10) || 5000)}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
 
@@ -295,7 +295,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="flex-1 rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-[10px] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+          className="flex-1 rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-[10px] text-gray-900 focus:border-[#D4AF37] focus:outline-none"
         />
       </div>
     </div>

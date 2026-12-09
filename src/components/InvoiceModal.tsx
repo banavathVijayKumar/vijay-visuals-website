@@ -55,7 +55,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, tenantName, o
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-xl border border-[#2A2A38] bg-[#101016] text-[#E8E8ED] overflow-hidden">
+      <div className="w-full max-w-2xl rounded-xl border border-[#2A2A38] bg-[#101016] text-gray-900 overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#222230]">
           <h3 className="font-luxury text-base font-semibold text-white">
             {documentTitle} · {order.invoiceNumber}

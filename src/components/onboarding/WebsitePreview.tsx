@@ -40,11 +40,11 @@ export function WebsitePreview({
   }, []);
 
   const previewContent = (
-    <div className="relative w-full h-[420px] rounded-xl border border-[#252534] bg-[#08080A] overflow-hidden shadow-2xl">
+    <div className="relative w-full h-[420px] rounded-xl border border-[#252534] bg-white overflow-hidden shadow-2xl">
       <div className="absolute inset-0 bg-gradient-to-br {previewBg} opacity-90" />
       <div className="absolute inset-0 bg-black/20" />
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-[#E8E8ED]">
+      <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-gray-900">
         <div className="w-24 h-24 rounded-full bg-white/10 flex items-center justify-center mb-6 border border-white/20">
           <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 flex items-center justify-center">
             <span className="text-[#D4AF37] font-bold text-lg">{businessName.charAt(0).toUpperCase()}</span>
@@ -56,7 +56,7 @@ export function WebsitePreview({
           <button className="px-6 py-2 rounded-lg bg-white text-[#08080A] font-semibold text-sm hover:bg-[#D4AF37] transition-colors">
             Shop Now
           </button>
-          <button className="px-6 py-2 rounded-lg border border-white/30 bg-white/10 text-white font-semibold text-sm hover:bg-white/20 transition-colors">
+          <button className="px-6 py-2 rounded-lg border border-white/30 bg-white/10 text-gray-900 font-semibold text-sm hover:bg-white/20 transition-colors">
             Contact
           </button>
         </div>
@@ -97,7 +97,7 @@ export function WebsitePreview({
   return (
     <section className="w-full space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">Live Preview</h2>
+        <h2 className="text-lg font-semibold text-gray-900">Live Preview</h2>
         <div className="flex gap-2">
           {DEVICE_OPTIONS.map((d) => {
             const isActive = device === d;

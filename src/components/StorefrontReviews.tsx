@@ -544,7 +544,7 @@ export function StorefrontReviews({
                 const val = e.target.value;
                 setSelectedProductFilter(val === '' ? null : Number(val));
               }}
-              className="rounded-md border border-[#252538] bg-[#161622] px-2.5 py-1 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="rounded-md border border-[#252538] bg-[#161622] px-2.5 py-1 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             >
               <option value="">All Products & Services</option>
               <option value="0">Overall Business Reviews</option>

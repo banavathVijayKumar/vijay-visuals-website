@@ -165,7 +165,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
 
   return (
     <div
-      className="min-h-screen text-[#E8E8ED] flex flex-col"
+      className="min-h-screen text-gray-900 flex flex-col"
     >
       <style>{`
         .demo-gradient { background: linear-gradient(135deg, var(--demo-from), var(--demo-to)); }
@@ -176,7 +176,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
       {/* Not Found / No Demo */}
       {!template && (
         <div className="flex-1 flex flex-col items-center justify-center py-20 px-6 text-center">
-          <div className="rounded-2xl border border-[#242433] bg-[#0A0A0F] p-10 max-w-md">
+          <div className="rounded-2xl border border-[#242433] bg-white p-10 max-w-md">
             <X className="w-12 h-12 text-[#EF4444] mb-4" />
             <h2 className="text-xl font-bold text-white mb-2">Demo Not Available</h2>
             <p className="text-[#B8B8C8] text-sm mb-6">
@@ -206,7 +206,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                 </div>
                 <div className="flex items-center gap-3 text-xs text-[#9E9EB6]">
                   <span>Demo Only · No Real Orders</span>
-                  <span className="px-2 py-0.5 rounded border border-[#242433] bg-[#0A0A0F]">Client-Side Preview</span>
+                  <span className="px-2 py-0.5 rounded border border-[#242433] bg-white">Client-Side Preview</span>
                 </div>
               </div>
             </div>
@@ -214,7 +214,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
 
           <div className="flex-1">
             {/* Header / Navigation */}
-            <header className="border-b border-[#242433] bg-[#0A0A0F]">
+            <header className="border-b border-[#242433] bg-white">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex items-center justify-between py-6">
                   <div className="flex items-center gap-3">
@@ -258,7 +258,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onReturnToSales(template.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#D4AF37]/40 bg-[#08080A]/60 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A]"
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#D4AF37]/40 bg-white/60 text-xs font-semibold text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A]"
                       >
                         <Layout className="w-3 h-3" /> Sales Page
                       </button>
@@ -274,7 +274,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                 <section className="rounded-2xl demo-gradient p-8 sm:p-12 mb-10 relative overflow-hidden">
                   <div className="absolute inset-0 bg-black/30" />
                   <div className="relative z-10">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-white/20 bg-white/10 text-[10px] font-bold uppercase tracking-wider text-white mb-4">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-white/20 bg-white/10 text-[10px] font-bold uppercase tracking-wider text-gray-900 mb-4">
                       {template.badge}
                     </div>
                     <h2 className="font-bold text-white text-3xl sm:text-4xl mb-4 leading-tight">{template.name}</h2>
@@ -293,7 +293,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onUseTemplate(template.id)}
-                        className="flex items-center gap-2 px-5 py-3 rounded-xl border border-white text-white text-sm hover:bg-white/10 transition-colors"
+                        className="flex items-center gap-2 px-5 py-3 rounded-xl border border-white text-gray-900 text-sm hover:bg-white/10 transition-colors"
                       >
                         <Layout className="w-4 h-4" />
                         Use in Builder
@@ -315,7 +315,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                       className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
                         activeCategory === cat
                           ? 'bg-[#D4AF37] text-[#08080A]'
-                          : 'border border-[#242433] bg-[#0A0A0F] text-[#B8B8C8] hover:text-white hover:border-[#D4AF37]'
+                          : 'border border-[#242433] bg-white text-[#B8B8C8] hover:text-gray-900 hover:border-[#D4AF37]'
                       }`}
                     >
                       {cat}
@@ -333,9 +333,9 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                     {filteredProducts.map((product) => (
                       <div
                         key={product.id}
-                        className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-4 hover:border-[#D4AF37]/50 transition-colors group"
+                        className="rounded-xl border border-[#242433] bg-white p-4 hover:border-[#D4AF37]/50 transition-colors group"
                       >
-                        <div className="aspect-[4/3] rounded-lg overflow-hidden mb-3 bg-[#08080A]">
+                        <div className="aspect-[4/3] rounded-lg overflow-hidden mb-3 bg-white">
                           <img
                             src={product.image}
                             alt={product.name}
@@ -371,7 +371,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                 </section>
 
                 {/* Demo Disclosure */}
-                <section className="mt-12 rounded-xl border border-[#242433] bg-[#0A0A0F]/50 p-6">
+                <section className="mt-12 rounded-xl border border-[#242433] bg-white/50 p-6">
                   <h4 className="text-sm font-bold text-white mb-3">About This Demo</h4>
                   <ul className="text-xs text-[#B8B8C8] space-y-2 list-disc pl-4">
                     <li>All products, prices, reviews and cart data are illustrative demo content only.</li>
@@ -389,7 +389,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
             <div className="fixed inset-0 z-50 flex items-end">
               <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setCartOpen(false)} />
               <div
-                className={`fixed right-0 top-0 h-full w-full sm:w-[420px] bg-[#0A0A0F] border-l border-[#242433] shadow-2xl transform transition-transform duration-300 ${
+                className={`fixed right-0 top-0 h-full w-full sm:w-[420px] bg-white border-l border-[#242433] shadow-2xl transform transition-transform duration-300 ${
                   cartOpen ? 'translate-x-0' : 'translate-x-full'
                 } flex flex-col`}
               >
@@ -421,7 +421,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                       <div className="space-y-4">
                         {cart.map((item) => (
                           <div key={item.product.id} className="flex gap-4">
-                            <div className="w-16 h-16 rounded overflow-hidden bg-[#08080A] flex-shrink-0">
+                            <div className="w-16 h-16 rounded overflow-hidden bg-white flex-shrink-0">
                               <img src={item.product.image} alt={item.product.name} width="80" height="80" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -434,7 +434,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => updateQuantity(item.product.id, -1)}
-                                  className="p-1.5 rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
+                                  className="p-1.5 rounded border border-[#242433] bg-white text-[#C5C5D6] hover:text-gray-900"
                                   title="Decrease"
                                 >
                                   <span className="w-3 h-3 flex items-center justify-center">−</span>
@@ -443,7 +443,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => updateQuantity(item.product.id, 1)}
-                                  className="p-1.5 rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
+                                  className="p-1.5 rounded border border-[#242433] bg-white text-[#C5C5D6] hover:text-gray-900"
                                   title="Increase"
                                 >
                                   <Plus className="w-3 h-3" />
@@ -501,7 +501,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
           {checkoutOpen && (
             <div className="fixed inset-0 z-50 flex items-center justify-center">
               <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setCheckoutOpen(false)} />
-              <div className="relative w-full max-w-md p-4 bg-[#0A0A0F] border border-[#242433] rounded-2xl shadow-2xl">
+              <div className="relative w-full max-w-md p-4 bg-white border border-[#242433] rounded-2xl shadow-2xl">
                 <div className="flex items-center justify-between mb-6">
                   <h3 className="text-lg font-bold text-white">Simulated Checkout</h3>
                   <button type="button" onClick={() => setCheckoutOpen(false)} className="text-[#8E8EA2] hover:text-white">
@@ -548,7 +548,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                               className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
                                 checkoutMethod === method
                                   ? 'bg-[#D4AF37] text-[#08080A]'
-                                  : 'border border-[#242433] bg-[#08080A] text-[#B8B8C8]'
+                                  : 'border border-[#242433] bg-white text-[#B8B8C8]'
                               }`}
                             >
                               {method.toUpperCase()}
@@ -556,7 +556,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                           ))}
                         </div>
                       </div>
-                      <div className="bg-[#08080A] border border-[#242433] rounded-xl p-4">
+                      <div className="bg-white border border-[#242433] rounded-xl p-4">
                         <div className="flex justify-between text-sm mb-2">
                           <span className="text-[#B8B8C8]">Subtotal</span>
                           <span className="text-white">{formatPriceINR(subtotal)}</span>

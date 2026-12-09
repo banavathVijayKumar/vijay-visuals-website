@@ -217,7 +217,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 text-sm text-zinc-300 hover:text-white border border-zinc-800 px-3 py-1.5 rounded-lg"
+            className="inline-flex items-center gap-2 text-sm text-zinc-300 hover:text-white border border-gray-200 px-3 py-1.5 rounded-lg"
           >
             <ArrowLeft className="w-4 h-4" /> Back to Marketplace
           </button>
@@ -227,7 +227,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
         </div>
 
         {/* Hero Product Card */}
-        <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-950 via-[#191112] to-zinc-950 p-6 sm:p-8">
+        <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 rounded-2xl border border-gray-200 bg-gradient-to-br from-zinc-950 via-[#191112] to-zinc-950 p-6 sm:p-8">
           <div className="lg:col-span-3 space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#C62828]/20 border border-[#C62828]/40 text-xs font-semibold text-red-200">
               <Film className="w-3.5 h-3.5" /> CineBharat — Indian Movie & Entertainment Portal
@@ -245,7 +245,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
               <button
                 type="button"
                 onClick={onOpenDemo}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm bg-zinc-900 border border-[#D4AF37]/60 text-[#D4AF37] hover:bg-zinc-800"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm bg-white border border-[#D4AF37]/60 text-[#D4AF37] hover:bg-gray-50"
               >
                 <Eye className="w-4 h-4" /> Open Live Interactive Demo
               </button>
@@ -253,7 +253,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenWorkspace()}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl font-semibold text-sm border border-zinc-700 text-zinc-200 hover:bg-zinc-900"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl font-semibold text-sm border border-gray-200 text-zinc-200 hover:bg-white"
                 >
                   Open My CineBharat Portals
                 </button>
@@ -265,7 +265,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
           <div className="lg:col-span-2 rounded-2xl border border-[#D4AF37]/40 bg-zinc-950/90 p-5 space-y-4">
             <div className="flex items-baseline justify-between">
               <span className="text-xs uppercase tracking-wider text-zinc-400">One-Time Template Licence</span>
-              <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+              <span className="text-xs px-2 py-0.5 rounded bg-gray-50 text-zinc-300">
                 {isSkuActive ? 'Owner Approved' : 'Approval Required'}
               </span>
             </div>
@@ -288,7 +288,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
                     value={siteNameInput}
                     onChange={(e) => setSiteNameInput(e.target.value)}
                     placeholder="My Cinema Portal"
-                    className="mt-1 w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
+                    className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                   />
                 </label>
 
@@ -342,7 +342,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
         </section>
 
         {/* Interactive Feature Screen Preview Switcher */}
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+        <section className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl font-serif font-bold flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-[#D4AF37]" /> Multi-Module Portal Showcase
@@ -361,7 +361,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                   activePreview === t.id
                     ? 'bg-[#D4AF37] text-black'
-                    : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
+                    : 'bg-white text-zinc-300 border border-gray-200 hover:bg-gray-50'
                 }`}
               >
                 {t.label}
@@ -369,7 +369,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
             ))}
           </div>
 
-          <div className="p-5 rounded-xl border border-zinc-800 bg-[#101010] space-y-2">
+          <div className="p-5 rounded-xl border border-gray-200 bg-[#101010] space-y-2">
             <div className="text-sm font-bold text-[#D4AF37]">
               {PREVIEW_TABS.find((t) => t.id === activePreview)?.label}
             </div>
@@ -386,7 +386,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
 
         {/* Included vs Not Included */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
             <h2 className="text-lg font-serif font-bold text-emerald-300 flex items-center gap-2">
               <ShieldCheck className="w-5 h-5" /> 10 Included Capabilities
             </h2>
@@ -400,7 +400,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
             </ul>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
             <h2 className="text-lg font-serif font-bold text-amber-300 flex items-center gap-2">
               <Lock className="w-5 h-5" /> 10 Transparent Exclusions
             </h2>
@@ -416,11 +416,11 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
         </section>
 
         {/* 7-Role Team Access Overview */}
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+        <section className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
           <h2 className="text-xl font-serif font-bold">7-Role Editorial & Admin Permission Architecture</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {CINEBHARAT_RBAC_ROLES.map((r) => (
-              <div key={r.key} className="p-3.5 rounded-xl border border-zinc-800 bg-black/40 space-y-1">
+              <div key={r.key} className="p-3.5 rounded-xl border border-gray-200 bg-black/40 space-y-1">
                 <div className="text-sm font-bold text-[#D4AF37]">{r.label}</div>
                 <p className="text-xs text-zinc-400 leading-relaxed">{r.summary}</p>
               </div>
@@ -429,13 +429,13 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
         </section>
 
         {/* 8 FAQs */}
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+        <section className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
           <h2 className="text-xl font-serif font-bold flex items-center gap-2">
             <HelpCircle className="w-5 h-5 text-[#D4AF37]" /> Frequently Asked Questions
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {CINEBHARAT_FAQS.map((f) => (
-              <div key={f.q} className="p-4 rounded-xl border border-zinc-800 bg-black/30 space-y-1.5">
+              <div key={f.q} className="p-4 rounded-xl border border-gray-200 bg-black/30 space-y-1.5">
                 <div className="text-sm font-semibold text-white">{f.q}</div>
                 <p className="text-xs text-zinc-400 leading-relaxed">{f.a}</p>
               </div>

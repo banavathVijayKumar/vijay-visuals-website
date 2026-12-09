@@ -1857,7 +1857,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                     className={`p-3 rounded-lg text-left border transition-all ${
                       planTier === tierKey
                         ? 'border-[#D4AF37] bg-[#16130C] text-white shadow-sm ring-1 ring-[#D4AF37]/50'
-                        : 'border-[#222232] bg-[#0A0A0F] text-[#9E9EB2] hover:border-[#333348]'
+                        : 'border-[#222232] bg-white text-[#9E9EB2] hover:border-[#333348]'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1.5">

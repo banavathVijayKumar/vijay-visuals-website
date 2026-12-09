@@ -273,7 +273,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
         <button
           type="button"
           onClick={() => setAdding(!adding)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#242433] bg-[#0A0A0F] text-xs text-[#E8E8ED] hover:bg-[#1A1A26] transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#242433] bg-white text-xs text-gray-900 hover:bg-[#1A1A26] transition-colors"
         >
           <Plus className="w-3 h-3" />
           {t.addMedia}
@@ -281,7 +281,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
       </div>
 
       {adding && (
-        <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-4">
+        <div className="rounded-xl border border-[#242433] bg-white p-4">
           <form onSubmit={handleAddMedia} className="space-y-3">
             <div>
               <label className="text-[10px] font-semibold text-[#8E8EA2] block mb-1">Upload Image (PNG, JPG, WebP — max 5 MB, auto-compressed to ~240 KB)</label>
@@ -291,7 +291,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                   accept="image/png,image/jpeg,image/webp"
                   onChange={handleFileChange}
                   disabled={form.uploading || adding}
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none disabled:opacity-50"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none disabled:opacity-50"
                 />
                 {form.uploading && (
                   <div className="absolute inset-0 flex items-center justify-center bg-[#000000]/50 rounded">
@@ -302,7 +302,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
             </div>
 
             {form.previewUrl && (
-              <div className="relative rounded border border-[#D4AF37]/30 bg-[#0A0A0F] p-2">
+              <div className="relative rounded border border-[#D4AF37]/30 bg-white p-2">
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-[10px] font-semibold text-[#D4AF37]">Preview (auto-compressed, ready to save)</span>
                   <button
@@ -337,7 +337,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                   value={form.originalName}
                   onChange={(e) => setForm({ ...form, originalName: e.target.value })}
                   placeholder="banner-hero.jpg"
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <div>
@@ -347,7 +347,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                   value={form.storageUrl}
                   onChange={handleUrlPaste}
                   placeholder="https://example.com/banner.jpg or data:image/..."
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
             </div>
@@ -357,7 +357,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                 <select
                   value={form.fileType}
                   onChange={(e) => setForm({ ...form, fileType: e.target.value as 'image' | 'video', mimeType: e.target.value === 'video' ? 'video/mp4' : 'image/webp' })}
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 >
                   <option value="image">{t.image}</option>
                   <option value="video">{t.video}</option>
@@ -369,7 +369,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                   type="text"
                   value={form.mimeType}
                   onChange={(e) => setForm({ ...form, mimeType: e.target.value })}
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <div>
@@ -378,7 +378,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                   type="number"
                   value={form.fileSizeBytes}
                   onChange={(e) => setForm({ ...form, fileSizeBytes: Number(e.target.value) || 0 })}
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <div>
@@ -388,13 +388,13 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                     type="number"
                     value={form.width}
                     onChange={(e) => setForm({ ...form, width: Number(e.target.value) || 0 })}
-                    className="rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                    className="rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                   />
                   <input
                     type="number"
                     value={form.height}
                     onChange={(e) => setForm({ ...form, height: Number(e.target.value) || 0 })}
-                    className="rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                    className="rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                   />
                 </div>
               </div>
@@ -413,7 +413,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
               <button
                 type="button"
                 onClick={() => { setAdding(false); setForm({ originalName: '', storageUrl: '', fileType: 'image', mimeType: 'image/webp', fileSizeBytes: 0, width: 1200, height: 400, durationSeconds: 0, previewUrl: null, uploading: false }); }}
-                className="flex-1 py-2 rounded-lg border border-[#242433] bg-[#0A0A0F] text-xs text-[#B8B8C8] hover:bg-[#1A1A26] transition-colors"
+                className="flex-1 py-2 rounded-lg border border-[#242433] bg-white text-xs text-[#B8B8C8] hover:bg-[#1A1A26] transition-colors"
               >
                 Cancel
               </button>
@@ -423,7 +423,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
       )}
 
       {replacingId && (
-        <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-4">
+        <div className="rounded-xl border border-[#242433] bg-white p-4">
           <form onSubmit={handleReplaceMedia} className="space-y-3">
             <h4 className="text-sm font-semibold text-[#D4AF37]">Replace Media</h4>
             <div>
@@ -434,7 +434,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
                   accept="image/png,image/jpeg,image/webp"
                   onChange={handleReplaceFileChange}
                   disabled={form.uploading}
-                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none disabled:opacity-50"
+                  className="w-full rounded border border-[#242433] bg-[#060609] px-2 py-1.5 text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none disabled:opacity-50"
                 />
                 {form.uploading && (
                   <div className="absolute inset-0 flex items-center justify-center bg-[#000000]/50 rounded">
@@ -445,7 +445,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
             </div>
 
               {form.previewUrl && (
-                <div className="relative rounded border border-[#D4AF37]/30 bg-[#0A0A0F] p-2">
+                <div className="relative rounded border border-[#D4AF37]/30 bg-white p-2">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[10px] font-semibold text-[#D4AF37]">New Preview (auto-compressed, ready to save)</span>
                     <button
@@ -483,7 +483,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
               <button
                 type="button"
                 onClick={() => { setReplacingId(null); setForm({ originalName: '', storageUrl: '', fileType: 'image', mimeType: 'image/webp', fileSizeBytes: 0, width: 1200, height: 400, durationSeconds: 0, previewUrl: null, uploading: false }); }}
-                className="flex-1 py-2 rounded-lg border border-[#242433] bg-[#0A0A0F] text-xs text-[#B8B8C8] hover:bg-[#1A1A26] transition-colors"
+                className="flex-1 py-2 rounded-lg border border-[#242433] bg-white text-xs text-[#B8B8C8] hover:bg-[#1A1A26] transition-colors"
               >
                 Cancel
               </button>
@@ -492,7 +492,7 @@ export function BannerMediaLibrary({ selectedMediaId, onSelectMedia, lang = 'en'
         </div>
       )}
 
-      <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-3">
+      <div className="rounded-xl border border-[#242433] bg-white p-3">
         {loading ? (
           <div className="px-4 py-8 text-center text-[#8E8EA2] text-xs">Loading media library...</div>
         ) : media.length === 0 ? (

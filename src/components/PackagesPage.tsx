@@ -20,7 +20,7 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
   const t = getI18n(lang);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -48,7 +48,7 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
             return (
               <article
                 key={code}
-                className="flex flex-col rounded-xl border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
+                className="flex flex-col rounded-xl border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors"
               >
                 <div className="p-6">
                   <div className="flex items-start justify-between gap-3 mb-2">
@@ -75,7 +75,7 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
                   <button
                     type="button"
                     onClick={() => onNavigate('package-detail', code)}
-                    className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60 transition-colors"
+                    className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-white text-gray-900 hover:border-[#D4AF37]/60 transition-colors"
                   >
                     View Details
                   </button>
@@ -88,7 +88,7 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
           })}
         </div>
 
-        <div className="mt-12 rounded-xl border border-[#242433] bg-[#0A0A0F] p-6">
+        <div className="mt-12 rounded-xl border border-[#242433] bg-white p-6">
           <h3 className="text-base font-bold text-white mb-4">Important Notes</h3>
           <ul className="space-y-3 text-xs text-[#B8B8C8]">
             <li className="flex items-start gap-2">

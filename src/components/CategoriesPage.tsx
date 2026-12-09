@@ -21,7 +21,7 @@ export function CategoriesPage({ lang, onNavigate }: CategoriesPageProps) {
   }));
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -51,7 +51,7 @@ export function CategoriesPage({ lang, onNavigate }: CategoriesPageProps) {
                 // Navigate to a category-filtered view; for now scroll to category section on homepage
                 onNavigate('studio');
               }}
-              className="group relative h-48 rounded-xl overflow-hidden border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
+              className="group relative h-48 rounded-xl overflow-hidden border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors"
             >
               <div className="absolute inset-0 w-full h-full">
                 <img

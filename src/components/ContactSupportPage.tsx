@@ -88,7 +88,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20">
+      <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col items-center justify-center py-20">
         <div className="text-center max-w-md px-6">
           <ShieldCheck className="w-12 h-12 text-[#D4AF37] mx-auto mb-4" />
           <h2 className="text-xl font-bold text-white mb-2">Ticket Submitted</h2>
@@ -108,7 +108,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
   }
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -127,7 +127,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
       <div className="flex-1 max-w-5xl mx-auto px-6 sm:px-8 py-12">
         <div className="grid gap-12 lg:grid-cols-2">
           {/* Contact Form */}
-          <section className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+          <section className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
             <h2 className="text-base font-bold text-white mb-6">Submit a Support Request</h2>
             {error && (
               <div className="mb-4 rounded-md border border-[#7a1f1f] bg-[#3a1414]/30 p-3 text-[11px] text-[#fca5a5]">
@@ -142,7 +142,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="What do you need help with?"
-                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <div className="space-y-2">
@@ -150,7 +150,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 >
                   {SUPPORT_CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -166,7 +166,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <div className="space-y-2">
@@ -176,7 +176,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <div className="space-y-2">
@@ -186,7 +186,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
                   onChange={(e) => setMessage(e.target.value)}
                   rows={5}
                   placeholder="Describe your issue in detail..."
-                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full rounded-lg border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
                 />
               </div>
               <button
@@ -201,7 +201,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
 
           {/* Contact Info + Support Center */}
           <section className="space-y-8">
-            <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+            <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
               <h2 className="text-base font-bold text-white mb-6">Contact Vijay Visuals</h2>
               <div className="space-y-4">
                 <div className="flex items-start gap-3">
@@ -221,7 +221,7 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+            <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
               <h2 className="text-base font-bold text-white mb-6">Existing Support Tickets</h2>
               <p className="text-sm text-[#8E8EA2] mb-4">
                 Manage and track your existing support tickets in the Customer Support Center.

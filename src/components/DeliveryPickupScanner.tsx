@@ -173,7 +173,7 @@ export function DeliveryPickupScanner({ orderId, itemsJson, tenantId, onNotify }
   const safeBarcode = code39Svg(labelCode);
 
   return (
-    <div className="w-full rounded-lg border border-[#242433] bg-[#0A0A0F] p-3 space-y-2.5">
+    <div className="w-full rounded-lg border border-[#242433] bg-white p-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] text-[#C8C8D8]">
           Batch pickup scan · {progress.filter((p) => p.picked >= p.expected).length}/{progress.length} items verified

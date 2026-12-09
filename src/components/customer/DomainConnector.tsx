@@ -123,7 +123,7 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#E8E8ED]">Custom Domains</h2>
+          <h2 className="text-xl font-bold text-gray-900">Custom Domains</h2>
           <p className="text-[#8E8EA2] text-sm">
             Connect your own domain to your website. DNS verification and SSL are handled automatically.
           </p>
@@ -146,7 +146,7 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
               placeholder="yourbrand.com"
               value={newDomain}
               onChange={(e) => setNewDomain(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 rounded-lg bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+              className="w-full pl-10 pr-4 py-3 rounded-lg bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
               disabled={connecting}
             />
           </div>
@@ -168,7 +168,7 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
       <div className="bg-[#0E0E15] rounded-xl border border-[#252534] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-[#08080A]/50 border-b border-[#1A1A24]">
+            <thead className="bg-white/50 border-b border-gray-200">
               <tr>
                 <th className="px-4 py-3 text-xs text-[#6B6B80] uppercase font-medium">Domain</th>
                 <th className="px-4 py-3 text-xs text-[#6B6B80] uppercase font-medium text-center">Status</th>
@@ -188,9 +188,9 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
                 </tr>
               ) : (
                 domains.map((d) => (
-                  <tr key={d.id} className="hover:bg-[#08080A]/30 transition-colors">
+                  <tr key={d.id} className="hover:bg-white/30 transition-colors">
                     <td className="px-4 py-4">
-                      <div className="text-sm font-medium text-[#E8E8ED]">{d.domain}</div>
+                      <div className="text-sm font-medium text-gray-900">{d.domain}</div>
                     </td>
                     <td className="px-4 py-4 text-center">
                       <span className={`px-2 py-1 rounded text-xs font-semibold ${statusBadge(d.status)}`}>
@@ -227,7 +227,7 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
                         ) : (
                           <button
                             onClick={() => handleVerify(d.id)}
-                            className="p-2 rounded hover:bg-[#1A1A24] text-[#A7A7BA] hover:text-[#E8E8ED] transition-colors"
+                            className="p-2 rounded hover:bg-gray-50 text-[#A7A7BA] hover:text-gray-900 transition-colors"
                             title="Refresh Status"
                           >
                             <RefreshCw className="w-4 h-4" />
@@ -243,19 +243,19 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
         </div>
       </div>
 
-      <div className="bg-[#08080A]/30 rounded-lg border border-[#1A1A24] p-4">
-        <h3 className="text-sm font-semibold text-[#E8E8ED] mb-3">DNS Setup Instructions</h3>
+      <div className="bg-white/30 rounded-lg border border-gray-200 p-4">
+        <h3 className="text-sm font-semibold text-gray-900 mb-3">DNS Setup Instructions</h3>
         <div className="space-y-2 text-xs text-[#8E8EA2]">
           <div className="flex items-start gap-2">
-            <div className="w-5 h-5 rounded bg-[#1A1A24] flex items-center justify-center text-[#D4AF37] flex-shrink-0">1</div>
-            <div>Add a TXT record: <code className="text-[#E8E8ED]">_vijayvisuals.yourdomain.com</code> with your verification token.</div>
+            <div className="w-5 h-5 rounded bg-gray-50 flex items-center justify-center text-[#D4AF37] flex-shrink-0">1</div>
+            <div>Add a TXT record: <code className="text-gray-900">_vijayvisuals.yourdomain.com</code> with your verification token.</div>
           </div>
           <div className="flex items-start gap-2">
-            <div className="w-5 h-5 rounded bg-[#1A1A24] flex items-center justify-center text-[#D4AF37] flex-shrink-0">2</div>
-            <div>Point your domain to: <code className="text-[#E8E8ED]">vijay-visuals-site.pages.dev</code> (CNAME)</div>
+            <div className="w-5 h-5 rounded bg-gray-50 flex items-center justify-center text-[#D4AF37] flex-shrink-0">2</div>
+            <div>Point your domain to: <code className="text-gray-900">vijay-visuals-site.pages.dev</code> (CNAME)</div>
           </div>
           <div className="flex items-start gap-2">
-            <div className="w-5 h-5 rounded bg-[#1A1A24] flex items-center justify-center text-[#D4AF37] flex-shrink-0">3</div>
+            <div className="w-5 h-5 rounded bg-gray-50 flex items-center justify-center text-[#D4AF37] flex-shrink-0">3</div>
             <div>DNS propagation takes 5 minutes to 24 hours. SSL is provisioned automatically after verification.</div>
           </div>
         </div>

@@ -1060,7 +1060,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           ) : (
             <>
               {/* Business Owner Guidance Box (platform preview only) */}
-              <div className="rounded-xl border border-[#232332] bg-[#0A0A0F] p-4 text-left mb-6 space-y-1.5">
+              <div className="rounded-xl border border-[#232332] bg-white p-4 text-left mb-6 space-y-1.5">
                 <p className="text-xs font-semibold text-white flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#ECC86A]" />
                   <span>Are you the owner of this business?</span>
@@ -1160,7 +1160,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   setBookPhone(profile?.phone || '');
                   setBookingOpen(true);
                 }}
-                className="inline-flex min-h-11 items-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-[#E8E8ED] hover:border-[#D4AF37]"
+                className="inline-flex min-h-11 items-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-gray-900 hover:border-[#D4AF37]"
               >
                 <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span className="hidden sm:inline">Book Slot</span>
@@ -1170,7 +1170,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               type="button"
               aria-label="Open AI support"
               onClick={() => setChatOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-[#E8E8ED] hover:border-[#D4AF37]"
+              className="inline-flex min-h-11 items-center gap-1.5 px-2.5 sm:px-3 rounded-md border border-[#2A2A38] text-xs text-gray-900 hover:border-[#D4AF37]"
             >
               <Bot className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span className="hidden sm:inline">AI Support</span>
@@ -1534,7 +1534,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                             e.stopPropagation();
                             onToggleWishlist(product.id);
                           }}
-                          className="absolute top-3 right-3 p-2 rounded-md bg-[#08080A]/80 text-white hover:text-[#D4AF37]"
+                          className="absolute top-3 right-3 p-2 rounded-md bg-white/80 text-gray-900 hover:text-[#D4AF37]"
                           aria-label="Toggle wishlist"
                         >
                           <Heart className={`w-4 h-4 ${wished ? 'fill-[#D4AF37] text-[#D4AF37]' : ''}`} />
@@ -2139,7 +2139,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       {/* Product Detail & Reviews Modal */}
       {selectedProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-          <div className="w-full max-w-3xl rounded-xl border border-[#282838] bg-[#0F0F16] p-6 text-[#E8E8ED] my-8">
+          <div className="w-full max-w-3xl rounded-xl border border-[#282838] bg-[#0F0F16] p-6 text-gray-900 my-8">
             <div className="flex items-start justify-between mb-4">
               <div>
                 <p className="text-xs text-[#9A9AAE]">
@@ -2490,7 +2490,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     {cart.map((item, idx) => (
                       <div
                         key={`${item.product.id}-${item.variant}`}
-                        className="rounded-lg border border-[#222230] bg-[#0A0A0F] p-3.5 flex items-center justify-between gap-3"
+                        className="rounded-lg border border-[#222230] bg-white p-3.5 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-white truncate">{item.product.name}</p>
@@ -2541,7 +2541,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   </div>
 
                   {/* Totals */}
-                  <div className="rounded-lg border border-[#222230] bg-[#0A0A0F] p-4 space-y-1.5 text-xs">
+                  <div className="rounded-lg border border-[#222230] bg-white p-4 space-y-1.5 text-xs">
                     <div className="flex justify-between text-[#A3A3B5]">
                       <span>Subtotal</span>
                       <span className="font-mono-tabular">₹{subtotal.toLocaleString('en-IN')}</span>
@@ -2744,7 +2744,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                                   className={`p-3 rounded-lg text-left transition-all border ${
                                     paymentMethod === m.id
                                       ? 'border-[#D4AF37] bg-[#16140E] text-white shadow-[0_0_12px_rgba(212,175,55,0.15)]'
-                                      : 'border-[#222230] bg-[#0A0A0F] text-[#A5A5B8] hover:border-[#333346]'
+                                      : 'border-[#222230] bg-white text-[#A5A5B8] hover:border-[#333346]'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between">
@@ -2869,7 +2869,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             <button
               type="button"
               onClick={() => setLightboxIndex(null)}
-              className="absolute -top-2 right-0 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
+              className="absolute -top-2 right-0 p-2 rounded-full bg-white/10 text-gray-900 hover:bg-white/20"
               aria-label="Close gallery lightbox"
             >
               <X className="w-5 h-5" />
@@ -2883,7 +2883,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       prev === null ? 0 : (prev - 1 + visibleGallery.length) % visibleGallery.length
                     )
                   }
-                  className="p-2.5 rounded-full bg-white/10 text-white hover:bg-white/20 mr-3"
+                  className="p-2.5 rounded-full bg-white/10 text-gray-900 hover:bg-white/20 mr-3"
                   aria-label="Previous photo"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -2906,7 +2906,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       prev === null ? 0 : (prev + 1) % visibleGallery.length
                     )
                   }
-                  className="p-2.5 rounded-full bg-white/10 text-white hover:bg-white/20 ml-3"
+                  className="p-2.5 rounded-full bg-white/10 text-gray-900 hover:bg-white/20 ml-3"
                   aria-label="Next photo"
                 >
                   <ChevronRight className="w-5 h-5" />

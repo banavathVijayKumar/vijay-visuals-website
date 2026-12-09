@@ -261,7 +261,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
 
   if (licenses.length === 0) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-8 text-center space-y-4">
+      <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-8 text-center space-y-4">
         <Film className="w-10 h-10 text-[#D4AF37] mx-auto" />
         <h3 className="text-xl font-serif font-bold text-white">No CineBharat Portals Purchased Yet</h3>
         <p className="text-sm text-zinc-400 max-w-lg mx-auto">
@@ -298,7 +298,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
   return (
     <div className="space-y-6 text-zinc-100">
       {/* Top Portal Bar */}
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="text-xs text-[#D4AF37] font-semibold uppercase tracking-wider">
             CineBharat Independent Portal CMS
@@ -308,7 +308,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
               aria-label="Select CineBharat portal"
               value={selectedWebsiteId}
               onChange={(e) => setSelectedWebsiteId(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-sm font-semibold text-white"
+              className="px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-sm font-semibold text-gray-900"
             >
               {licenses.map((lic) => (
                 <option key={lic.websiteId} value={lic.websiteId}>
@@ -316,7 +316,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                 </option>
               ))}
             </select>
-            <span className="text-xs px-2.5 py-1 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
+            <span className="text-xs px-2.5 py-1 rounded bg-white border border-gray-200 text-zinc-300">
               Role: <strong className="text-[#D4AF37]">{portalState?.portalRole || 'super_admin'}</strong>
             </span>
           </div>
@@ -328,7 +328,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
               href={`/site/${activePub.public_slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-zinc-700 text-zinc-200 hover:bg-zinc-900"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 text-zinc-200 hover:bg-white"
             >
               Preview Portal <ExternalLink className="w-3.5 h-3.5" />
             </a>
@@ -337,7 +337,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
             href={`/api/cinebharat/sitemap?websiteId=${encodeURIComponent(selectedWebsiteId)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-zinc-700 text-zinc-300 hover:bg-zinc-900"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 text-zinc-300 hover:bg-white"
           >
             <Globe className="w-3.5 h-3.5" /> XML Sitemap
           </a>
@@ -368,7 +368,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       )}
 
       {/* Workspace Section Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 pb-3">
+      <div className="flex flex-wrap gap-1.5 border-b border-gray-200 pb-3">
         {[
           { id: 'wizard', label: 'Setup Wizard & Theme', icon: Palette },
           { id: 'movies', label: `Movies & OTT (${moviesList.length})`, icon: Film },
@@ -390,7 +390,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                 activeTab === tab.id
                   ? 'bg-[#D4AF37] text-black'
-                  : 'bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800'
+                  : 'bg-white text-zinc-300 border border-gray-200 hover:bg-gray-50'
               }`}
             >
               <Icon className="w-3.5 h-3.5" /> {tab.label}
@@ -402,7 +402,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       {/* 1. 10-Step Guided Wizard + Zero-Code Visual Editor + Revision Undo */}
       {activeTab === 'wizard' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-2">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-2">
             <h3 className="text-sm font-bold text-[#D4AF37] flex items-center gap-2">
               <Sliders className="w-4 h-4" /> 10-Step Guided Launch Checklist
             </h3>
@@ -416,7 +416,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between ${
                     wizardStep === stepNum
                       ? 'bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-white font-semibold'
-                      : 'text-zinc-400 hover:bg-zinc-900'
+                      : 'text-zinc-400 hover:bg-white'
                   }`}
                 >
                   <span>{label}</span>
@@ -426,7 +426,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
             })}
           </div>
 
-          <div className="lg:col-span-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+          <div className="lg:col-span-2 rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
             <h3 className="text-lg font-serif font-bold">Visual Identity & Portal Customizer</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <label className="space-y-1">
@@ -434,7 +434,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                 <input
                   value={siteName}
                   onChange={(e) => setSiteName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                 />
               </label>
               <label className="space-y-1">
@@ -442,7 +442,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                 <input
                   value={tagline}
                   onChange={(e) => setTagline(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                 />
               </label>
               <label className="space-y-1">
@@ -451,7 +451,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   value={logoUrl}
                   onChange={(e) => setLogoUrl(e.target.value)}
                   placeholder="https://..."
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                 />
               </label>
               <label className="space-y-1">
@@ -460,7 +460,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   placeholder="editorial@yourdomain.com"
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                 />
               </label>
               <label className="space-y-1">
@@ -469,7 +469,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   type="color"
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
-                  className="w-full h-10 rounded bg-zinc-900 border border-zinc-800"
+                  className="w-full h-10 rounded bg-white border border-gray-200"
                 />
               </label>
               <label className="space-y-1">
@@ -478,7 +478,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   type="color"
                   value={accentColor}
                   onChange={(e) => setAccentColor(e.target.value)}
-                  className="w-full h-10 rounded bg-zinc-900 border border-zinc-800"
+                  className="w-full h-10 rounded bg-white border border-gray-200"
                 />
               </label>
             </div>
@@ -510,7 +510,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                 <button
                   type="button"
                   onClick={() => manageAction({ action: 'restore_revision', revisionIndex: 0 })}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-700 text-xs text-zinc-200 hover:bg-zinc-900"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 text-xs text-zinc-200 hover:bg-white"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Undo Last Saved Revision ({revisionHistory.length})
                 </button>
@@ -523,25 +523,25 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       {/* 2. Movies Database & OTT/Upcoming */}
       {activeTab === 'movies' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Add / Publish Movie Entry</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <input placeholder="Movie Title *" value={movieTitle} onChange={(e) => setMovieTitle(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <select value={movieIndustry} onChange={(e) => setMovieIndustry(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white">
+              <input placeholder="Movie Title *" value={movieTitle} onChange={(e) => setMovieTitle(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <select value={movieIndustry} onChange={(e) => setMovieIndustry(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900">
                 {CINEBHARAT_INDUSTRIES.map((i) => <option key={i} value={i}>{i}</option>)}
               </select>
-              <input placeholder="Languages (e.g. Telugu, Hindi)" value={movieLanguage} onChange={(e) => setMovieLanguage(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <input placeholder="Genre" value={movieGenre} onChange={(e) => setMovieGenre(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <input type="date" value={movieReleaseDate} onChange={(e) => setMovieReleaseDate(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <input placeholder="Director" value={movieDirector} onChange={(e) => setMovieDirector(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <select value={movieStatus} onChange={(e) => setMovieStatus(e.target.value as 'released' | 'upcoming')} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white">
+              <input placeholder="Languages (e.g. Telugu, Hindi)" value={movieLanguage} onChange={(e) => setMovieLanguage(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <input placeholder="Genre" value={movieGenre} onChange={(e) => setMovieGenre(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <input type="date" value={movieReleaseDate} onChange={(e) => setMovieReleaseDate(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <input placeholder="Director" value={movieDirector} onChange={(e) => setMovieDirector(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <select value={movieStatus} onChange={(e) => setMovieStatus(e.target.value as 'released' | 'upcoming')} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900">
                 <option value="released">Released</option>
                 <option value="upcoming">Upcoming</option>
               </select>
-              <input placeholder="OTT Platform (optional)" value={movieOttPlatform} onChange={(e) => setMovieOttPlatform(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <input type="date" placeholder="OTT Release Date" value={movieOttDate} onChange={(e) => setMovieOttDate(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <input placeholder="Verified OTT Watch URL (https://...)" value={movieOttUrl} onChange={(e) => setMovieOttUrl(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-              <textarea rows={3} placeholder="Movie synopsis..." value={movieSynopsis} onChange={(e) => setMovieSynopsis(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
+              <input placeholder="OTT Platform (optional)" value={movieOttPlatform} onChange={(e) => setMovieOttPlatform(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <input type="date" placeholder="OTT Release Date" value={movieOttDate} onChange={(e) => setMovieOttDate(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <input placeholder="Verified OTT Watch URL (https://...)" value={movieOttUrl} onChange={(e) => setMovieOttUrl(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+              <textarea rows={3} placeholder="Movie synopsis..." value={movieSynopsis} onChange={(e) => setMovieSynopsis(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
             </div>
             <button
               type="button"
@@ -573,11 +573,11 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
             </button>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Portal Movies ({moviesList.length})</h3>
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {moviesList.map((m) => (
-                <div key={m.id} className="p-3 rounded-xl bg-black/40 border border-zinc-800 flex items-center justify-between gap-2 text-xs">
+                <div key={m.id} className="p-3 rounded-xl bg-black/40 border border-gray-200 flex items-center justify-between gap-2 text-xs">
                   <div>
                     <div className="font-semibold text-white">{m.title}</div>
                     <div className="text-zinc-400">{m.industry} · {m.status} {m.ott_platform ? `· OTT: ${m.ott_platform}` : ''}</div>
@@ -585,7 +585,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   <button
                     type="button"
                     onClick={() => manageAction({ action: 'delete_movie', id: m.id })}
-                    className="p-1.5 text-red-400 hover:bg-zinc-900 rounded"
+                    className="p-1.5 text-red-400 hover:bg-white rounded"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -598,25 +598,25 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
 
       {/* 3. Source-Cited Box Office */}
       {activeTab === 'box_office' && (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4 max-w-2xl">
+        <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4 max-w-2xl">
           <h3 className="text-base font-serif font-bold">Publish Verified Box Office Record</h3>
           <p className="text-xs text-zinc-400">
             Strict integrity rule: publishing verified box office numbers requires a valid https:// trade source URL and YYYY-MM-DD reported date. Otherwise mark as Data Not Available.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <select value={boMovieId} onChange={(e) => setBoMovieId(Number(e.target.value))} className="sm:col-span-2 px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white">
+            <select value={boMovieId} onChange={(e) => setBoMovieId(Number(e.target.value))} className="sm:col-span-2 px-3 py-2 rounded bg-white border border-gray-200 text-gray-900">
               <option value={0}>Select Movie...</option>
               {moviesList.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
             </select>
-            <select value={boDataStatus} onChange={(e) => setBoDataStatus(e.target.value as 'verified' | 'not_available')} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white">
+            <select value={boDataStatus} onChange={(e) => setBoDataStatus(e.target.value as 'verified' | 'not_available')} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900">
               <option value="verified">Verified Source Numbers</option>
               <option value="not_available">Data Not Available</option>
             </select>
-            <input placeholder="Verdict (e.g. Hit)" value={boVerdict} onChange={(e) => setBoVerdict(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-            <input type="number" placeholder="India Net (INR)" value={boDomestic} onChange={(e) => setBoDomestic(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-            <input type="number" placeholder="Worldwide (INR)" value={boWorldwide} onChange={(e) => setBoWorldwide(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-            <input placeholder="Source URL (https://...)" value={boSourceUrl} onChange={(e) => setBoSourceUrl(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
-            <input type="date" value={boVerifiedDate} onChange={(e) => setBoVerifiedDate(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-white" />
+            <input placeholder="Verdict (e.g. Hit)" value={boVerdict} onChange={(e) => setBoVerdict(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+            <input type="number" placeholder="India Net (INR)" value={boDomestic} onChange={(e) => setBoDomestic(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+            <input type="number" placeholder="Worldwide (INR)" value={boWorldwide} onChange={(e) => setBoWorldwide(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+            <input placeholder="Source URL (https://...)" value={boSourceUrl} onChange={(e) => setBoSourceUrl(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
+            <input type="date" value={boVerifiedDate} onChange={(e) => setBoVerifiedDate(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-gray-900" />
           </div>
           <button
             type="button"
@@ -642,15 +642,15 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       {/* 4. Reviews & Moderation */}
       {activeTab === 'reviews' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Publish Official Critic Review (0–10)</h3>
-            <select value={criticMovieId} onChange={(e) => setCriticMovieId(Number(e.target.value))} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white">
+            <select value={criticMovieId} onChange={(e) => setCriticMovieId(Number(e.target.value))} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900">
               <option value={0}>Select Movie...</option>
               {moviesList.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
             </select>
-            <input type="number" min={0} max={10} step={0.5} value={criticRating} onChange={(e) => setCriticRating(Number(e.target.value))} className="w-32 px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
-            <input placeholder="Critic Review Headline" value={criticTitle} onChange={(e) => setCriticTitle(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
-            <textarea rows={3} placeholder="Detailed critic review..." value={criticBody} onChange={(e) => setCriticBody(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
+            <input type="number" min={0} max={10} step={0.5} value={criticRating} onChange={(e) => setCriticRating(Number(e.target.value))} className="w-32 px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
+            <input placeholder="Critic Review Headline" value={criticTitle} onChange={(e) => setCriticTitle(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
+            <textarea rows={3} placeholder="Detailed critic review..." value={criticBody} onChange={(e) => setCriticBody(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
             <button
               type="button"
               onClick={async () => {
@@ -672,11 +672,11 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
             </button>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Audience Moderation Queue</h3>
             <div className="space-y-2 max-h-96 overflow-y-auto">
               {reviewsList.map((r) => (
-                <div key={r.id} className="p-3 rounded-xl bg-black/40 border border-zinc-800 text-xs space-y-1.5">
+                <div key={r.id} className="p-3 rounded-xl bg-black/40 border border-gray-200 text-xs space-y-1.5">
                   <div className="flex justify-between">
                     <span className="font-semibold">{r.reviewer_name} ({r.rating}/10)</span>
                     <span className="uppercase text-[#D4AF37]">{r.moderation_status}</span>
@@ -696,19 +696,19 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       {/* 5. Cinema News CMS */}
       {activeTab === 'news' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Write Cinema News Story</h3>
-            <input placeholder="Headline" value={newsTitle} onChange={(e) => setNewsTitle(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
+            <input placeholder="Headline" value={newsTitle} onChange={(e) => setNewsTitle(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
             <div className="grid grid-cols-2 gap-3">
-              <select value={newsCategory} onChange={(e) => setNewsCategory(e.target.value)} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white">
+              <select value={newsCategory} onChange={(e) => setNewsCategory(e.target.value)} className="px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900">
                 {NEWS_CAT_OPTIONS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
-              <select value={newsStatus} onChange={(e) => setNewsStatus(e.target.value as 'draft' | 'published')} className="px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white">
+              <select value={newsStatus} onChange={(e) => setNewsStatus(e.target.value as 'draft' | 'published')} className="px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900">
                 <option value="published">Published</option>
                 <option value="draft">Draft</option>
               </select>
             </div>
-            <textarea rows={4} placeholder="Full news article..." value={newsContent} onChange={(e) => setNewsContent(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
+            <textarea rows={4} placeholder="Full news article..." value={newsContent} onChange={(e) => setNewsContent(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
             <button
               type="button"
               onClick={async () => {
@@ -730,10 +730,10 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
             </button>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-2">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-2">
             <h3 className="text-base font-serif font-bold">Published & Draft Stories</h3>
             {newsList.map((n) => (
-              <div key={n.id} className="p-3 rounded-xl bg-black/40 border border-zinc-800 flex items-center justify-between text-xs">
+              <div key={n.id} className="p-3 rounded-xl bg-black/40 border border-gray-200 flex items-center justify-between text-xs">
                 <div>
                   <div className="font-semibold text-white">{n.title}</div>
                   <div className="text-zinc-400">{n.category} · {n.status}</div>
@@ -750,20 +750,20 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       {/* 6. Ads & Google AdSense */}
       {activeTab === 'ads' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Google AdSense Integration</h3>
             <p className="text-xs text-zinc-400">Requires real Publisher ID (ca-pub-XXXXXXXXXXXXXXXX). No fake revenue stats are ever fabricated.</p>
-            <input placeholder="ca-pub-XXXXXXXXXXXXXXXX" value={adsenseId} onChange={(e) => setAdsenseId(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
+            <input placeholder="ca-pub-XXXXXXXXXXXXXXXX" value={adsenseId} onChange={(e) => setAdsenseId(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
             <button type="button" onClick={() => manageAction({ action: 'update_adsense', adsenseClientId: adsenseId, adsenseEnabled: Boolean(adsenseId) })} className="px-4 py-2 rounded-lg bg-[#D4AF37] text-black font-bold text-xs">
               Save AdSense Configuration
             </button>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold">Create Labelled Sponsored Ad Slot</h3>
-            <input placeholder="Campaign Title" value={adTitle} onChange={(e) => setAdTitle(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
-            <input placeholder="Sponsor Brand Name" value={adSponsor} onChange={(e) => setAdSponsor(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
-            <input placeholder="Target URL (https://...)" value={adTargetUrl} onChange={(e) => setAdTargetUrl(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
+            <input placeholder="Campaign Title" value={adTitle} onChange={(e) => setAdTitle(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
+            <input placeholder="Sponsor Brand Name" value={adSponsor} onChange={(e) => setAdSponsor(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
+            <input placeholder="Target URL (https://...)" value={adTargetUrl} onChange={(e) => setAdTargetUrl(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
             <button
               type="button"
               onClick={async () => {
@@ -792,12 +792,12 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
       {/* 7. 7-Role RBAC Team */}
       {activeTab === 'roles' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-3">
             <h3 className="text-base font-serif font-bold flex items-center gap-2">
               <Shield className="w-4 h-4 text-[#D4AF37]" /> Assign Portal Staff Role
             </h3>
-            <input type="email" placeholder="Staff User Email" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white" />
-            <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)} className="w-full px-3 py-2 rounded bg-zinc-900 border border-zinc-800 text-xs text-white">
+            <input type="email" placeholder="Staff User Email" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900" />
+            <select value={staffRole} onChange={(e) => setStaffRole(e.target.value)} className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-xs text-gray-900">
               {CINEBHARAT_RBAC_ROLES.map((r) => (
                 <option key={r.key} value={r.key}>{r.label} ({r.key})</option>
               ))}
@@ -811,10 +811,10 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
             </button>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-2">
+          <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-5 space-y-2">
             <h3 className="text-base font-serif font-bold">Assigned Portal Team ({rolesList.length})</h3>
             {rolesList.map((r) => (
-              <div key={r.user_email} className="p-3 rounded-xl bg-black/40 border border-zinc-800 flex items-center justify-between text-xs">
+              <div key={r.user_email} className="p-3 rounded-xl bg-black/40 border border-gray-200 flex items-center justify-between text-xs">
                 <div>
                   <div className="font-semibold">{r.user_email}</div>
                   <div className="text-[#D4AF37]">{r.portal_role}</div>
@@ -830,7 +830,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
 
       {/* 8. Honest Health Checks */}
       {activeTab === 'health' && (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+        <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-serif font-bold">Portal Live Health Diagnostics</h3>
             <button type="button" onClick={() => loadPortalDetails(selectedWebsiteId)} className="inline-flex items-center gap-1 text-xs text-[#D4AF37]">
@@ -852,7 +852,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
                   ? `Ad Payments: ${check?.onlineAdvertiserPayments || 'manual_enquiry_only'}`
                   : check?.url || '');
               return (
-                <div key={key} className="p-3.5 rounded-xl border border-zinc-800 bg-black/40 space-y-1">
+                <div key={key} className="p-3.5 rounded-xl border border-gray-200 bg-black/40 space-y-1">
                   <div className="uppercase text-zinc-400 font-semibold">{key}</div>
                   <div className="text-sm font-bold text-[#D4AF37]">{String(label)}</div>
                   {detail && <div className="text-zinc-400">{String(detail)}</div>}
@@ -865,7 +865,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
 
       {/* 9. SHA-256 Backups & Restore */}
       {activeTab === 'backups' && (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+        <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-serif font-bold">SHA-256 Verified Portal Backups</h3>
@@ -882,7 +882,7 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
 
           <div className="space-y-2">
             {backupsList.map((b) => (
-              <div key={b.id} className="p-3 rounded-xl border border-zinc-800 bg-black/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div key={b.id} className="p-3 rounded-xl border border-gray-200 bg-black/40 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
                   <div className="font-semibold text-white">{b.snapshot_label}</div>
                   <div className="text-zinc-500 font-mono text-[11px]">SHA-256: {String(b.checksum_sha256).slice(0, 24)}...</div>
@@ -902,24 +902,24 @@ export const CineBharatCustomerWorkspace: React.FC<WorkspaceTabProps> = ({
 
       {/* 10. Customer Help Centre */}
       {activeTab === 'help' && (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 space-y-4">
+        <div className="rounded-2xl border border-gray-200 bg-zinc-950 p-6 space-y-4">
           <h3 className="text-lg font-serif font-bold flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-[#D4AF37]" /> CineBharat Customer Help Centre & Operations Guide
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-zinc-300">
-            <div className="p-4 rounded-xl bg-black/40 border border-zinc-800 space-y-1.5">
+            <div className="p-4 rounded-xl bg-black/40 border border-gray-200 space-y-1.5">
               <div className="font-bold text-[#D4AF37]">Publishing Movies, OTT & Box Office</div>
               <p>Always fill accurate release dates and verified HTTPS OTT watch URLs. Box Office rows require a trade Source URL and Reported Date or show Data Not Available.</p>
             </div>
-            <div className="p-4 rounded-xl bg-black/40 border border-zinc-800 space-y-1.5">
+            <div className="p-4 rounded-xl bg-black/40 border border-gray-200 space-y-1.5">
               <div className="font-bold text-[#D4AF37]">Domain, SSL & AdSense</div>
               <p>Connect your custom domain in the main Domain & Hosting tab, inspect Health Checks here, and supply a verified Google AdSense publisher ID (ca-pub-...) when approved.</p>
             </div>
-            <div className="p-4 rounded-xl bg-black/40 border border-zinc-800 space-y-1.5">
+            <div className="p-4 rounded-xl bg-black/40 border border-gray-200 space-y-1.5">
               <div className="font-bold text-[#D4AF37]">Revision Undo & SHA-256 Backups</div>
               <p>Every theme edit records a snapshot in revision history so you can undo immediately, and Backups verify SHA-256 checksums before restoring.</p>
             </div>
-            <div className="p-4 rounded-xl bg-black/40 border border-zinc-800 space-y-1.5">
+            <div className="p-4 rounded-xl bg-black/40 border border-gray-200 space-y-1.5">
               <div className="font-bold text-[#D4AF37]">Official VIJAY VISUALS Platform Support</div>
               <p>For billing, licence transfer, or custom domain troubleshooting, raise a ticket via the Customer Support desk inside your dashboard.</p>
             </div>

@@ -98,7 +98,7 @@ export function PackageSelector({
   if (loading) {
     return (
       <section className="w-full space-y-6">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">Select Your Package</h2>
+        <h2 className="text-lg font-semibold text-gray-900">Select Your Package</h2>
         <div className="flex flex-col gap-3">
           <div key="s1" className="rounded-xl border border-[#252534] bg-[#0E0E15] p-6 animate-pulse">
             <div className="h-4 w-20 rounded bg-[#252534] mb-4" />
@@ -129,7 +129,7 @@ export function PackageSelector({
   return (
     <section className="w-full space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">Select Your Package</h2>
+        <h2 className="text-lg font-semibold text-gray-900">Select Your Package</h2>
         <span className="text-xs text-[#8E8EA2]">Monthly billing · All prices include GST</span>
       </div>
 
@@ -167,11 +167,11 @@ export function PackageSelector({
                 </span>
               </div>
 
-              <h3 className="text-sm font-semibold text-[#E8E8ED]">
+              <h3 className="text-sm font-semibold text-gray-900">
                 {PLAN_LABELS[plan.code] || plan.name}
               </h3>
               <div className="mt-1 flex items-baseline gap-1">
-                <span className="text-xl font-bold text-[#E8E8ED]">₹{price}</span>
+                <span className="text-xl font-bold text-gray-900">₹{price}</span>
                 <span className="text-xs text-[#8E8EA2]">/month</span>
               </div>
               <p className="text-[11px] text-[#8E8EA2] mt-2 line-clamp-2">

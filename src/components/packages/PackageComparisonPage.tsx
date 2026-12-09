@@ -117,7 +117,7 @@ export function PackageComparisonPage({ lang, onBack, onSelectPackage }: Package
   const details = COMPARISON_PACKAGE_ORDER.map((code) => getPackageDetail(code)).filter(Boolean) as PackageDetail[];
 
   return (
-    <div className="min-h-screen bg-[#08080A] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-white text-gray-900 flex flex-col">
       {onBack && (
         <div className="border-b border-[#181822] bg-[#0B0B10] px-6 py-3">
           <button
@@ -209,7 +209,7 @@ export function PackageComparisonPage({ lang, onBack, onSelectPackage }: Package
                     <button
                       type="button"
                       onClick={() => onSelectPackage?.(detail.code)}
-                      className="w-full rounded border border-[#D4AF37]/40 bg-[#08080A]/60 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A] transition-all"
+                      className="w-full rounded border border-[#D4AF37]/40 bg-white/60 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wide text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#08080A] transition-all"
                     >
                       {translate(lang, 'View Details', 'వివరాలు చూడండి')}
                     </button>

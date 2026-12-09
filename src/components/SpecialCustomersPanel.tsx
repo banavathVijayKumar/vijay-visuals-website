@@ -820,7 +820,7 @@ export function SpecialCustomersPanel({ onNotify }: SpecialCustomersPanelProps) 
                     {entry.detailsJson && (
                       <details className="mt-3">
                         <summary className="text-[10px] text-[#8E8EA2] cursor-pointer">View Details</summary>
-                        <pre className="mt-2 p-2 rounded bg-[#0A0A0F] text-[10px] text-[#B8B8C8] overflow-x-auto">
+                        <pre className="mt-2 p-2 rounded bg-white text-[10px] text-[#B8B8C8] overflow-x-auto">
                           {JSON.stringify(JSON.parse(entry.detailsJson), null, 2)}
                         </pre>
                       </details>

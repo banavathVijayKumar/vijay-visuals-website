@@ -45,7 +45,7 @@ export function OffersPage({ lang, onNavigate }: OffersPageProps) {
   const activeOffers = OFFERS.filter(isOfferActive);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -67,7 +67,7 @@ export function OffersPage({ lang, onNavigate }: OffersPageProps) {
         </p>
 
         {activeOffers.length === 0 ? (
-          <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-12 text-center text-[#B8B8C8]">
+          <div className="rounded-xl border border-[#242433] bg-white p-12 text-center text-[#B8B8C8]">
             <Clock className="w-8 h-8 mx-auto mb-3 text-[#6B6B84]" />
             <h3 className="text-white font-medium mb-2">No active offers</h3>
             <p>Check back soon for new promotions.</p>
@@ -77,7 +77,7 @@ export function OffersPage({ lang, onNavigate }: OffersPageProps) {
             {activeOffers.map((offer) => (
               <article
                 key={offer.id}
-                className="relative h-64 rounded-xl overflow-hidden border border-[#242433] bg-[#0A0A0F] group"
+                className="relative h-64 rounded-xl overflow-hidden border border-[#242433] bg-white group"
               >
                 <div className="absolute inset-0 w-full h-full">
                   <img

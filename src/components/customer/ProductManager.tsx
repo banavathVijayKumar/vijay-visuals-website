@@ -141,7 +141,7 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#E8E8ED]">Product Catalogue</h2>
+          <h2 className="text-xl font-bold text-gray-900">Product Catalogue</h2>
           <p className="text-[#8E8EA2] text-sm">
             Manage products for your online store. Changes appear live on your storefront.
           </p>
@@ -163,7 +163,7 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
       <div className="bg-[#0E0E15] rounded-xl border border-[#252534] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-[#08080A]/50 border-b border-[#1A1A24]">
+            <thead className="bg-white/50 border-b border-gray-200">
               <tr>
                 <th className="px-4 py-3 text-xs text-[#6B6B80] uppercase font-medium">Image</th>
                 <th className="px-4 py-3 text-xs text-[#6B6B80] uppercase font-medium">Name</th>
@@ -183,10 +183,10 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
                 </tr>
               ) : (
                 products.map((p) => (
-                  <tr key={p.id} className="hover:bg-[#08080A]/30 transition-colors">
+                  <tr key={p.id} className="hover:bg-white/30 transition-colors">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded bg-[#08080A] border border-[#1A1A24] overflow-hidden">
+                        <div className="w-10 h-10 rounded bg-white border border-gray-200 overflow-hidden">
                           {p.imageUrl ? (
                             <img
                               src={p.imageUrl}
@@ -201,17 +201,17 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
                             <Image className="w-5 h-5 text-[#6B6B80]" />
                           )}
                         </div>
-                        <div className="text-sm font-medium text-[#E8E8ED]">{p.name}</div>
+                        <div className="text-sm font-medium text-gray-900">{p.name}</div>
                       </div>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="text-sm text-[#E8E8ED]">{p.category}</div>
+                      <div className="text-sm text-gray-900">{p.category}</div>
                       {p.subcategory && (
                         <div className="text-xs text-[#8E8EA2]">{p.subcategory}</div>
                       )}
                     </td>
                     <td className="px-4 py-4 text-right">
-                      <div className="text-sm font-medium text-[#E8E8ED]">{formatPrice(p.price)}</div>
+                      <div className="text-sm font-medium text-gray-900">{formatPrice(p.price)}</div>
                       {p.compareAtPrice && p.compareAtPrice > p.price && (
                         <div className="text-xs text-[#6B6B80] line-through">{formatPrice(p.compareAtPrice)}</div>
                       )}
@@ -239,14 +239,14 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => { setEditing(p); setOpenModal(true); }}
-                          className="p-2 rounded hover:bg-[#1A1A24] text-[#D4AF37] hover:text-[#ECC86A] transition-colors"
+                          className="p-2 rounded hover:bg-gray-50 text-[#D4AF37] hover:text-[#ECC86A] transition-colors"
                           title="Edit"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDelete(p.id)}
-                          className="p-2 rounded hover:bg-[#1A1A24] text-[#EF4444] hover:text-[#FCA5A5] transition-colors"
+                          className="p-2 rounded hover:bg-gray-50 text-[#EF4444] hover:text-[#FCA5A5] transition-colors"
                           title="Delete"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -303,8 +303,8 @@ function ProductModal({
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full max-w-2xl bg-[#0E0E15] rounded-xl border border-[#252534] p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-6">
-          <h3 className="text-lg font-bold text-[#E8E8ED]">{product ? 'Edit Product' : 'Add Product'}</h3>
-          <button onClick={onClose} className="rounded p-2 hover:bg-[#1A1A24] text-[#8E8EA2] hover:text-[#E8E8ED]">
+          <h3 className="text-lg font-bold text-gray-900">{product ? 'Edit Product' : 'Add Product'}</h3>
+          <button onClick={onClose} className="rounded p-2 hover:bg-gray-50 text-[#8E8EA2] hover:text-gray-900">
             <span className="sr-only">Close</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
@@ -314,7 +314,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Product Name</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
@@ -323,7 +323,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Category</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={formData.category}
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
               />
@@ -331,7 +331,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Price (₹)</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 type="number"
                 value={formData.price}
                 onChange={(e) => setFormData({ ...formData, price: e.target.value })}
@@ -341,7 +341,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Stock Qty</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 type="number"
                 value={formData.stock}
                 onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
@@ -352,7 +352,7 @@ function ProductModal({
           <div>
             <label className="block text-xs text-[#6B6B80] uppercase mb-1">Description</label>
             <textarea
-              className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+              className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
               rows={3}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -362,7 +362,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">SKU</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={formData.sku}
                 onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
               />
@@ -370,7 +370,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Barcode</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={formData.barcode}
                 onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
               />
@@ -378,7 +378,7 @@ function ProductModal({
             <div>
               <label className="block text-xs text-[#6B6B80] uppercase mb-1">Image URL</label>
               <input
-                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                 value={formData.imageUrl}
                 onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
               />
@@ -390,7 +390,7 @@ function ProductModal({
               type="checkbox"
               checked={formData.featured === 'true'}
               onChange={(e) => setFormData({ ...formData, featured: e.target.checked ? 'true' : 'false' })}
-              className="rounded bg-[#08080A] border-[#1A1A24] text-[#D4AF37] focus:ring-[#D4AF37]"
+              className="rounded bg-white border-gray-200 text-[#D4AF37] focus:ring-[#D4AF37]"
             />
             <label htmlFor="featured" className="text-sm text-[#8E8EA2]">Featured product</label>
           </div>
@@ -400,7 +400,7 @@ function ProductModal({
               type="checkbox"
               checked={formData.bestseller === 'true'}
               onChange={(e) => setFormData({ ...formData, bestseller: e.target.checked ? 'true' : 'false' })}
-              className="rounded bg-[#08080A] border-[#1A1A24] text-[#D4AF37] focus:ring-[#D4AF37]"
+              className="rounded bg-white border-gray-200 text-[#D4AF37] focus:ring-[#D4AF37]"
             />
             <label htmlFor="bestseller" className="text-sm text-[#8E8EA2]">Bestseller</label>
           </div>
@@ -410,7 +410,7 @@ function ProductModal({
               type="checkbox"
               checked={formData.active === 'true'}
               onChange={(e) => setFormData({ ...formData, active: e.target.checked ? 'true' : 'false' })}
-              className="rounded bg-[#08080A] border-[#1A1A24] text-[#D4AF37] focus:ring-[#D4AF37]"
+              className="rounded bg-white border-gray-200 text-[#D4AF37] focus:ring-[#D4AF37]"
             />
             <label htmlFor="active" className="text-sm text-[#8E8EA2]">Active (visible on storefront)</label>
           </div>
@@ -418,7 +418,7 @@ function ProductModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded bg-[#1A1A24] text-[#8E8EA2] hover:text-[#E8E8ED] transition-colors"
+              className="px-4 py-2 rounded bg-gray-50 text-[#8E8EA2] hover:text-gray-900 transition-colors"
             >
               Cancel
             </button>

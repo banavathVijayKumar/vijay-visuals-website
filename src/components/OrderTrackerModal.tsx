@@ -143,7 +143,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-      <div className="w-full max-w-2xl rounded-xl border border-[#282836] bg-[#0F0F15] p-6 text-[#E8E8ED] my-8">
+      <div className="w-full max-w-2xl rounded-xl border border-[#282836] bg-[#0F0F15] p-6 text-gray-900 my-8">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Truck className="w-5 h-5 text-[#D4AF37]" />
@@ -235,7 +235,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
               </div>
             )}
 
-            <div className="rounded-lg border border-[#222230] bg-[#0A0A0F] p-4 text-xs space-y-1.5">
+            <div className="rounded-lg border border-[#222230] bg-white p-4 text-xs space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-[#8E8EA0]">Customer</span>
                 <span className="text-white">{result.order.customerName}</span>
@@ -262,7 +262,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
 
             {/* Secure Conditional Live Location Map (Active Only While In Transit) */}
             {liveLoc && (
-              <div className="rounded-lg border border-[#242434] bg-[#0A0A0F] overflow-hidden text-xs">
+              <div className="rounded-lg border border-[#242434] bg-white overflow-hidden text-xs">
                 <div className="px-4 py-2.5 border-b border-[#1E1E2B] flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                     <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -358,7 +358,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenInvoice(result.order, result.tenantName)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-[#323244] text-xs font-medium text-[#E8E8ED] hover:border-[#D4AF37]"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-[#323244] text-xs font-medium text-gray-900 hover:border-[#D4AF37]"
               >
                 <Printer className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>View Printable Receipt ({result.order.invoiceNumber})</span>

@@ -241,7 +241,7 @@ export const InteractiveDemoHub: React.FC<InteractiveDemoHubProps> = ({
       : DEMO_PRODUCTS.filter((p) => p.category === activeTab);
 
   return (
-    <div className="min-h-screen bg-[#08080A] text-[#E4E4EE] py-10 px-4 sm:px-6">
+    <div className="min-h-screen bg-white text-[#E4E4EE] py-10 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Top Announcement & Switcher Bar */}
         <div className="rounded-2xl border border-[#2E2E42] bg-gradient-to-r from-[#11111B] via-[#161626] to-[#11111B] p-6 shadow-2xl">
@@ -361,7 +361,7 @@ export const InteractiveDemoHub: React.FC<InteractiveDemoHubProps> = ({
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-400 border border-amber-500/30">
                   SIMULATED DEMO ENVIRONMENT
                 </span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-slate-300 border border-slate-600/50">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-white text-slate-300 border border-slate-600/50">
                   NO DOMAIN · NO SSL · NOT DEPLOYED
                 </span>
               </div>
@@ -418,7 +418,7 @@ export const InteractiveDemoHub: React.FC<InteractiveDemoHubProps> = ({
                     <ShoppingBag className="w-3.5 h-3.5" />
                     <span>Cart</span>
                     {cart.length > 0 && (
-                      <span className="w-5 h-5 rounded-full bg-[#08080A] text-[#ECC86A] text-[10px] flex items-center justify-center font-black">
+                      <span className="w-5 h-5 rounded-full bg-white text-[#ECC86A] text-[10px] flex items-center justify-center font-black">
                         {cart.reduce((s, i) => s + i.quantity, 0)}
                       </span>
                     )}

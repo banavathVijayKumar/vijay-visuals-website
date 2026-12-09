@@ -205,7 +205,7 @@ export const CineBharatCustomizer: React.FC<CineBharatCustomizerProps> = ({
                 value={customization.businessName}
                 onChange={(e) => updateField('businessName', e.target.value)}
                 placeholder="e.g. Chennai Cinema Hub"
-                className="w-full rounded border border-[#2A2A38] bg-[#08080A] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                className="w-full rounded border border-[#2A2A38] bg-white px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -218,7 +218,7 @@ export const CineBharatCustomizer: React.FC<CineBharatCustomizerProps> = ({
                 value={customization.contactEmail}
                 onChange={(e) => updateField('contactEmail', e.target.value)}
                 placeholder="you@cinemahub.in"
-                className="w-full rounded border border-[#2A2A38] bg-[#08080A] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                className="w-full rounded border border-[#2A2A38] bg-white px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -231,7 +231,7 @@ export const CineBharatCustomizer: React.FC<CineBharatCustomizerProps> = ({
                 value={customization.contactPhone}
                 onChange={(e) => updateField('contactPhone', e.target.value)}
                 placeholder="+91 98765 43210"
-                className="w-full rounded border border-[#2A2A38] bg-[#08080A] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                className="w-full rounded border border-[#2A2A38] bg-white px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -244,7 +244,7 @@ export const CineBharatCustomizer: React.FC<CineBharatCustomizerProps> = ({
                 value={customization.address}
                 onChange={(e) => updateField('address', e.target.value)}
                 placeholder="123 Cinema Road, Chennai, Tamil Nadu 600002"
-                className="w-full rounded border border-[#2A2A38] bg-[#08080A] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                className="w-full rounded border border-[#2A2A38] bg-white px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -257,7 +257,7 @@ export const CineBharatCustomizer: React.FC<CineBharatCustomizerProps> = ({
                 value={customization.logoUrl}
                 onChange={(e) => updateField('logoUrl', e.target.value)}
                 placeholder="https://your-domain.com/logo.png"
-                className="w-full rounded border border-[#2A2A38] bg-[#08080A] px-3 py-2 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
+                className="w-full rounded border border-[#2A2A38] bg-white px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
               />
               <p className="mt-1 text-[10px] text-[#858599]">Must be an absolute HTTPS URL.</p>
             </div>
@@ -320,7 +320,7 @@ export const CineBharatCustomizer: React.FC<CineBharatCustomizerProps> = ({
             <h3 className="mt-2 font-semibold text-white">Desktop preview</h3>
           </div>
 
-          <div className="rounded-xl border border-[#242433] bg-[#08080A] p-6 shadow-2xl relative overflow-hidden" style={{
+          <div className="rounded-xl border border-[#242433] bg-white p-6 shadow-2xl relative overflow-hidden" style={{
             backgroundColor: customization.primaryColor,
             color: customization.accentColor === '#000000' ? '#08080A' : '#FFFFFF',
           }}>

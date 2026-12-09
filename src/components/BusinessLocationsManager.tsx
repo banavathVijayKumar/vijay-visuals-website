@@ -342,7 +342,7 @@ export const BusinessLocationsManager: React.FC<BusinessLocationsManagerProps> =
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search shop area, landmark, city, or pincode (e.g. Banjara Hills, Hyderabad 500034)"
-                className="w-full pl-9 pr-3 py-2.5 rounded-md border border-[#2A2A38] bg-[#0A0A0F] text-xs text-white placeholder-[#6D6D80] focus:border-[#D4AF37] focus:outline-none"
+                className="w-full pl-9 pr-3 py-2.5 rounded-md border border-[#2A2A38] bg-white text-xs text-gray-900 placeholder-[#6D6D80] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
             <button
@@ -355,7 +355,7 @@ export const BusinessLocationsManager: React.FC<BusinessLocationsManagerProps> =
           </form>
 
           {/* Interactive Google Map Canvas */}
-          <div className="rounded-xl border border-[#222230] bg-[#0A0A0F] overflow-hidden">
+          <div className="rounded-xl border border-[#222230] bg-white overflow-hidden">
             {mapsConfig?.configured && mapsConfig.apiKey ? (
               <div className="h-[360px] w-full relative">
                 <APIProvider apiKey={mapsConfig.apiKey} language="en" region="IN">

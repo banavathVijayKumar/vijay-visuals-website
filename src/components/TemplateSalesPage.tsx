@@ -62,7 +62,7 @@ interface TemplateSalesPageProps {
   onNotify: (msg: string) => void;
 }
 
-  const GST_PERCENT = 0;
+  // Use server-provided GST percent; client-side fallback only while loading
 
 function translate(lang: Lang, en: string, te: string): string {
   return lang === 'te' ? te : en;
@@ -108,7 +108,7 @@ export function TemplateSalesPage({
 
   if (!template) {
     return (
-      <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20">
+      <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col items-center justify-center py-20">
         <h1 className="text-white font-bold text-xl">
           {translate(lang, 'Template Not Found', 'టెంప్లేట్ కనుగొనబడలేదు')}
         </h1>
@@ -127,13 +127,13 @@ export function TemplateSalesPage({
   // Calculate GST-inclusive price server-side style (client-side display only;
   // server enforces final amount at checkout)
   const basePrice = isCineBharat ? CINEBHARAT_STANDALONE_PRICE : packageInfo?.price ?? 0;
-  const gstAmount = Math.round((basePrice * GST_PERCENT) / 100);
+  const gstAmount = Math.round((basePrice * 0) / 100);
   const finalPayable = basePrice + gstAmount;
 
   // Authoritative template pricing from the server (D1 subscription_plans).
   // Falls back to the approved package price while the server request is in flight.
   const displayPrice = templatePrice !== null ? templatePrice : basePrice;
-  const displayGstPercent = templateGstPercent !== null ? templateGstPercent : GST_PERCENT;
+  const displayGstPercent = templateGstPercent !== null ? templateGstPercent : 0;
   const displayGstAmount = templateGstAmount !== null ? templateGstAmount : gstAmount;
   const displayTotal = templateTotal !== null ? templateTotal : finalPayable;
 
@@ -333,7 +333,7 @@ export function TemplateSalesPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       {/* Header */}
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
@@ -398,7 +398,7 @@ export function TemplateSalesPage({
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
                 Sample business · demo only
               </span>
             </div>
@@ -408,13 +408,13 @@ export function TemplateSalesPage({
             <span className="text-xs font-semibold text-[#8E8EA2] uppercase tracking-wider">
               Business Category
             </span>
-            <span className="px-3 py-1 rounded border border-[#242433] bg-[#0A0A0F] text-[11px] text-[#C5C5D6]">
+            <span className="px-3 py-1 rounded border border-[#242433] bg-white text-[11px] text-[#C5C5D6]">
               {template.category}
             </span>
-            <span className="px-3 py-1 rounded border border-[#242433] bg-[#0A0A0F] text-[11px] text-[#C5C5D6]">
+            <span className="px-3 py-1 rounded border border-[#242433] bg-white text-[11px] text-[#C5C5D6]">
               {visual?.sampleItems.length} sample listings
             </span>
-            <span className="px-3 py-1 rounded border border-[#242433] bg-[#0A0A0F] text-[11px] text-[#C5C5D6]">
+            <span className="px-3 py-1 rounded border border-[#242433] bg-white text-[11px] text-[#C5C5D6]">
               Desktop + Mobile ready
             </span>
           </div>
@@ -456,7 +456,7 @@ export function TemplateSalesPage({
                 {getSuitableBusinessTypes(template.category).map((type, i) => (
                   <span
                     key={i}
-                    className="px-3 py-1.5 rounded border border-[#242433] bg-[#0A0A0F] text-xs text-[#C5C5D6]"
+                    className="px-3 py-1.5 rounded border border-[#242433] bg-white text-xs text-[#C5C5D6]"
                   >
                     {type}
                   </span>
@@ -522,13 +522,13 @@ export function TemplateSalesPage({
           {/* Right column: Demo preview, features, package, BUY NOW */}
           <div className="lg:col-span-5 space-y-8">
             {/* Demo / Customized Live Preview */}
-            <section className="rounded-2xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+            <section className="rounded-2xl border border-[#242433] bg-white p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    {savedDraft
-                      ? translate(lang, 'Live Customized Preview', 'లైవ్ కస్టమైజ్డ్ ప్రివ్యూ')
-                      : translate(lang, 'Live Demo Preview', 'లైవ్ డెమో ముంద copolymer')}
+                     {savedDraft
+                       ? translate(lang, 'Live Customized Preview', 'లైవ్ కస్టమైజ్డ్ ప్రివ్యూ')
+                       : translate(lang, 'Live Demo Preview', 'లైవ్ డెమో ప్రివ్యూ')}
                   </h3>
                   {savedDraft && (
                     <p className="text-[11px] text-[#ECC86A] mt-0.5">
@@ -564,7 +564,7 @@ export function TemplateSalesPage({
                 </div>
               </div>
               <div
-                className={`relative h-[300px] mx-auto rounded-xl overflow-hidden border border-[#242433] bg-[#08080A] mb-4 transition-all ${
+                className={`relative h-[300px] mx-auto rounded-xl overflow-hidden border border-[#242433] bg-white mb-4 transition-all ${
                   previewDevice === 'mobile' ? 'max-w-[320px]' : previewDevice === 'tablet' ? 'max-w-[540px]' : 'w-full'
                 }`}
               >
@@ -609,7 +609,7 @@ export function TemplateSalesPage({
                       )}
                     </div>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/85 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-[#F0F0F8]">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/85 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-[#F0F0F8]">
                     {savedDraft ? 'Your Custom Draft' : demoSlug ? 'Demo content' : 'Visual preview'}
                   </span>
                 </div>
@@ -677,7 +677,7 @@ export function TemplateSalesPage({
               </div>
               <div className="flex flex-wrap gap-2">
                 {template.features.map((feature, i) => (
-                  <span key={i} className="px-2.5 py-1 rounded border border-[#242433] bg-[#0A0A0F] text-xs text-[#C5C5D6]">
+                  <span key={i} className="px-2.5 py-1 rounded border border-[#242433] bg-white text-xs text-[#C5C5D6]">
                     {feature}
                   </span>
                 ))}
@@ -782,14 +782,20 @@ export function TemplateSalesPage({
                   <span className="text-xs text-[#8E8EA2] ml-1">one-time</span>
                 </div>
                 <p className="text-xs text-[#B8B8C8] mt-1">
-                  {translate(
-                    lang,
-                    'GST 18% calculated at checkout. Final payable shown below.',
-                    'చెకౌట్‌ನಲ್ಲಿ GST 18% లెక్కించబడుతుంది. క్రింది చివరి చెల్లింపు చూపబడుతుంది.'
-                  )}
+                  {displayGstPercent > 0
+                    ? translate(
+                        lang,
+                        `GST ${displayGstPercent}% calculated at checkout. Final payable shown below.`,
+                        `చెకౌట్‌లో GST ${displayGstPercent}% లెక్కించబడుతుంది. క్రింది చివరి చెల్లింపు చూపబడుతుంది.`
+                      )
+                    : translate(
+                        lang,
+                        'GST not applicable (platform not GST-registered). Final payable shown below.',
+                        'GST الليకు లేదు (ప్లాట్‌ఫామ్ GST-రిజిస్టर्ड కాదు). క్రింది చివరి చెల్లింపు చూపబడుతుంది.'
+                      )}
                 </p>
               </div>
-              <div className="mb-4 rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
+              <div className="mb-4 rounded-lg border border-[#242433] bg-white p-3">
                 <div className="flex justify-between text-sm mb-1">
                   <span className="text-[#A3A3B5]">Base Price</span>
                   <span className="text-[#C5C5D6] font-mono">{formatMoney(displayPrice)}</span>
@@ -803,13 +809,13 @@ export function TemplateSalesPage({
                   <span className="text-[#D4AF37] font-mono">{formatMoney(displayTotal)}</span>
                 </div>
               </div>
-              <p className="text-[10px] text-[#8E8EA2] mt-3 leading-relaxed">
-                {translate(
-                  lang,
-                  'One eligible demo template is included in this package at no extra template price.',
-                  'ఒక అర్హమైన డెమో టెంప్లేట్ ఈ ప్యాకేజీలో ఎటువנטివి అదనపు టెంప్లేట్ ధరగా బనుపత్రి.'
-                )}
-              </p>
+                <p className="text-[10px] text-[#8E8EA2] mt-3 leading-relaxed">
+                  {translate(
+                    lang,
+                    'One eligible demo template is included in this package at no extra template price.',
+                    'ఒక అర్హమైన డెమో టెంప్లేట్ ఈ ప్యాకేజీలో ఎటువంటి అదనపు టెంప్లేట్ ధర లేకుండా ఉంది.'
+                  )}
+                </p>
               <p className="text-[10px] text-[#8E8EA2] leading-relaxed">
                 {assignment?.rationaleEn || ''}
               </p>
@@ -818,7 +824,7 @@ export function TemplateSalesPage({
               </p>
 
               {/* Inclusions */}
-              <div className="mt-4 rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
+              <div className="mt-4 rounded-lg border border-[#242433] bg-white p-3">
                 <p className="text-xs uppercase tracking-widest text-[#10B981] mb-2">
                   {translate(lang, 'Included', 'చేర్చబడింది')}
                 </p>
@@ -833,7 +839,7 @@ export function TemplateSalesPage({
               </div>
 
               {/* Exclusions */}
-              <div className="mt-4 rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
+              <div className="mt-4 rounded-lg border border-[#242433] bg-white p-3">
                 <p className="text-xs uppercase tracking-widest text-[#F8AFAF] mb-2">
                   {translate(lang, 'Not Included', 'చేర్చబడలేదు')}
                 </p>
@@ -854,6 +860,7 @@ export function TemplateSalesPage({
                   selectedTemplateId={templateId}
                   onNotify={onNotify}
                   showGst={true}
+                  gstPercent={displayGstPercent}
                 />
               </div>
 
@@ -889,7 +896,7 @@ export function TemplateSalesPage({
                 className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg transition-all ${
                   packageInfo && checkoutUnavailable !== true
                     ? 'bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110'
-                    : 'bg-[#1A1A24] border border-[#2B2B3C] text-[#6B6B80] cursor-not-allowed opacity-60'
+                    : 'bg-gray-50 border border-[#2B2B3C] text-[#6B6B80] cursor-not-allowed opacity-60'
                 }`}
               >
                 <ShoppingCart className="w-4 h-4" />
@@ -963,7 +970,7 @@ export function TemplateSalesPage({
                   <span className="text-lg font-bold text-white">+{formatMoney(displayGstAmount)} ({displayGstPercent}%)</span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mt-2">
-                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Final Payable (incl. GST)', 'చివరి చెల్లింపు (GSTతో cytokine))')}</span>
+                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Final Payable (incl. GST)', 'చివరి చెల్లింపు (GST సహితం)')}</span>
                   <span className="text-2xl font-bold text-[#D4AF37]">{formatMoney(displayTotal)}</span>
                 </div>
                 <div className="mt-3 text-[10px] text-[#8E8EA2]">
@@ -973,19 +980,19 @@ export function TemplateSalesPage({
                     'ధర సర్వర్-పuert లా అమలు చేయబడుతుంది. Razorpay Test Mode మాత్రమే — ఎటువంటి నిజమైన నగదు వసూలు చేయబడదు.'
                   )}
                 </div>
-                <div className="mt-2 text-[10px] text-[#8E8EA2]">
-                  {pricingLoaded
-                    ? translate(
-                        lang,
-                        'Pricing confirmed from server configuration.',
-                        'సynchronously సర్వర్ నుండి ధర ధృవీకరించబడింది.'
-                      )
-                    : translate(
-                        lang,
-                        'Loading server pricing…',
-                        'సర్వర్ నుండి ధరను చూస్తోంది…'
-                      )}
-                </div>
+                        <div className="mt-2 text-[10px] text-[#8E8EA2]">
+                          {pricingLoaded
+                            ? translate(
+                                lang,
+                                'Pricing confirmed from server configuration.',
+                                'ధర సర్వర్ కాన్ఫిగరేషన్ నుండి ధృవీకరించబడింది.'
+                              )
+                            : translate(
+                                lang,
+                                'Loading server pricing…',
+                                'సర్వర్ నుండి ధరను 텔ుస్తుంది…'
+                              )}
+                        </div>
               </div>
 
               <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-4">

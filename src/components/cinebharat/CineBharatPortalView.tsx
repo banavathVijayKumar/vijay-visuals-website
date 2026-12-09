@@ -432,7 +432,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
   if (tenantError) {
     return (
       <div className="min-h-screen bg-[#101010] text-zinc-200 flex items-center justify-center p-8">
-        <div className="max-w-md w-full border border-zinc-800 bg-zinc-950 rounded-xl p-6 text-center space-y-3">
+        <div className="max-w-md w-full border border-gray-200 bg-zinc-950 rounded-xl p-6 text-center space-y-3">
           <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
           <h1 className="text-lg font-semibold text-white">Portal Unavailable</h1>
           <p className="text-sm text-zinc-400">{tenantError}</p>
@@ -441,7 +441,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
     );
   }
 
-  const cardBg = darkMode ? 'bg-zinc-900/90 border-zinc-800 text-zinc-100' : 'bg-white border-zinc-200 text-zinc-900';
+  const cardBg = darkMode ? 'bg-zinc-900/90 border-gray-200 text-zinc-100' : 'bg-white border-zinc-200 text-zinc-900';
   const mutedText = darkMode ? 'text-zinc-400' : 'text-zinc-600';
 
   return (
@@ -460,7 +460,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
               <button
                 type="button"
                 onClick={onExitDemo}
-                className="px-3 py-1 rounded bg-zinc-900 text-zinc-200 border border-zinc-700 hover:bg-zinc-800"
+                className="px-3 py-1 rounded bg-white text-zinc-200 border border-gray-200 hover:bg-gray-50"
               >
                 Back to Details
               </button>
@@ -509,7 +509,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
               type="button"
               onClick={() => setDarkMode((v) => !v)}
               aria-label="Toggle color theme"
-              className="p-2 rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-300"
+              className="p-2 rounded-lg border border-gray-200 hover:bg-white text-zinc-300"
             >
               {darkMode ? <Sun className="w-4 h-4 text-[#D4AF37]" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -517,7 +517,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle navigation menu"
-              className="lg:hidden p-2 rounded-lg border border-zinc-800 hover:bg-zinc-900 text-zinc-200"
+              className="lg:hidden p-2 rounded-lg border border-gray-200 hover:bg-white text-zinc-200"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -571,7 +571,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedMovieId(null)}
-              className="text-xs font-semibold px-3 py-1.5 rounded border border-zinc-700 hover:bg-zinc-800 text-zinc-200"
+              className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-200 hover:bg-gray-50 text-zinc-200"
             >
               ← Back to {brandTitle}
             </button>
@@ -585,7 +585,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   height={560}
                   loading="eager"
                   decoding="async"
-                  className="w-full h-auto rounded-xl border border-zinc-800 object-cover"
+                  className="w-full h-auto rounded-xl border border-gray-200 object-cover"
                 />
               </div>
 
@@ -594,11 +594,11 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   <span style={{ backgroundColor: accentColor }} className="px-2.5 py-0.5 rounded font-semibold text-white">
                     {selectedMovie.industry}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded bg-zinc-800 text-zinc-200">{selectedMovie.certificate}</span>
-                  <span className="px-2.5 py-0.5 rounded bg-zinc-800 text-zinc-200">
+                  <span className="px-2.5 py-0.5 rounded bg-gray-50 text-zinc-200">{selectedMovie.certificate}</span>
+                  <span className="px-2.5 py-0.5 rounded bg-gray-50 text-zinc-200">
                     {selectedMovie.runtimeMinutes ? `${selectedMovie.runtimeMinutes} mins` : 'Runtime TBA'}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded bg-zinc-800 text-zinc-200">{selectedMovie.releaseDate || 'Release TBA'}</span>
+                  <span className="px-2.5 py-0.5 rounded bg-gray-50 text-zinc-200">{selectedMovie.releaseDate || 'Release TBA'}</span>
                 </div>
 
                 <h1 className="text-2xl sm:text-3xl font-serif font-bold">{selectedMovie.title}</h1>
@@ -606,19 +606,19 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                 <p className="text-sm leading-relaxed">{selectedMovie.synopsis}</p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2">
-                  <div className="p-3 rounded-lg bg-black/30 border border-zinc-800">
+                  <div className="p-3 rounded-lg bg-black/30 border border-gray-200">
                     <div className="text-zinc-400">Director & Languages</div>
                     <div className="font-semibold mt-0.5">{selectedMovie.director}</div>
                     <div className="text-zinc-400 mt-0.5">{selectedMovie.language}</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-black/30 border border-zinc-800">
+                  <div className="p-3 rounded-lg bg-black/30 border border-gray-200">
                     <div className="text-zinc-400">Critic Rating (0–10 Scale)</div>
                     <div style={{ color: primaryColor }} className="font-bold text-lg mt-0.5">
                       {selectedMovie.criticRating !== null ? `${selectedMovie.criticRating} / 10` : 'Not Rated Yet'}
                     </div>
                     <div className="text-zinc-400">{selectedMovie.verdict}</div>
                   </div>
-                  <div className="p-3 rounded-lg bg-black/30 border border-zinc-800">
+                  <div className="p-3 rounded-lg bg-black/30 border border-gray-200">
                     <div className="text-zinc-400">OTT Release Status</div>
                     <div className="font-semibold mt-0.5">{selectedMovie.ottPlatform}</div>
                     {selectedMovie.ottReleaseDate && <div className="text-zinc-400">{selectedMovie.ottReleaseDate}</div>}
@@ -633,7 +633,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                       </a>
                     )}
                   </div>
-                  <div className="p-3 rounded-lg bg-black/30 border border-zinc-800">
+                  <div className="p-3 rounded-lg bg-black/30 border border-gray-200">
                     <div className="text-zinc-400">Box Office Record</div>
                     <div className="font-semibold mt-0.5">Worldwide: {selectedMovie.boxOfficeWorldwide}</div>
                     {selectedMovie.boxOfficeSourceUrl ? (
@@ -656,7 +656,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleToggleList(selectedMovie.id, 'watchlist')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-zinc-700 hover:bg-zinc-800"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 hover:bg-gray-50"
                   >
                     {watchlist[selectedMovie.id] ? <BookmarkCheck className="w-4 h-4 text-[#D4AF37]" /> : <Bookmark className="w-4 h-4" />}
                     {watchlist[selectedMovie.id] ? 'In Watchlist' : 'Add to Watchlist'}
@@ -664,7 +664,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleToggleList(selectedMovie.id, 'favourite')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-zinc-700 hover:bg-zinc-800"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 hover:bg-gray-50"
                   >
                     <Heart className={`w-4 h-4 ${favorites[selectedMovie.id] ? 'fill-red-500 text-red-500' : ''}`} />
                     {favorites[selectedMovie.id] ? 'Favourited' : 'Favourite'}
@@ -672,7 +672,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleToggleList(selectedMovie.id, 'ott_reminder')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-zinc-700 hover:bg-zinc-800"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-gray-200 hover:bg-gray-50"
                   >
                     <Tv className="w-4 h-4" />
                     {reminders[selectedMovie.id] ? 'OTT Reminder Active' : 'Remind on OTT'}
@@ -682,7 +682,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
             </div>
 
             {/* Approved Reviews & Moderation Submission */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-zinc-800">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-gray-200">
               <div className="space-y-3">
                 <h2 className="text-lg font-serif font-bold">Reviews & Ratings (0–10)</h2>
                 {approvedReviews
@@ -690,12 +690,12 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   .map((r) => {
                     const isSpoiler = Number(r.spoiler_warning) === 1 && !revealedSpoilers[Number(r.id)];
                     return (
-                      <div key={r.id} className="p-4 rounded-xl bg-black/30 border border-zinc-800 space-y-2">
+                      <div key={r.id} className="p-4 rounded-xl bg-black/30 border border-gray-200 space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-white">
                             {r.reviewer_name} · <span className="uppercase text-[#D4AF37]">{r.review_type}</span>
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-zinc-800 text-[#D4AF37] font-bold">
+                          <span className="px-2 py-0.5 rounded bg-gray-50 text-[#D4AF37] font-bold">
                             {r.rating}/10
                           </span>
                         </div>
@@ -725,7 +725,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   })}
               </div>
 
-              <form onSubmit={(e) => handleSubmitReview(e, selectedMovie.id)} className="p-4 rounded-xl bg-black/30 border border-zinc-800 space-y-3">
+              <form onSubmit={(e) => handleSubmitReview(e, selectedMovie.id)} className="p-4 rounded-xl bg-black/30 border border-gray-200 space-y-3">
                 <h3 className="text-base font-serif font-bold">Submit Verified Audience Review</h3>
                 <p className="text-xs text-zinc-400">
                   Submissions enter editorial moderation before updating average scores. One audience review per verified user.
@@ -739,7 +739,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                     step={0.5}
                     value={reviewRating}
                     onChange={(e) => setReviewRating(Number(e.target.value))}
-                    className="w-20 px-2 py-1 rounded bg-zinc-900 border border-zinc-700 text-white"
+                    className="w-20 px-2 py-1 rounded bg-white border border-gray-200 text-gray-900"
                   />
                 </div>
                 <input
@@ -747,7 +747,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   placeholder="Headline (optional)"
                   value={reviewTitle}
                   onChange={(e) => setReviewTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                 />
                 <textarea
                   required
@@ -756,7 +756,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   placeholder="Write your honest review (min 10 chars)..."
                   value={reviewBody}
                   onChange={(e) => setReviewBody(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-sm text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm text-gray-900"
                 />
                 <label className="flex items-center gap-2 text-xs text-zinc-300">
                   <input
@@ -784,7 +784,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
             <button
               type="button"
               onClick={() => setSelectedNewsSlug(null)}
-              className="text-xs font-semibold px-3 py-1.5 rounded border border-zinc-700 hover:bg-zinc-800 text-zinc-200"
+              className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-200 hover:bg-gray-50 text-zinc-200"
             >
               ← Back to Newsroom
             </button>
@@ -831,11 +831,11 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
               All sponsored articles, banner placements, and theatrical promotions carry mandatory Sponsored disclosures. Submit a manual campaign enquiry below.
             </p>
             <form onSubmit={handleAdvertiseSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
-              <input required placeholder="Your Name" value={adName} onChange={(e) => setAdName(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white" />
-              <input required type="email" placeholder="Work Email" value={adEmail} onChange={(e) => setAdEmail(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white" />
-              <input placeholder="Studio / Brand Name" value={adBrand} onChange={(e) => setAdBrand(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white" />
-              <input placeholder="Indicative Budget / Dates" value={adBudget} onChange={(e) => setAdBudget(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white" />
-              <textarea required rows={3} placeholder="Campaign details..." value={adMessage} onChange={(e) => setAdMessage(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white" />
+              <input required placeholder="Your Name" value={adName} onChange={(e) => setAdName(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white" />
+              <input required type="email" placeholder="Work Email" value={adEmail} onChange={(e) => setAdEmail(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white" />
+              <input placeholder="Studio / Brand Name" value={adBrand} onChange={(e) => setAdBrand(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white" />
+              <input placeholder="Indicative Budget / Dates" value={adBudget} onChange={(e) => setAdBudget(e.target.value)} className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white" />
+              <textarea required rows={3} placeholder="Campaign details..." value={adMessage} onChange={(e) => setAdMessage(e.target.value)} className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white" />
               <button type="submit" style={{ backgroundColor: primaryColor }} className="sm:col-span-2 py-2.5 rounded-lg font-bold text-sm text-black">
                 Submit Advertising Enquiry
               </button>
@@ -848,7 +848,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
           <>
             {/* Hero Spotlight */}
             {activeNav === 'home' && movies[0] && (
-              <section className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-950 via-[#1b1214] to-zinc-950 p-6 sm:p-10">
+              <section className="relative overflow-hidden rounded-2xl border border-gray-200 bg-gradient-to-br from-zinc-950 via-[#1b1214] to-zinc-950 p-6 sm:p-10">
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-center">
                   <div className="lg:col-span-2 space-y-4">
                     <span style={{ backgroundColor: accentColor }} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-white">
@@ -881,7 +881,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveNav('ott')}
-                        className="px-4 py-2.5 rounded-xl font-semibold text-sm border border-zinc-700 text-zinc-200 hover:bg-zinc-900"
+                        className="px-4 py-2.5 rounded-xl font-semibold text-sm border border-gray-200 text-zinc-200 hover:bg-white"
                       >
                         Explore OTT Calendar
                       </button>
@@ -896,7 +896,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                       height={336}
                       loading="eager"
                       decoding="async"
-                      className="rounded-xl border border-zinc-800 shadow-2xl object-cover"
+                      className="rounded-xl border border-gray-200 shadow-2xl object-cover"
                     />
                   </div>
                 </div>
@@ -913,14 +913,14 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                     placeholder="Search title, actor, director, language, or genre..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white"
                   />
                 </div>
                 <select
                   aria-label="Filter by genre"
                   value={genreFilter}
                   onChange={(e) => setGenreFilter(e.target.value)}
-                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white"
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white"
                 >
                   {genres.map((g) => (
                     <option key={g} value={g}>{g === 'All' ? 'All Genres' : g}</option>
@@ -930,7 +930,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   aria-label="Filter by release year"
                   value={yearFilter}
                   onChange={(e) => setYearFilter(e.target.value)}
-                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white"
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white"
                 >
                   {years.map((y) => (
                     <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>
@@ -954,7 +954,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-zinc-800 text-zinc-400">
+                      <tr className="border-b border-gray-200 text-zinc-400">
                         <th className="py-2 pr-4">Movie</th>
                         <th className="py-2 pr-4">Industry</th>
                         <th className="py-2 pr-4">India Net</th>
@@ -1069,7 +1069,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                             type="button"
                             aria-label="Toggle watchlist"
                             onClick={() => handleToggleList(movie.id, 'watchlist')}
-                            className="p-2 rounded-lg border border-zinc-700 hover:bg-zinc-800"
+                            className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
                           >
                             {watchlist[movie.id] ? <BookmarkCheck className="w-4 h-4 text-[#D4AF37]" /> : <Bookmark className="w-4 h-4" />}
                           </button>
@@ -1122,7 +1122,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                     aria-label="Filter news category"
                     value={newsCategoryFilter}
                     onChange={(e) => setNewsCategoryFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white"
+                    className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-gray-200 text-xs text-white"
                   >
                     <option value="All">All Categories</option>
                     {Array.from(new Set(newsItems.map((n) => n.category))).map((cat) => (
@@ -1135,7 +1135,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   {newsItems
                     .filter((n) => newsCategoryFilter === 'All' || n.category === newsCategoryFilter)
                     .map((item) => (
-                      <article key={item.id} className="p-4 rounded-xl bg-black/30 border border-zinc-800 space-y-2">
+                      <article key={item.id} className="p-4 rounded-xl bg-black/30 border border-gray-200 space-y-2">
                         <div className="flex items-center justify-between text-[11px] text-[#D4AF37] uppercase font-semibold">
                           <span>{item.category}</span>
                           <span className="text-zinc-500 flex items-center gap-1">
@@ -1174,7 +1174,7 @@ export const CineBharatPortalView: React.FC<CineBharatPortalViewProps> = ({
                   placeholder="Enter your email..."
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
-                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-white"
+                  className="px-3 py-2 rounded-lg bg-zinc-950 border border-gray-200 text-sm text-white"
                 />
                 <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                   <input type="checkbox" checked={newsletterConsent} onChange={(e) => setNewsletterConsent(e.target.checked)} />

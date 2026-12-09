@@ -53,7 +53,7 @@ export function TemplateSelector({
   return (
     <section className="w-full space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">
+        <h2 className="text-lg font-semibold text-gray-900">
           Select Your Website Template
         </h2>
         <span className="text-xs text-[#8E8EA2]">
@@ -90,14 +90,14 @@ export function TemplateSelector({
             >
               <div className="flex items-start gap-3 mb-3">
                 <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${template.accent_color}20`}>
-                  <Sparkles className="w-5 h-5 text-[#E8E8ED]" />
+                  <Sparkles className="w-5 h-5 text-gray-900" />
                 </div>
                 <span className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded border ${template.accent_color}20 text-[${template.accent_color}]`}>
                   {template.badge}
                 </span>
               </div>
 
-              <h3 className="text-sm font-semibold text-[#E8E8ED] leading-tight">
+              <h3 className="text-sm font-semibold text-gray-900 leading-tight">
                 {lang === 'te' ? template.name_te : lang === 'hi' ? template.name_hi : template.name}
               </h3>
               <p className="text-[11px] text-[#8E8EA2] mt-1 line-clamp-2">

@@ -51,7 +51,7 @@ export function AccessDenied({
   const msg = messages[reason] || messages.cross_tenant;
 
   return (
-    <div className="min-h-screen bg-[#08080A] text-[#E8E8ED] flex flex-col items-center justify-center p-6">
+    <div className="min-h-screen bg-white text-gray-900 flex flex-col items-center justify-center p-6">
       <div className="max-w-md w-full text-center">
         <div className="w-16 h-16 rounded-full bg-[#2E1A1A] border border-[#4A1A1A] flex items-center justify-center mx-auto mb-6 text-[#F8AFAF]">
           <Shield className="w-8 h-8" />
@@ -59,7 +59,7 @@ export function AccessDenied({
 
         <AlertTriangle className="w-6 h-6 text-[#EF4444] mb-4" />
 
-        <h1 className="text-2xl font-bold text-[#E8E8ED] mb-2">{msg.title}</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">{msg.title}</h1>
         <p className="text-[#8E8EA2] text-sm mb-8 leading-relaxed">{msg.message}</p>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
@@ -74,7 +74,7 @@ export function AccessDenied({
           {onLogout && (
             <button
               onClick={onLogout}
-              className="px-6 py-3 rounded-lg border border-[#252534] bg-[#0E0E15] text-[#A7A7BA] font-semibold hover:text-[#E8E8ED] hover:border-[#3A3A4E] transition-colors"
+              className="px-6 py-3 rounded-lg border border-[#252534] bg-[#0E0E15] text-[#A7A7BA] font-semibold hover:text-gray-900 hover:border-[#3A3A4E] transition-colors"
             >
               <LogOut className="w-4 h-4 mr-2" /> Sign Out
             </button>

@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#templates"
             onClick={(event) => handleSectionClick(event, 'templates')}
-            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-gray-900 hover:bg-white/5 transition-colors"
           >
             Templates
           </a>
@@ -158,7 +158,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#categories"
             onClick={(event) => handleSectionClick(event, 'categories')}
-            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-gray-900 hover:bg-white/5 transition-colors"
           >
             Categories
           </a>
@@ -166,7 +166,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#packages"
             onClick={(event) => handleSectionClick(event, 'packages')}
-            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-gray-900 hover:bg-white/5 transition-colors"
           >
             Packages
           </a>
@@ -174,7 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#services"
             onClick={(event) => handleSectionClick(event, 'services')}
-            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-gray-900 hover:bg-white/5 transition-colors"
           >
             Our Platform
           </a>
@@ -182,7 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#offers"
             onClick={(event) => handleSectionClick(event, 'offers')}
-            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-gray-900 hover:bg-white/5 transition-colors"
           >
             Offers
           </a>
@@ -193,7 +193,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-full transition-all ${
               activeView === 'demo-builder'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
-                : 'hover:text-white hover:bg-white/5'
+                : 'hover:text-gray-900 hover:bg-white/5'
             }`}
           >
             Explore What Your Business Can Become
@@ -205,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-full transition-all ${
               activeView === 'how-it-works'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
-                : 'hover:text-white hover:bg-white/5'
+                : 'hover:text-gray-900 hover:bg-white/5'
             }`}
           >
             How It Works
@@ -217,7 +217,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-full transition-all ${
               activeView === 'about'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
-                : 'hover:text-white hover:bg-white/5'
+                : 'hover:text-gray-900 hover:bg-white/5'
             }`}
           >
             About Us
@@ -229,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-full transition-all ${
               activeView === 'contact'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
-                : 'hover:text-white hover:bg-white/5'
+                : 'hover:text-gray-900 hover:bg-white/5'
             }`}
           >
             Contact
@@ -241,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             className={`inline-flex min-h-11 items-center px-3 py-1.5 rounded-full transition-all ${
               activeView === 'login'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
-                : 'hover:text-white hover:bg-white/5'
+                : 'hover:text-gray-900 hover:bg-white/5'
             }`}
           >
             Login

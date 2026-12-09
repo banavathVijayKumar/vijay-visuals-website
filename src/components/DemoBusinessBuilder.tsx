@@ -665,7 +665,7 @@ export const DemoBusinessBuilder: React.FC<DemoBusinessBuilderProps> = ({ onOpen
   const templatePreviewImage = (templateId: string) => getTemplateVisual(templateId).hero;
 
   const inputClass =
-    'w-full min-h-11 rounded-lg border border-[#2A2A3A] bg-[#0E0E15] px-3 py-2 text-xs text-[#E8E8ED] outline-none focus:border-[#D4AF37]';
+    'w-full min-h-11 rounded-lg border border-[#2A2A3A] bg-[#0E0E15] px-3 py-2 text-xs text-gray-900 outline-none focus:border-[#D4AF37]';
   const labelClass = 'mb-1 block text-[11px] font-semibold text-[#A7A7BA]';
   const chipClass = (active: boolean) =>
     `min-h-11 inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${

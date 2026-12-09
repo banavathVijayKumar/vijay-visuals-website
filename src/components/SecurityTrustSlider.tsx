@@ -174,7 +174,7 @@ export function SecurityTrustSlider({
             </div>
             <div className="relative z-10 max-w-5xl mx-auto px-6 sm:px-8 lg:px-12 h-full flex flex-col justify-center text-center pointer-events-none">
               <span
-                className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#D4AF37]/30 bg-[#0A0A0F]/80 backdrop-blur-sm text-[10px] sm:text-xs font-semibold tracking-wider text-[#ECC86A] mb-4 block"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-[#D4AF37]/30 bg-white/80 backdrop-blur-sm text-[10px] sm:text-xs font-semibold tracking-wider text-[#ECC86A] mb-4 block"
               >
                 <span className="w-2.5 h-2.5 rounded-full bg-[#D4AF37]" />
                 VIJAY VISUALS · Security & Trust
@@ -206,7 +206,7 @@ export function SecurityTrustSlider({
           <button
             type="button"
             onClick={prev}
-            className="relative z-20 pointer-events-auto p-3 sm:p-4 rounded-full bg-[#0A0A0F]/80 backdrop-blur-md border border-[#242433]/60 text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-all focus:outline-none focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2 focus:ring-offset-[#050507] disabled:opacity-30 disabled:cursor-not-allowed"
+            className="relative z-20 pointer-events-auto p-3 sm:p-4 rounded-full bg-white/80 backdrop-blur-md border border-[#242433]/60 text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-all focus:outline-none focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2 focus:ring-offset-[#050507] disabled:opacity-30 disabled:cursor-not-allowed"
             aria-label={t.prev}
             aria-controls="security-trust"
           >
@@ -215,7 +215,7 @@ export function SecurityTrustSlider({
           <button
             type="button"
             onClick={next}
-            className="relative z-20 pointer-events-auto p-3 sm:p-4 rounded-full bg-[#0A0A0F]/80 backdrop-blur-md border border-[#242433]/60 text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-all focus:outline-none focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2 focus:ring-offset-[#050507] disabled:opacity-30 disabled:cursor-not-allowed"
+            className="relative z-20 pointer-events-auto p-3 sm:p-4 rounded-full bg-white/80 backdrop-blur-md border border-[#242433]/60 text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-all focus:outline-none focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2 focus:ring-offset-[#050507] disabled:opacity-30 disabled:cursor-not-allowed"
             aria-label={t.next}
             aria-controls="security-trust"
           >
@@ -242,7 +242,7 @@ export function SecurityTrustSlider({
       )}
 
       <div
-        className="absolute top-6 left-6 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0A0A0F]/80 backdrop-blur-md border border-[#1A1A26]"
+        className="absolute top-6 left-6 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/80 backdrop-blur-md border border-[#1A1A26]"
       >
         {isPaused ? (
           <button

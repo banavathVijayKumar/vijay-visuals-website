@@ -502,11 +502,11 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/85 via-[#08080A]/25 to-transparent" />
                   {DEMO_STORE_SLUGS.has(store.slug) && (
-                    <span className="absolute left-3 top-3 rounded-full border border-[#D4AF37]/50 bg-[#08080A]/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#ECC86A]">
+                    <span className="absolute left-3 top-3 rounded-full border border-[#D4AF37]/50 bg-white/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#ECC86A]">
                       {t.demoSampleData}
                     </span>
                   )}
-                  <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-[#E8E8ED]">
+                  <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-gray-900">
                     <span className="font-mono-tabular text-[#ECC86A]">/site/{store.slug}</span>
                     <span>{store.pwaEnabled ? t.websitePlusPwa : t.websiteOnly}</span>
                   </div>
@@ -549,7 +549,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
 
   if (mode === 'marketplace') {
     return (
-      <div className="min-h-screen bg-[#08080A]">
+      <div className="min-h-screen bg-white">
         <div className="border-b border-[#1D1D26] bg-[#0B0B10] py-4">
           <div className="max-w-7xl mx-auto px-6 flex flex-wrap items-center justify-between gap-4">
             <p className="text-xs text-[#A3A3B5]">{t.marketplaceExploreNote}</p>
@@ -572,7 +572,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   }
 
   return (
-    <main id="main-content" className="bg-[#08080A] text-[#E8E8ED]">
+    <main id="main-content" className="bg-white text-gray-900">
       {/* Utility Sub-Bar (keeps Top Header strictly 3 zones) */}
       <div className="border-b border-[#181822] bg-[#0B0B10] w-full">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5 text-xs">
@@ -1429,7 +1429,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               </div>
             </div>
 
-            <div className="border border-[#222230] bg-[#0A0A0F] rounded-lg p-6">
+            <div className="border border-[#222230] bg-white rounded-lg p-6">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-[#A0A0B2]">{t.bundleFirstYear}</span>
                 <span className="font-mono-tabular font-bold text-[#ECC86A]">₹5,997 + GST</span>
@@ -1867,7 +1867,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             </div>
 
             {/* What is Included */}
-            <div className="rounded-lg border border-[#20202F] bg-[#0A0A0F] p-3 mb-4 space-y-2">
+            <div className="rounded-lg border border-[#20202F] bg-white p-3 mb-4 space-y-2">
               <p className="font-semibold text-[#D4AF37] text-[11px]">{t.checkoutIncludedTitle}</p>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#C2C2D4]">
                 <li className="flex items-center gap-1.5">
@@ -1906,7 +1906,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             </div>
 
             {/* Customer Prefill Summary */}
-            <div className="border border-[#1E1E2C] rounded-lg p-2.5 mb-5 bg-[#0A0A0F] flex items-center justify-between text-[11px]">
+            <div className="border border-[#1E1E2C] rounded-lg p-2.5 mb-5 bg-white flex items-center justify-between text-[11px]">
               <div>
                 <span className="text-[#8E8EA0]">{t.checkoutBilledTo} </span>
                 <span className="text-white font-medium">{profile?.name || t.checkoutCustomer}</span>

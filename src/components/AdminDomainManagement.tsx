@@ -563,7 +563,7 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({
             return (
               <div
                 key={`card-${row.extension}`}
-                className="rounded-lg border border-[#222230] bg-[#0A0A0F] p-3.5 space-y-3"
+                className="rounded-lg border border-[#222230] bg-white p-3.5 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono-tabular text-sm font-bold text-[#ECC86A]">{row.extension}</span>
@@ -607,7 +607,7 @@ export const AdminDomainManagement: React.FC<AdminDomainManagementProps> = ({
         {/* Desktop Matrix (>= lg) */}
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-[11px]">
-            <thead className="bg-[#0A0A0F] text-[#8E8EA2] text-left">
+            <thead className="bg-white text-[#8E8EA2] text-left">
               <tr>
                 <th className="py-2 px-2">TLD</th>
                 <th className="py-2 px-2">1st Yr (₹)</th>

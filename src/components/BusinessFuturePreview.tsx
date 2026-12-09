@@ -181,7 +181,7 @@ export const BusinessFuturePreview: React.FC<BusinessFuturePreviewProps> = ({ da
       {/* Simulated Browser Frame */}
       <div className="flex justify-center transition-all duration-300">
         <div
-          className={`w-full ${containerWidthClass} bg-[#0A0A0F] border-2 border-[#2A2A3E] rounded-2xl shadow-2xl overflow-hidden transition-all duration-300`}
+          className={`w-full ${containerWidthClass} bg-white border-2 border-[#2A2A3E] rounded-2xl shadow-2xl overflow-hidden transition-all duration-300`}
         >
           {/* Browser Address Bar Chrome */}
           <div className="bg-[#12121C] border-b border-[#232334] px-4 py-2 flex items-center gap-3">
@@ -265,7 +265,7 @@ export const BusinessFuturePreview: React.FC<BusinessFuturePreviewProps> = ({ da
           </header>
 
           {/* Page Contents */}
-          <div className="min-h-[480px] bg-[#0A0A0F]">
+          <div className="min-h-[480px] bg-white">
             {/* 1. HOMEPAGE */}
             {activePage === 'home' && (
               <div className="space-y-8 pb-10">

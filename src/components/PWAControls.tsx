@@ -34,7 +34,7 @@ export const PWAInstallButton: React.FC<{ appLabel?: string; compact?: boolean }
 
       {showGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-[#101016] border border-[#272734] p-6 text-[#E8E8ED]">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-[#101016] border border-[#272734] p-6 text-gray-900">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2 text-[#ECC86A] font-semibold">
                 <Smartphone className="w-4 h-4" />

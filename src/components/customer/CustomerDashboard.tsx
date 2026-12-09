@@ -415,9 +415,9 @@ export function CustomerDashboard({
   const t = (en: string, te: string) => (lang === 'te' ? te : en);
 
   return (
-    <div className="min-h-screen bg-[#08080A] text-[#E8E8ED]">
+    <div className="min-h-screen bg-white text-gray-900">
       {/* Mobile header */}
-      <div className="md:hidden flex items-center justify-between px-4 py-4 border-b border-[#1A1A24] bg-[#0D0D14]">
+      <div className="md:hidden flex items-center justify-between px-4 py-4 border-b border-gray-200 bg-[#0D0D14]">
         <h1 className="text-lg font-bold text-white">{t('Customer Dashboard', 'ఖాతా డ్యాష్‌బోర్డ్')}</h1>
         <button
           onClick={() => onOpenBuilder?.()}
@@ -430,7 +430,7 @@ export function CustomerDashboard({
       {/* Desktop layout */}
       <div className="hidden md:flex">
         {/* Sidebar */}
-        <aside className="w-64 border-r border-[#1A1A24] bg-[#0D0D14] h-screen flex flex-col">
+        <aside className="w-64 border-r border-gray-200 bg-[#0D0D14] h-screen flex flex-col">
           <div className="p-5">
             <div className="flex items-center gap-2 mb-8">
               <div className="w-8 h-8 rounded bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] font-bold text-xs">
@@ -453,10 +453,10 @@ export function CustomerDashboard({
                       }}
                       className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors ${
                         locked
-                          ? 'text-[#6B6B80] bg-[#08080A]/30 cursor-not-allowed'
+                          ? 'text-[#6B6B80] bg-white/30 cursor-not-allowed'
                           : active
                             ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
-                            : 'text-[#A7A7BA] hover:text-[#E8E8ED] hover:bg-[#0E0E15]'
+                            : 'text-[#A7A7BA] hover:text-gray-900 hover:bg-[#0E0E15]'
                       }`}
                     >
                       <section.icon className="w-4 h-4 shrink-0" />
@@ -470,13 +470,13 @@ export function CustomerDashboard({
               </nav>
             </div>
 
-            <div className="mt-auto p-4 border-t border-[#1A1A24]">
+            <div className="mt-auto p-4 border-t border-gray-200">
               <div className="px-2 mb-4">
-                <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-2">Current Package</p>\r\n                <div className="flex items-center gap-2 rounded bg-[#08080A]/30 border border-[#1A1A24] p-2">
-                  <div className="w-6 h-6 rounded bg-[#1A1A24] flex items-center justify-center text-[#D4AF37] text-xs">
+                <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-2">Current Package</p>\r\n                <div className="flex items-center gap-2 rounded bg-white/30 border border-gray-200 p-2">
+                  <div className="w-6 h-6 rounded bg-gray-50 flex items-center justify-center text-[#D4AF37] text-xs">
                     <Briefcase className="w-3 h-3" />
                   </div>
-                  <span className="text-xs font-medium text-[#E8E8ED]">{tierLabel(userPackage).en}</span>
+                  <span className="text-xs font-medium text-gray-900">{tierLabel(userPackage).en}</span>
                   <span className="text-[10px] text-[#8E8EA2]">{tierLabel(userPackage).te}</span>
                 </div>
               </div>
@@ -687,7 +687,7 @@ function ProductsSection({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Product Catalogue', 'ఉత్పత్తి کاتలాగ్')}</h2>
+        <h2 className="text-lg font-semibold text-gray-900">{t('Product Catalogue', 'ఉత్పత్తి کاتలాగ్')}</h2>
         <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
           <Plus className="w-4 h-4 mr-2" />
           {t('Add Product', 'ఉత్పత్తి జోడించండి')}
@@ -709,7 +709,7 @@ function ProductsSection({
           <p className="text-[#8E8EA2] text-sm">{t('Product management across all your websites.', 'మీ అందరి వెబ్‌సైట్లలోని ఉత్పత్తుల నిర్వహణ.')}</p>\r\n          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {websites.flatMap((w) =>
               Array.from({ length: w.productCount }, (_, i) => (
-                <div key={`${w.websiteId}-${i}`} className="rounded-lg border border-[#1A1A24] bg-[#0E0E15] p-4">
+                <div key={`${w.websiteId}-${i}`} className="rounded-lg border border-gray-200 bg-[#0E0E15] p-4">
                   <div className="font-medium text-white mb-1">{t('Product', 'ఉత్పత్తి')} #{i + 1}</div>
                   <div className="text-xs text-[#8E8EA2]">{w.businessName}</div>
                 </div>
@@ -764,10 +764,10 @@ function OrdersSection({
           </p>\r\n        </div>
       ) : (
         <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-          <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Recent Orders', 'చివరివ النسب ఆర్డర్లు')}</h3>\r\n          <div className="overflow-x-auto">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Recent Orders', 'చివరివ النسب ఆర్డర్లు')}</h3>\r\n          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+                <tr className="border-b border-gray-200 text-xs text-[#6B6B80] uppercase">
                   <th className="pb-3 font-medium">{t('Order', 'ఆర్డర్')}</th>
                   <th className="pb-3 font-medium text-center">{t('Website', 'వెబ్‌సైట్')}</th>
                   <th className="pb-3 font-medium text-center">{t('Amount', 'రహస్యం')}</th>
@@ -781,7 +781,7 @@ function OrdersSection({
                     <tr key={`${w.websiteId}-order-${i}`} className="border-b border-[#14141E]">
                       <td className="py-4 font-mono text-sm text-[#DFBA5A]">ORD-{w.websiteId.slice(0, 8)}-{i + 1}</td>
                       <td className="py-4 text-center text-[#A7A7BA]">{w.businessName}</td>
-                      <td className="py-4 text-center text-[#E8E8ED]">₹{Math.floor(w.totalRevenue / Math.max(w.orderCount, 1)).toLocaleString()}</td>
+                      <td className="py-4 text-center text-gray-900">₹{Math.floor(w.totalRevenue / Math.max(w.orderCount, 1)).toLocaleString()}</td>
                       <td className="py-4 text-center">
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20">
                           <CheckCircle2 className="w-3 h-3" />
@@ -850,7 +850,7 @@ function DomainsSection({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+                <tr className="border-b border-gray-200 text-xs text-[#6B6B80] uppercase">
                   <th className="pb-3 font-medium">{t('Domain', 'డొమైన్')}</th>
                   <th className="pb-3 font-medium text-center">{t('Website', 'వెబ్‌సైట్')}</th>
                   <th className="pb-3 font-medium text-center">{t('Status', 'స్టేటస్')}</th>
@@ -863,7 +863,7 @@ function DomainsSection({
                 {websites.map((w) =>
                   w.domains.map((d) => (
                     <tr key={d.id} className="border-b border-[#14141E]">
-                      <td className="py-4 font-mono text-sm text-[#E8E8ED]">{d.domain}</td>
+                      <td className="py-4 font-mono text-sm text-gray-900">{d.domain}</td>
                       <td className="py-4 text-center text-[#A7A7BA]">{w.businessName}</td>
                       <td className="py-4 text-center">
                         <span className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold ${
@@ -927,7 +927,7 @@ function TemplatesSection({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Template Management', 'టెంప్లేట్ నిర్వహణ')}</h2>
+        <h2 className="text-lg font-semibold text-gray-900">{t('Template Management', 'టెంప్లేట్ నిర్వహణ')}</h2>
         <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
           <Plus className="w-4 h-4 mr-2" />
           {t('Change Template', 'టెంప్లేట్ మార్చండి')}
@@ -1004,7 +1004,7 @@ function PagesSection({
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Pages & Content', 'పేజీలు మరియు కంటెంట్')}</h2>
+        <h2 className="text-lg font-semibold text-gray-900">{t('Pages & Content', 'పేజీలు మరియు కంటెంట్')}</h2>
         <button className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors">
           <Plus className="w-4 h-4 mr-2" />
           {t('Add Page', 'పేజీ జోడించండి')}
@@ -1102,7 +1102,7 @@ function BillingSection({
       </div>
 
       <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Payment History', 'చెల్లింపు చరిత్ర')}</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Payment History', 'చెల్లింపు చరిత్ర')}</h3>
         {websites.length === 0 ? (
           <div className="text-center py-8">
             <CreditCard className="w-12 h-12 text-[#6B6B80] mx-auto mb-4" />
@@ -1115,7 +1115,7 @@ function BillingSection({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+                <tr className="border-b border-gray-200 text-xs text-[#6B6B80] uppercase">
                   <th className="pb-3 font-medium">{t('Date', 'తేదీ')}</th>
                   <th className="pb-3 font-medium">{t('Description', 'వివరణ')}</th>
                   <th className="pb-3 font-medium text-center">{t('Amount', 'రహస్యం')}</th>
@@ -1132,7 +1132,7 @@ function BillingSection({
                         <div className="font-medium text-white">{t('Package Purchase', 'ప్యాకేజీ కొనిపుడు')} - {tierLabel(w.packageCode).en}</div>
                         <div className="text-xs text-[#8E8EA2]">{w.businessName}</div>
                       </td>
-                      <td className="py-4 text-center text-[#E8E8ED] font-medium">₹{w.totalRevenue.toLocaleString()}</td>
+                      <td className="py-4 text-center text-gray-900 font-medium">₹{w.totalRevenue.toLocaleString()}</td>
                       <td className="py-4 text-center">
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20">
                           <CheckCircle2 className="w-3 h-3" />
@@ -1154,13 +1154,13 @@ function BillingSection({
       </div>
 
       <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Upgrade Options', 'అప్‌గ్రేడ్ ഓప్షన్లు')}</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Upgrade Options', 'అప్‌గ్రేడ్ ഓప్షన్లు')}</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           {['starter-website', 'business-website', 'ecommerce-website'].map((code) => {
             const label = tierLabel(code);
             const isCurrent = code === currentPackage;
             return (
-              <div key={code} className={`rounded-lg p-4 border-2 transition-colors ${isCurrent ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-[#1A1A24] bg-[#0E0E15] hover:border-[#D4AF37]/30'}`}>
+              <div key={code} className={`rounded-lg p-4 border-2 transition-colors ${isCurrent ? 'border-[#D4AF37] bg-[#D4AF37]/10' : 'border-gray-200 bg-[#0E0E15] hover:border-[#D4AF37]/30'}`}>
                 <div className="font-bold text-white mb-1">{label.en}</div>
                 <div className="text-xs text-[#8E8EA2] mb-3">{label.te}</div>
                 <div className="text-2xl font-bold text-[#D4AF37] mb-3">
@@ -1169,7 +1169,7 @@ function BillingSection({
                 <button
                   disabled={isCurrent}
                   onClick={onUpgrade}
-                  className={`w-full px-3 py-2 rounded text-sm font-semibold transition-colors ${isCurrent ? 'bg-[#1A1A24] text-[#6B6B80] cursor-not-allowed' : 'bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A]'}`}
+                  className={`w-full px-3 py-2 rounded text-sm font-semibold transition-colors ${isCurrent ? 'bg-gray-50 text-[#6B6B80] cursor-not-allowed' : 'bg-[#D4AF37] text-[#08080A] hover:bg-[#ECC86A]'}`}
                 >
                   {isCurrent ? t('Current Plan', 'ప్రస్తుత ప్లాన్') : t('Upgrade', 'అప్‌గ్రేడ్')}
                 </button>
@@ -1197,19 +1197,19 @@ function SettingsSection({
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Profile Settings', 'ప్రొఫైల్ సెట్టింగులు')}</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Profile Settings', 'ప్రొఫైల్ సెట్టింగులు')}</h3>
         <div className="space-y-4 max-w-md">
           <div>
             <label className="block text-xs text-[#8E8EA2] mb-1">{t('Full Name', 'పూర్తి పేరు')}</label>
-            <input type="text" defaultValue={websites[0]?.businessName || ''} className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-[#1A1A24] text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
+            <input type="text" defaultValue={websites[0]?.businessName || ''} className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-gray-200 text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
           </div>
           <div>
             <label className="block text-xs text-[#8E8EA2] mb-1">{t('Email Address', 'ఇమెయిల్ అడ్రెస్')}</label>
-            <input type="email" defaultValue="customer@example.com" className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-[#1A1A24] text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
+            <input type="email" defaultValue="customer@example.com" className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-gray-200 text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
           </div>
           <div>
             <label className="block text-xs text-[#8E8EA2] mb-1">{t('Phone Number', 'ఫోన్ నంబర్')}</label>
-            <input type="tel" defaultValue="+91 98765 43210" className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-[#1A1A24] text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
+            <input type="tel" defaultValue="+91 98765 43210" className="w-full px-3 py-2 rounded bg-[#0E0E15] border border-gray-200 text-white placeholder-[#6B6B80] focus:border-[#D4AF37] focus:outline-none transition-colors" />
           </div>
           <button className="w-full px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
             {t('Save Changes', 'మార్పులను సేవ్ చేయండి')}
@@ -1218,17 +1218,17 @@ function SettingsSection({
       </div>
 
       <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Security', 'భద్రత')}</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Security', 'భద్రత')}</h3>
         <div className="space-y-4">
-          <button className="w-full px-4 py-3 rounded border border-[#1A1A24] bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
+          <button className="w-full px-4 py-3 rounded border border-gray-200 bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
             <div className="font-medium text-white">{t('Change Password', 'పాస్‌వోర్డ్ మార్చండి')}</div>
             <div className="text-xs text-[#8E8EA2]">{t('Update your login password', 'మీ లాగిన్ పాస్‌వోర్డ్ ని అప్‌డేట్ చేయండి')}</div>
           </button>
-          <button className="w-full px-4 py-3 rounded border border-[#1A1A24] bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
+          <button className="w-full px-4 py-3 rounded border border-gray-200 bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
             <div className="font-medium text-white">{t('Two-Factor Authentication (2FA)', 'టు-ఫాక్టర్ ఆథెంటికేషన్ (2FA)')}</div>
             <div className="text-xs text-[#8E8EA2]">{t('Add an extra layer of security', 'చార puțin భద్రత జోడించండి')}</div>
           </button>
-          <button className="w-full px-4 py-3 rounded border border-[#1A1A24] bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
+          <button className="w-full px-4 py-3 rounded border border-gray-200 bg-[#0E0E15] text-left hover:bg-[#D4AF37]/10 hover:border-[#D4AF37]/30 transition-colors">
             <div className="font-medium text-white">{t('Active Sessions', 'సక్రియ సెషన్లు')}</div>
             <div className="text-xs text-[#8E8EA2]">{t('View and manage logged-in devices', 'లాగిన్ చేయబడినühltా డివైస్‌లను చూడండి మరియు నిర్వహించండి')}</div>
           </button>
@@ -1236,7 +1236,7 @@ function SettingsSection({
       </div>
 
       <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-        <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Notifications', 'నోటిఫికేషన్లు')}</h3>
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">{t('Notifications', 'నోటిఫికేషన్లు')}</h3>
         <div className="space-y-4">
           {['Email Notifications', 'SMS Notifications', 'Push Notifications', 'Order Updates', 'Marketing Emails'].map((item, i) => (
             <label key={i} className="flex items-center justify-between cursor-pointer">
@@ -1257,7 +1257,7 @@ function StubSection({ children, title, subtitle }: { children: React.ReactNode;
   return (
     <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8">
       <h3 className="text-lg font-bold text-white mb-2">{title}</h3>
-      <p className="text-[#A3A3B5] text-sm mb-4">{subtitle}</p>\r\n      <div className="rounded-lg border border-[#242433] bg-[#08080A]/50 p-6 text-center">
+      <p className="text-[#A3A3B5] text-sm mb-4">{subtitle}</p>\r\n      <div className="rounded-lg border border-[#242433] bg-white/50 p-6 text-center">
         <p className="text-[#6B6B80] text-xs">{children}</p>\r\n      </div>
     </div>
   );
@@ -1281,7 +1281,7 @@ function WebsitesList({
   if (websites.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-center">
-        <div className="w-16 h-16 rounded-full bg-[#08080A]/50 border border-[#1A1A24] flex items-center justify-center mb-4 text-[#6B6B80]">
+        <div className="w-16 h-16 rounded-full bg-white/50 border border-gray-200 flex items-center justify-center mb-4 text-[#6B6B80]">
           <Store className="w-8 h-8" />
         </div>
         <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
@@ -1301,7 +1301,7 @@ function WebsitesList({
   return (
     <div className="bg-[#0E0E15] rounded-xl border border-[#252534] p-6 shadow-xl">
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-semibold text-[#E8E8ED]">{t('Your Websites', 'మీ వెబ్‌సైట్లు')}</h2>
+        <h2 className="text-lg font-semibold text-gray-900">{t('Your Websites', 'మీ వెబ్‌సైట్లు')}</h2>
         <button
           onClick={() => onOpenBuilder?.()}
           className="px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold text-sm hover:bg-[#ECC86A] transition-colors"
@@ -1313,7 +1313,7 @@ function WebsitesList({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
+            <tr className="border-b border-gray-200 text-xs text-[#6B6B80] uppercase">
               <th className="pb-3 font-medium">{t('Website', 'వెబ్‌సైట్')}</th>
               <th className="pb-3 font-medium text-center">{t('Status', 'స్టేటస్')}</th>
               <th className="pb-3 font-medium text-center">{t('Products', 'ఉత్పత్తులు')}</th>
@@ -1325,7 +1325,7 @@ function WebsitesList({
           </thead>
           <tbody>
             {websites.map((w) => (
-              <tr key={w.websiteId} className="border-b border-[#14141E] hover:bg-[#08080A]/30 transition-colors">
+              <tr key={w.websiteId} className="border-b border-[#14141E] hover:bg-white/30 transition-colors">
                 <td className="py-4">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs border shadow" style={{
@@ -1336,7 +1336,7 @@ function WebsitesList({
                       {w.businessName.slice(0, 2).toUpperCase()}
                     </div>
                     <div>
-                      <div className="text-sm font-medium text-[#E8E8ED]">{w.businessName}</div>
+                      <div className="text-sm font-medium text-gray-900">{w.businessName}</div>
                       <div className="text-xs text-[#8E8EA2]">/{w.publicSlug}</div>
                     </div>
                   </div>
@@ -1352,13 +1352,13 @@ function WebsitesList({
                   </span>
                 </td>
                 <td className="py-4 text-center">
-                  <span className="text-[#E8E8ED] font-medium">{w.productCount}</span>
+                  <span className="text-gray-900 font-medium">{w.productCount}</span>
                 </td>
                 <td className="py-4 text-center">
-                  <span className="text-[#E8E8ED] font-medium">{w.orderCount}</span>
+                  <span className="text-gray-900 font-medium">{w.orderCount}</span>
                 </td>
                 <td className="py-4 text-right">
-                  <span className="text-[#E8E8ED] font-medium">₹{w.totalRevenue.toLocaleString()}</span>
+                  <span className="text-gray-900 font-medium">₹{w.totalRevenue.toLocaleString()}</span>
                 </td>
                 <td className="py-4 text-right">
                   <span className={`text-xs font-medium ${w.domains.some((d) => d.status === 'live') ? 'text-[#10B981]' : 'text-[#8E8EA2]'}`}>
@@ -1370,7 +1370,7 @@ function WebsitesList({
                     {w.publicSlug && (
                       <button
                         onClick={() => onOpenStorefront?.(w.publicSlug)}
-                        className="p-2 rounded hover:bg-[#1A1A24] text-[#A7A7BA] hover:text-[#E8E8ED] transition-colors"
+                        className="p-2 rounded hover:bg-gray-50 text-[#A7A7BA] hover:text-gray-900 transition-colors"
                         title={t('View Storefront', 'స్టోర్‌ఫ్రంట్‌ను చూడండి')}
                       >
                         <ExternalLink className="w-4 h-4" />
@@ -1419,14 +1419,14 @@ function WebsitesList({
                         };
                         onOpenEditor?.(tenant);
                       }}
-                      className="p-2 rounded hover:bg-[#1A1A24] text-[#D4AF37] hover:text-[#ECC86A] transition-colors"
+                      className="p-2 rounded hover:bg-gray-50 text-[#D4AF37] hover:text-[#ECC86A] transition-colors"
                       title={t('Edit Website', 'వెబ్‌సైట్‌ను సవరించండి')}
                     >
                       <Layout className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => onOpenBuilder?.()}
-                      className="p-2 rounded hover:bg-[#1A1A24] text-[#3B82F6] hover:text-[#60A5FA] transition-colors"
+                      className="p-2 rounded hover:bg-gray-50 text-[#3B82F6] hover:text-[#60A5FA] transition-colors"
                       title={t('Full Builder', 'పూర్తి బಿಲ్డర్')}
                     >
                       <Monitor className="w-4 h-4" />
@@ -1468,14 +1468,14 @@ function StatCard({
   subtitleColor: string;
 }) {
   return (
-    <div className="rounded-xl border border-[#1A1A24] bg-[#08080A]/50 p-4">
+    <div className="rounded-xl border border-gray-200 bg-white/50 p-4">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{label}</p>\r\n          <div className="flex items-baseline gap-1 mt-1">
-            <span className="text-2xl font-bold text-[#E8E8ED]">{value}</span>
+            <span className="text-2xl font-bold text-gray-900">{value}</span>
           </div>
           <p className={`text-xs mt-1 font-medium ${subtitleColor}`}>{subtitle}</p>\r\n        </div>
-        <div className="w-8 h-8 rounded bg-[#1A1A24] flex items-center justify-center text-[#8E8EA2]">
+        <div className="w-8 h-8 rounded bg-gray-50 flex items-center justify-center text-[#8E8EA2]">
           {icon}
         </div>
       </div>
@@ -1497,12 +1497,12 @@ function QuickActionCard({
   return (
     <div
       onClick={onClick}
-      className="rounded-xl border border-[#1A1A24] bg-[#08080A]/50 p-5 hover:border-[#D4AF37]/40 hover:bg-[#0E0E15] cursor-pointer transition-colors group"
+      className="rounded-xl border border-gray-200 bg-white/50 p-5 hover:border-[#D4AF37]/40 hover:bg-[#0E0E15] cursor-pointer transition-colors group"
     >
       <div className="w-10 h-10 rounded bg-[#0E0E15] flex items-center justify-center text-[#D4AF37] mb-3 group-hover:bg-[#D4AF37]/20 transition-colors">
         {icon}
       </div>
-      <h3 className="text-sm font-semibold text-[#E8E8ED] mb-1">{title}</h3>
+      <h3 className="text-sm font-semibold text-gray-900 mb-1">{title}</h3>
       <p className="text-xs text-[#8E8EA2]">{description}</p>\r\n    </div>
   );
 }

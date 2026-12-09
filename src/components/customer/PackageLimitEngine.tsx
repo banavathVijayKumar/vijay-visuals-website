@@ -160,7 +160,7 @@ export function PackageLimitEngine({
             ? 'bg-[#2E1A1A] border-[#8E1A1A]'
             : anyWarning
               ? 'bg-[#2E261A] border-[#8E7A1A]'
-              : 'bg-[#0E0E15] border-[#1A1A24]'
+              : 'bg-[#0E0E15] border-gray-200'
         }`}
       >
         {anyAtLimit && (
@@ -214,7 +214,7 @@ export function PackageLimitEngine({
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
                   <limit.icon className="w-4 h-4 shrink-0" />
-                  <span className="text-sm font-medium text-[#E8E8ED]">{t(limit.label, limit.te)}</span>
+                  <span className="text-sm font-medium text-gray-900">{t(limit.label, limit.te)}</span>
                   {atLimit && (
                     <span className="text-[10px] font-bold text-[#F8AFAF] bg-[#2E1A1A] px-1.5 py-0.5 rounded">MAX</span>
                   )}
@@ -224,7 +224,7 @@ export function PackageLimitEngine({
                 </div>
                 <span className="text-xs text-[#8E8EA2]">{currentUsage} / {current} {limit.unit}</span>
               </div>
-              <div className="w-full bg-[#14141E] rounded-full h-2 border border-[#1A1A24] overflow-hidden">
+              <div className="w-full bg-[#14141E] rounded-full h-2 border border-gray-200 overflow-hidden">
                 <div
                   className={`h-full transition-all duration-300 ${
                     atLimit

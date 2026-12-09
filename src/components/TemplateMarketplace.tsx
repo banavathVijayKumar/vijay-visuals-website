@@ -9,6 +9,7 @@ import {
   Settings,
   Sparkles,
   X,
+  Tag,
 } from 'lucide-react';
 import {
   BUSINESS_CATEGORIES,
@@ -33,6 +34,42 @@ import {
 import { getTemplatePackage, APPROVED_PACKAGE_CODES, TEMPLATE_PACKAGE_ASSIGNMENTS } from '../lib/templatePackageMapping';
 import { formatInr } from '../lib/customerPricing';
 import type { PlatformPlanRecord } from '../types/platform';
+
+interface FreeTemplate {
+  id: string;
+  templateId: string;
+  name: string;
+  category: string;
+  description: string;
+  previewImageUrl: string;
+  sections: string[];
+  features: string[];
+  included: boolean;
+  active: boolean;
+  priceInr: number;
+}
+
+interface PremiumTemplatePlan {
+  code: string;
+  templateId: string;
+  name: string;
+  priceInr: number;
+  setupFeeInr: number;
+  gstPercent: number;
+  gstAmountInr: number;
+  totalInr: number;
+  currency: string;
+  limits: {
+    maxWebsites: number;
+    maxCustomDomains: number;
+    maxProducts: number;
+    maxStaff: number;
+    storageQuotaMb: number;
+    monthlyAiCredits: number;
+  };
+  features: string[] | object;
+  active: boolean;
+}
 
 interface TemplateMarketplaceProps {
   plans: PlatformPlanRecord[];
@@ -91,6 +128,295 @@ function templatePlanCode(templateId: string): string {
   return normalized ? `tpl-${normalized}` : '';
 }
 
+const FreeTemplateCard: React.FC<{
+  template: FreeTemplate;
+  onOpenStorefront: (slug: string) => void;
+  onNotify: (message: string) => void;
+}> = ({ template, onOpenStorefront, onNotify }) => {
+  const visual = getTemplateVisual(template.id);
+  const demoSlug = DEMO_BY_TEMPLATE.get(template.id);
+  return (
+    <article className="flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0D0D14] shadow-[0_16px_40px_rgba(0,0,0,0.25)]">
+      <div className="relative h-48 overflow-hidden bg-[#151522]">
+        <img
+          src={templateThumbnail({ ...template, templateId: template.templateId } as unknown as BusinessTemplate)}
+          alt={`${template.name} template preview`}
+          width={640}
+          height={360}
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/45 to-[#08080C]/10" />
+        <SampleBrowserChrome compact />
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+          <div className="flex min-w-0 items-end gap-2">
+            <img
+              src={visual.logo}
+              alt={`Sample logo for ${template.name}`}
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              className="h-9 w-9 shrink-0 rounded-lg border border-white/25 bg-black/45 object-cover"
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-[11px] font-semibold text-white">{visual.businessName}</span>
+                <span className="rounded border border-[#D4AF37]/70 bg-white/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
+                  INCLUDED
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-[9px] text-[#E8E8F2]">{visual.headline}</p>
+              <span className="mt-1 inline-block rounded bg-black/65 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2]">
+                Sample business · demo only
+              </span>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: template.category === 'wholesale' ? '#37474F' : '#D4AF37' }}
+              aria-hidden="true"
+            />
+            {template.category}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div>
+          <h2 className="text-sm font-semibold text-white">{template.name}</h2>
+          <p className="mt-1 text-[11px] uppercase tracking-wide text-[#D4AF37]">{template.category}</p>
+          <p className="mt-1 text-[11px] font-medium text-[#E8E8F2]">{visual.headline}</p>
+        </div>
+        <p className="line-clamp-3 text-xs leading-relaxed text-[#A3A3B5]">{template.description}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {template.sections.slice(0, 3).map((section) => (
+            <span key={section} className="rounded border border-[#292938] bg-[#101018] px-2 py-1 text-[10px] text-[#C5C5D6]">
+              {section}
+            </span>
+          ))}
+        </div>
+        <div className="mt-auto space-y-3 border-t border-[#20202E] pt-3">
+          <div className="rounded-lg border border-[#242433] bg-white p-3">
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
+                Included with Package
+              </span>
+              <span className="text-xs font-bold text-emerald-300">Free</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
+                Price
+              </span>
+              <span className="text-sm font-bold text-emerald-300">₹0</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button
+              type="button"
+              disabled={!demoSlug}
+              onClick={() => {
+                if (!demoSlug) {
+                  onNotify('No live demo is available for this template yet. You can still view full details.');
+                  return;
+                }
+                onOpenStorefront(demoSlug);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#2B2B3C] bg-[#101018] px-2 py-2 text-[11px] font-semibold text-[#C5C5D6] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {demoSlug ? 'View Demo' : 'No live demo yet'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                navigateToTemplateSales(template.id);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-500 px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+              Use Template
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+};
+
+interface PremiumTemplateCardProps {
+  template: {
+    id: string;
+    templateId: string;
+    name: string;
+    category: string;
+    description: string;
+    features: string[] | object;
+    accent_color: string;
+    preview_bg: string;
+    demo_slug: string;
+    priceInr: number;
+    setupFeeInr: number;
+    totalInr: number;
+  };
+  ownedTemplatePlanCodes: Set<string>;
+  onOpenStorefront: (slug: string) => void;
+  onNotify: (message: string) => void;
+  setDetailTemplateId: (id: string | null) => void;
+  setPurchaseTemplateId: (id: string | null) => void;
+}
+
+const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
+  template,
+  ownedTemplatePlanCodes,
+  onOpenStorefront,
+  onNotify,
+  setDetailTemplateId,
+  setPurchaseTemplateId,
+}) => {
+  const visual = getTemplateVisual(template.templateId);
+  const demoSlug = DEMO_BY_TEMPLATE.get(template.templateId);
+  const planCode = template.id;
+  const isOwned = ownedTemplatePlanCodes.has(planCode);
+  const packageName = getPackageName(template.templateId);
+  const packagePrice = getPackagePrice(template.templateId);
+  const finalPrice = getFinalPrice(template.templateId);
+
+  return (
+    <article className="flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0D0D14] shadow-[0_16px_40px_rgba(0,0,0,0.25)]">
+      <div className="relative h-48 overflow-hidden bg-[#151522]">
+        <img
+          src={templateThumbnail({ ...template, templateId: template.templateId } as unknown as BusinessTemplate)}
+          alt={`${template.name} template preview`}
+          width={640}
+          height={360}
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover opacity-90"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/45 to-[#08080C]/10" />
+        <SampleBrowserChrome compact />
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+          <div className="flex min-w-0 items-end gap-2">
+            <img
+              src={visual.logo}
+              alt={`Sample logo for ${template.name}`}
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
+              className="h-9 w-9 shrink-0 rounded-lg border border-white/25 bg-black/45 object-cover"
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-[11px] font-semibold text-white">{visual.businessName}</span>
+                <span className="rounded border border-[#D4AF37]/70 bg-white/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
+                  PREMIUM
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-[9px] text-[#E8E8F2]">{visual.headline}</p>
+              <span className="mt-1 inline-block rounded bg-black/65 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2]">
+                Sample business · demo only
+              </span>
+            </div>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: template.accent_color || '#D4AF37' }}
+              aria-hidden="true"
+            />
+            {template.category}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div>
+          <h2 className="text-sm font-semibold text-white">{template.name}</h2>
+          <p className="mt-1 text-[11px] uppercase tracking-wide text-[#D4AF37]">{template.category}</p>
+          <p className="mt-1 text-[11px] font-medium text-[#E8E8F2]">{visual.headline}</p>
+        </div>
+        <p className="line-clamp-3 text-xs leading-relaxed text-[#A3A3B5]">{template.description}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {(Array.isArray(template.features) ? template.features.slice(0, 3) : []).map((feature) => (
+            <span key={feature} className="rounded border border-[#292938] bg-[#101018] px-2 py-1 text-[10px] text-[#C5C5D6]">
+              {feature}
+            </span>
+          ))}
+        </div>
+        <div className="mt-auto space-y-3 border-t border-[#20202E] pt-3">
+          <div className="rounded-lg border border-[#242433] bg-white p-3">
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
+                Package
+              </span>
+              <span className="text-xs font-bold text-white">{packageName}</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
+                Price (one-time)
+              </span>
+              <span className="text-sm font-bold text-[#D4AF37]">{packagePrice}</span>
+              <span className="text-[9px] text-[#8E8EA2] ml-1">+ GST 18%</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 text-[9px] text-[#8E8EA2]">
+              <span>Final payable</span>
+              <span className="text-[#C5C5D6]">{finalPrice}</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button
+              type="button"
+              disabled={!demoSlug}
+              onClick={() => {
+                if (!demoSlug) {
+                  onNotify('No live demo is available for this template yet. You can still view full details.');
+                  return;
+                }
+                onOpenStorefront(demoSlug);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#2B2B3C] bg-[#101018] px-2 py-2 text-[11px] font-semibold text-[#C5C5D6] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {demoSlug ? 'View Demo' : 'No live demo yet'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                navigateToTemplateSales(template.templateId);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+              Buy Now
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (isOwned) {
+                onNotify('You already own this template. It is available in your dashboard.');
+                return;
+              }
+              setDetailTemplateId(template.id);
+              setPurchaseTemplateId(template.id);
+            }}
+            className={`w-full text-center text-[11px] ${
+              isOwned
+                ? 'text-[#8E8EA2] cursor-not-allowed opacity-60'
+                : 'text-[#B8B8C8] hover:text-[#ECC86A] hover:underline'
+            } mt-2`}
+            disabled={isOwned}
+          >
+            {isOwned ? 'Already Owned' : 'See features & terms'}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+};
+
 export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   plans,
   lang = 'en',
@@ -112,6 +438,10 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   const [preferredTemplateId, setPreferredTemplateId] = useState<string | null>(null);
   const [ownedTemplatePlanCodes, setOwnedTemplatePlanCodes] = useState<Set<string>>(new Set());
   const [ownedTemplatesLoaded, setOwnedTemplatesLoaded] = useState(false);
+  const [freeTemplates, setFreeTemplates] = useState<FreeTemplate[]>([]);
+  const [premiumTemplates, setPremiumTemplates] = useState<PremiumTemplatePlan[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState(true);
+  const [templatesError, setTemplatesError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -145,26 +475,93 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
     };
   }, []);
 
+  // Fetch free and premium templates from APIs
+  useEffect(() => {
+    let active = true;
+    setTemplatesLoading(true);
+    setTemplatesError(null);
+    
+    Promise.all([
+      apiFetch<{ templates: FreeTemplate[] }>('/api/platform/pricing/templates', { method: 'GET' }),
+      apiFetch<{ packages: PremiumTemplatePlan[] }>('/api/platform/pricing/packages', { method: 'GET' }),
+    ])
+      .then(([freeRes, premiumRes]) => {
+        if (!active) return;
+        if (freeRes?.templates) {
+          // Transform free templates to include templateId and features
+          const transformedFree = freeRes.templates
+            .filter(t => t.active)
+            .map(t => ({
+              ...t,
+              templateId: t.id,
+              features: t.sections || [], // Use sections as features for search
+            }));
+          setFreeTemplates(transformedFree);
+        }
+        if (premiumRes?.packages) {
+          // Filter for template plans only (codes starting with tpl-)
+          const templatePlans = premiumRes.packages.filter(p => 
+            p.code.startsWith('tpl-') && p.active && p.code !== 'tpl-premium-portfolio-37'
+          );
+          setPremiumTemplates(templatePlans);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setTemplatesError('Failed to load templates. Please try again.');
+      })
+      .finally(() => {
+        if (active) setTemplatesLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  // Combine free and premium templates for filtering
+  const allTemplates = useMemo(() => {
+    const free = freeTemplates.map(t => ({ ...t, type: 'free' as const }));
+    const premium = premiumTemplates.map(p => {
+      // Extract template ID from plan code (e.g., 'tpl-grocery-store' -> 'grocery-store')
+      const templateId = p.code.replace(/^tpl-/, '');
+      const templateData = TEMPLATES_DATA.find(t => t.id === templateId);
+      return {
+        ...p,
+        id: p.code,
+        templateId,
+        type: 'premium' as const,
+        name: templateData?.name || p.name,
+        category: templateData?.category || 'Premium Template',
+        description: templateData?.description || '',
+        features: Array.isArray(p.features) ? p.features : [],
+        accent_color: templateData?.accent_color || '#D4AF37',
+        preview_bg: templateData?.preview_bg || 'from-amber-950/70 to-stone-950/40',
+        demo_slug: templateData?.demo_slug || '',
+      };
+    });
+    return [...free, ...premium];
+  }, [freeTemplates, premiumTemplates]);
+
   const filteredTemplates = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const rows = TEMPLATES_DATA.filter((template) => {
-      const broadCategory = categoryForTemplate(template.id);
+    const rows = allTemplates.filter((template) => {
+      const broadCategory = categoryForTemplate(template.templateId || template.id);
       if (category !== 'all' && broadCategory !== category) return false;
-      if (demoOnly && !DEMO_BY_TEMPLATE.has(template.id)) return false;
+      if (demoOnly && !DEMO_BY_TEMPLATE.has(template.templateId || '')) return false;
       if (!needle) return true;
       return (
         template.name.toLowerCase().includes(needle) ||
         template.category.toLowerCase().includes(needle) ||
         template.description.toLowerCase().includes(needle) ||
-        template.features.some((feature) => feature.toLowerCase().includes(needle))
+        (template.features || []).some((feature: string) => feature.toLowerCase().includes(needle))
       );
     });
     const sorted = [...rows].sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name);
-      return TEMPLATES_DATA.indexOf(a) - TEMPLATES_DATA.indexOf(b);
+      // Keep free templates first, then premium by featured order
+      if (a.type !== b.type) return a.type === 'free' ? -1 : 1;
+      return allTemplates.indexOf(a) - allTemplates.indexOf(b);
     });
     return sorted;
-  }, [query, category, sort, demoOnly, plans]);
+  }, [query, category, sort, demoOnly, allTemplates]);
 
   const detailTemplate = detailTemplateId
     ? TEMPLATES_DATA.find((template) => template.id === detailTemplateId) || null
@@ -193,7 +590,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-3xl">
               <p className="text-xs font-medium tracking-wider text-[#D4AF37] mb-2">
-                A · Website Templates · Template Marketplace · {TEMPLATES_DATA.length} industry templates
+                A · Website Templates · Template Marketplace · {freeTemplates.length} free + {premiumTemplates.length} premium industry templates
               </p>
               <h1 className="font-luxury text-3xl md:text-4xl font-bold text-white">
                 {t.customerTemplateChoiceTitle}
@@ -204,9 +601,8 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 gateway by itself.
               </p>
               <p className="mt-2 text-[11px] leading-relaxed text-[#8E8EA2]">
-                Template activation is requested through Owner review — no template price is displayed
-                or charged from this page. Where a SKU is not yet Owner-activated, it cannot be
-                purchased.
+                Free templates are included with selected packages. Premium templates are one-time
+                purchases at ₹2,999 / ₹7,999 / ₹14,999. Portfolio template requires Owner activation.
               </p>
             </div>
             <div className="rounded-xl border border-[#D4AF37]/30 bg-[#101017] px-5 py-4 text-xs text-[#B8B8C8]">
@@ -259,7 +655,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
             </button>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-2" aria-label="Template categories">
+           <div className="mt-4 flex flex-wrap gap-2" aria-label="Template categories">
             <button
               type="button"
               onClick={() => setCategory('all')}
@@ -269,10 +665,10 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                   : 'border-[#2A2A38] bg-[#101018] text-[#B8B8C8] hover:text-white'
               }`}
             >
-              All ({TEMPLATES_DATA.length})
+              All ({allTemplates.length})
             </button>
             {BUSINESS_CATEGORIES.map((item) => {
-              const count = TEMPLATES_DATA.filter((template) => categoryForTemplate(template.id) === item.id).length;
+              const count = allTemplates.filter((template) => categoryForTemplate(template.templateId || template.id) === item.id).length;
               if (count === 0) return null;
               return (
                 <button
@@ -363,153 +759,82 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
         </div>
 
         <div className="mb-5 flex items-center justify-between text-xs text-[#8E8EA2]">
-          <span>Showing {filteredTemplates.length} of {TEMPLATES_DATA.length} templates</span>
+          <span>Showing {filteredTemplates.length} of {allTemplates.length} templates ({freeTemplates.filter(f => category === 'all' || categoryForTemplate(f.id) === category).length} free, {premiumTemplates.filter(p => category === 'all' || categoryForTemplate(p.templateId || '') === category).length} premium)</span>
           <span>Demo availability is shown per template</span>
         </div>
 
-        {filteredTemplates.length === 0 ? (
+        {templatesLoading ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[...Array(6)].map((_, i) => (
+              <article key={i} className="flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0D0D14] animate-pulse">
+                <div className="h-48 bg-[#151522]" />
+                <div className="flex flex-1 flex-col gap-3 p-4">
+                  <div className="h-4 bg-[#1A1A28] rounded w-3/4" />
+                  <div className="h-3 bg-[#1A1A28] rounded w-1/2" />
+                  <div className="h-3 bg-[#1A1A28] rounded w-1/2" />
+                  <div className="h-3 bg-[#1A1A28] rounded w-1/2" />
+                  <div className="mt-auto space-y-3 border-t border-[#20202E] pt-3">
+                    <div className="h-24 bg-[#1A1A28] rounded" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="h-10 bg-[#1A1A28] rounded" />
+                      <div className="h-10 bg-[#1A1A28] rounded" />
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : filteredTemplates.length === 0 ? (
           <div className="rounded-xl border border-[#282838] bg-[#0D0D14] p-8 text-center text-sm text-[#B8B8C8]">
             No templates match those filters. Clear the search or choose another category.
           </div>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredTemplates.map((template) => {
-              const demoSlug = DEMO_BY_TEMPLATE.get(template.id);
-              const visual = getTemplateVisual(template.id);
-              return (
-                <article
-                  key={template.id}
-                  className="flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0D0D14] shadow-[0_16px_40px_rgba(0,0,0,0.25)]"
-                >
-                  <div className="relative h-48 overflow-hidden bg-[#151522]">
-                    <img
-                      src={templateThumbnail(template)}
-                      alt={`${template.name} template preview`}
-                      width={640}
-                      height={360}
-                      loading="lazy"
-                      decoding="async"
-                      className="absolute inset-0 h-full w-full object-cover opacity-90"
+          <>
+            {/* Free Templates Section */}
+            {filteredTemplates.some(t => t.type === 'free') && (
+              <section className="mb-10">
+                <h2 className="flex items-center gap-2 text-lg font-semibold text-white mb-6">
+                  <Tag className="w-5 h-5 text-[#D4AF37]" />
+                  Free Templates (Included with Packages)
+                  <span className="text-sm font-normal text-[#8E8EA2">({filteredTemplates.filter(t => t.type === 'free').length})</span>
+                </h2>
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredTemplates.filter(t => t.type === 'free').map((template) => (
+                    <FreeTemplateCard
+                      key={template.id}
+                      template={template}
+                      onOpenStorefront={onOpenStorefront}
+                      onNotify={onNotify}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/45 to-[#08080C]/10" />
-                    <SampleBrowserChrome compact />
-                    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
-                      <div className="flex min-w-0 items-end gap-2">
-                        <img
-                          src={visual.logo}
-                          alt={`Sample logo for ${template.name}`}
-                          width={44}
-                          height={44}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-9 w-9 shrink-0 rounded-lg border border-white/25 bg-black/45 object-cover"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="truncate text-[11px] font-semibold text-white">{visual.businessName}</span>
-                            <span className="rounded border border-[#D4AF37]/70 bg-[#08080A]/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
-                              SAMPLE
-                            </span>
-          </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
-                          <p className="mt-0.5 truncate text-[9px] text-[#E8E8F2]">{visual.headline}</p>
-                          <span className="mt-1 inline-block rounded bg-black/65 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2]">
-                            Sample business · demo only
-                          </span>
-                        </div>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: template.accent_color || '#D4AF37' }}
-                          aria-hidden="true"
-                        />
-                        {template.badge || template.category}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex flex-1 flex-col gap-3 p-4">
-                    <div>
-                      <h2 className="text-sm font-semibold text-white">{template.name}</h2>
-                      <p className="mt-1 text-[11px] uppercase tracking-wide text-[#D4AF37]">{template.category}</p>
-                      <p className="mt-1 text-[11px] font-medium text-[#E8E8F2]">{visual.headline}</p>
-                    </div>
-                    <p className="line-clamp-3 text-xs leading-relaxed text-[#A3A3B5]">{template.description}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {template.features.slice(0, 3).map((feature) => (
-                        <span
-                          key={feature}
-                          className="rounded border border-[#292938] bg-[#101018] px-2 py-1 text-[10px] text-[#C5C5D6]"
-                        >
-                          {feature}
-                        </span>
-                      ))}
-                    </div>
-                    <div className="mt-auto space-y-3 border-t border-[#20202E] pt-3">
-                      {/* Package price and BUY NOW */}
-                      <div className="rounded-lg border border-[#242433] bg-[#0A0A0F] p-3">
-                        <div className="flex items-baseline justify-between gap-2 mb-2">
-                          <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
-                            Recommended Package
-                          </span>
-                          <span className="text-xs font-bold text-white">
-                            {getPackageName(template.id)}
-                          </span>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-2 mb-2">
-                          <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
-                            Price (one-time)
-                          </span>
-                          <span className="text-sm font-bold text-[#D4AF37]">
-                            {getPackagePrice(template.id)}
-                          </span>
-                          <span className="text-[9px] text-[#8E8EA2] ml-1">+ GST 18%</span>
-                        </div>
-                        <div className="flex items-baseline justify-between gap-2 text-[9px] text-[#8E8EA2]">
-                          <span>Final payable</span>
-                          <span className="text-[#C5C5D6]">{getFinalPrice(template.id)}</span>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 mt-3">
-                        <button
-                          type="button"
-                          disabled={!demoSlug}
-                          onClick={() => {
-                            if (!demoSlug) {
-                              onNotify('No live demo is available for this template yet. You can still view full details.');
-                              return;
-                            }
-                            onOpenStorefront(demoSlug);
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#2B2B3C] bg-[#101018] px-2 py-2 text-[11px] font-semibold text-[#C5C5D6] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          {demoSlug ? 'View Demo' : 'No live demo yet'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigateToTemplateSales(template.id);
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
-                        >
-                          <ArrowRight className="w-3.5 h-3.5" />
-                          Buy Now
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setDetailTemplateId(template.id)}
-                        className="w-full text-center text-[11px] text-[#B8B8C8] hover:text-[#ECC86A] hover:underline mt-2"
-                      >
-                        See features & terms
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+            {/* Premium Templates Section */}
+            {filteredTemplates.some(t => t.type === 'premium') && (
+              <section>
+                <h2 className="flex items-center gap-2 text-lg font-semibold text-white mb-6">
+                  <Sparkles className="w-5 h-5 text-[#D4AF37]" />
+                  Premium Templates (One-Time Purchase)
+                  <span className="text-sm font-normal text-[#8E8EA2">({filteredTemplates.filter(t => t.type === 'premium').length})</span>
+                </h2>
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredTemplates.filter(t => t.type === 'premium').map((template) => (
+                    <PremiumTemplateCard
+                      key={template.id}
+                      template={template}
+                      ownedTemplatePlanCodes={ownedTemplatePlanCodes}
+                      onOpenStorefront={onOpenStorefront}
+                      onNotify={onNotify}
+                      setDetailTemplateId={setDetailTemplateId}
+                      setPurchaseTemplateId={setPurchaseTemplateId}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
       </section>
 
@@ -918,7 +1243,7 @@ const SampleWebsitePreview: React.FC<{
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="truncate text-sm font-semibold text-white">{visual.businessName}</span>
-                <span className="rounded border border-[#D4AF37]/70 bg-[#08080A]/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
+                <span className="rounded border border-[#D4AF37]/70 bg-white/85 px-1.5 py-0.5 text-[8px] font-bold tracking-widest text-[#ECC86A]">
                   SAMPLE
                 </span>
               </div>
@@ -926,7 +1251,7 @@ const SampleWebsitePreview: React.FC<{
               <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-[#D8D8E6]">{visual.subheadline}</p>
             </div>
           </div>
-          <span className="hidden shrink-0 rounded bg-[#08080A]/75 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2] sm:inline-block">
+          <span className="hidden shrink-0 rounded bg-white/75 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#E8E8F2] sm:inline-block">
             Sample business · demo only
           </span>
         </div>

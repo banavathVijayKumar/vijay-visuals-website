@@ -95,7 +95,7 @@ export function VideoShowcaseSection({ lang, onChangeLang, onNavigate }: VideoSh
     <section
       id="watch-how-it-works"
       aria-labelledby="watch-how-title"
-      className="py-16 md:py-24 border-b border-[#1D1D26] bg-[#08080A] scroll-mt-24"
+      className="py-16 md:py-24 border-b border-[#1D1D26] bg-white scroll-mt-24"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="max-w-3xl mb-10">

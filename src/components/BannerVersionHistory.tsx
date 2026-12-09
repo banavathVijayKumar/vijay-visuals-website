@@ -150,7 +150,7 @@ export function BannerVersionHistory({ bannerId, lang = 'en' }: BannerVersionHis
   }, [loadVersions, T2.error]);
 
   return (
-    <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+    <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
       <div className="flex items-center justify-between mb-6">
         <h3 className="text-sm font-bold text-white">{T2.history}</h3>
         <button
@@ -160,7 +160,7 @@ export function BannerVersionHistory({ bannerId, lang = 'en' }: BannerVersionHis
             loadVersions();
           }}
           disabled={loading}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#242433] bg-[#0A0A0F] text-xs text-[#B8B8C8] disabled:opacity-50 hover:border-[#D4AF37]/60 transition-colors"
+          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#242433] bg-white text-xs text-[#B8B8C8] disabled:opacity-50 hover:border-[#D4AF37]/60 transition-colors"
         >
           <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
         </button>
@@ -187,7 +187,7 @@ export function BannerVersionHistory({ bannerId, lang = 'en' }: BannerVersionHis
             </thead>
             <tbody>
               {versions.map((v) => (
-                <tr key={v.id} className="border-b border-[#1A1A26] hover:bg-[#0A0A0F]/50 transition-colors">
+                <tr key={v.id} className="border-b border-[#1A1A26] hover:bg-white/50 transition-colors">
                   <td className="px-4 py-3 text-sm font-mono text-[#B8B8C8]">#{v.versionNumber}</td>
                   <td className="px-4 py-3 text-sm text-white">{v.title}</td>
                   <td className="px-4 py-3 text-sm">
@@ -216,7 +216,7 @@ export function BannerVersionHistory({ bannerId, lang = 'en' }: BannerVersionHis
                       <button
                         type="button"
                         onClick={() => handleRestore(v.id)}
-                        className="px-3 py-1.5 rounded-lg border border-[#D4AF37]/40 bg-[#0A0A0F] text-[10px] text-[#D4AF37] hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
+                        className="px-3 py-1.5 rounded-lg border border-[#D4AF37]/40 bg-white text-[10px] text-[#D4AF37] hover:bg-[#D4AF37]/10 hover:text-gray-900 transition-colors"
                       >
                         {T2.restore}
                       </button>

@@ -273,7 +273,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
             </button>
 
             {isExpired ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-400 border border-zinc-700 text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-50 text-zinc-400 border border-gray-200 text-xs font-semibold">
                 <Clock className="w-3.5 h-3.5 text-zinc-400" />
                 <span>Proposal Expired</span>
               </span>
@@ -342,7 +342,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
 
           {/* Quick Notice Status */}
           {isExpired ? (
-            <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-700/70 text-zinc-300 text-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="p-4 rounded-xl bg-white border border-zinc-700/70 text-zinc-300 text-xs flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <strong className="text-white flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-zinc-400" />
@@ -354,7 +354,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
               </div>
               <a
                 href="tel:+919381362201"
-                className="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-amber-500/30 text-xs font-semibold shrink-0 transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-gray-50 hover:bg-zinc-700 text-amber-300 border border-amber-500/30 text-xs font-semibold shrink-0 transition-colors"
               >
                 Contact to Renew: +91 9381362201
               </a>
@@ -655,7 +655,7 @@ export const CustomerProposalView: React.FC<CustomerProposalViewProps> = ({ toke
                   <div className="text-[10px] text-[#7C7C92] mt-1">Quoted amount: ₹{totalPayable.toLocaleString('en-IN')}</div>
                 </div>
                 {isExpired ? (
-                  <div className="w-full mt-4 py-2.5 px-3 rounded-lg bg-zinc-900 border border-zinc-700/60 text-zinc-400 text-xs text-center font-medium">
+                  <div className="w-full mt-4 py-2.5 px-3 rounded-lg bg-white border border-zinc-700/60 text-zinc-400 text-xs text-center font-medium">
                     Proposal expired on {proposal.expires_at ? new Date(proposal.expires_at).toLocaleDateString('en-IN') : 'validity date'}. Contact +91 9381362201 to renew.
                   </div>
                 ) : isPaid ? (

@@ -85,7 +85,7 @@ export function CustomerOrdersPage({ lang, onNavigate }: CustomerOrdersPageProps
   };
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -121,13 +121,13 @@ export function CustomerOrdersPage({ lang, onNavigate }: CustomerOrdersPageProps
               loadOrders();
             }}
             disabled={refreshing}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-sm text-[#B8B8C8] disabled:opacity-50 hover:border-[#D4AF37]/60 transition-colors"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg border border-[#2A2A38] bg-white text-sm text-[#B8B8C8] disabled:opacity-50 hover:border-[#D4AF37]/60 transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Refresh
           </button>
         </div>
 
-        <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] overflow-hidden">
+        <div className="rounded-xl border border-[#242433] bg-white overflow-hidden">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-[#242433] bg-[#060609]">
@@ -154,7 +154,7 @@ export function CustomerOrdersPage({ lang, onNavigate }: CustomerOrdersPageProps
                 </tr>
               ) : (
                 orders.map((order) => (
-                  <tr key={order.id} className="border-b border-[#1A1A26] hover:bg-[#0A0A0F]/50 transition-colors">
+                  <tr key={order.id} className="border-b border-[#1A1A26] hover:bg-white/50 transition-colors">
                     <td className="px-4 py-3 text-sm font-medium text-white">
                       {order.orderNumber}
                     </td>
@@ -196,7 +196,7 @@ export function CustomerOrdersPage({ lang, onNavigate }: CustomerOrdersPageProps
           </table>
         </div>
 
-        <div className="mt-8 rounded-xl border border-[#242433] bg-[#0A0A0F] p-6">
+        <div className="mt-8 rounded-xl border border-[#242433] bg-white p-6">
           <h3 className="text-sm font-bold text-white mb-4">Payment Information</h3>
           <ul className="space-y-3 text-xs text-[#B8B8C8]">
             <li className="flex items-start gap-2">

@@ -54,7 +54,7 @@ export function HowItWorksPage({ lang, onNavigate }: HowItWorksPageProps) {
   const t = getI18n(lang);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -77,9 +77,9 @@ export function HowItWorksPage({ lang, onNavigate }: HowItWorksPageProps) {
 
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
           {STEPS.map((step) => (
-            <div key={step.step} className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8 hover:border-[#D4AF37]/50 transition-colors">
+            <div key={step.step} className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8 hover:border-[#D4AF37]/50 transition-colors">
               <div className="flex items-center gap-3 mb-6">
-                <div className="w-10 h-10 rounded-full border border-[#D4AF37]/40 bg-[#0A0A0F] flex items-center justify-center text-[#D4AF37] font-bold text-sm">
+                <div className="w-10 h-10 rounded-full border border-[#D4AF37]/40 bg-white flex items-center justify-center text-[#D4AF37] font-bold text-sm">
                   {step.step}
                 </div>
                 {step.icon}
@@ -94,7 +94,7 @@ export function HowItWorksPage({ lang, onNavigate }: HowItWorksPageProps) {
           ))}
         </div>
 
-        <div className="mt-16 rounded-xl border border-[#242433] bg-[#0A0A0F] p-8 sm:p-12">
+        <div className="mt-16 rounded-xl border border-[#242433] bg-white p-8 sm:p-12">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
             <div>
               <h3 className="text-base font-bold text-white mb-2">Ready to start?</h3>
@@ -111,7 +111,7 @@ export function HowItWorksPage({ lang, onNavigate }: HowItWorksPageProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('packages')}
-                className="px-6 py-3 rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] font-semibold text-sm hover:border-[#D4AF37]/60 transition-colors"
+                className="px-6 py-3 rounded-lg border border-[#2A2A38] bg-white text-gray-900 font-semibold text-sm hover:border-[#D4AF37]/60 transition-colors"
               >
                 View Packages
               </button>

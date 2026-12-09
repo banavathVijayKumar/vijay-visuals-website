@@ -156,7 +156,7 @@ export function PremiumHomepage({
   }, [loadReadiness]);
 
   return (
-    <main className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <main className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
       {/* 1. Premium Header + Navigation */}
       <header className="sticky top-0 z-50 border-b border-[#14141e]/60 bg-[#060609]/90 backdrop-blur-md w-full">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4">
@@ -249,7 +249,7 @@ export function PremiumHomepage({
           <div className="absolute inset-0 bg-gradient-to-b from-[#060609]/40 via-[#060609] to-[#040406]" />
         </div>
         <div className="relative z-10 max-w-4xl mx-auto px-6 sm:px-8 text-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#D4AF37]/30 bg-[#0A0A0F]/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-6">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#D4AF37]/30 bg-white/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-6">
             <Sparkles className="w-3 h-3" /> Premium Website Marketplace
           </span>
           <p className="text-xl sm:text-2xl text-[#ECC86A] font-serif font-bold mb-6 max-w-2xl mx-auto leading-tight">
@@ -281,7 +281,7 @@ export function PremiumHomepage({
             <button
               type="button"
               onClick={() => { document.getElementById('packages')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-8 py-3.5 rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] font-semibold text-sm sm:text-base hover:border-[#D4AF37]/60 transition-colors"
+              className="px-8 py-3.5 rounded-lg border border-[#2A2A38] bg-white text-gray-900 font-semibold text-sm sm:text-base hover:border-[#D4AF37]/60 transition-colors"
             >
               View Packages
             </button>
@@ -295,7 +295,7 @@ export function PremiumHomepage({
       </section>
 
       {/* 4. Promotional Banner Slider */}
-      <section id="offers" className="py-16 sm:py-24 bg-[#0A0A0F]">
+      <section id="offers" className="py-16 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <BannerSlider lang={lang as 'en' | 'te'} banners={promoBanners} fetchFromApi={false} />
         </div>
@@ -313,7 +313,7 @@ export function PremiumHomepage({
                 placeholder="Search templates…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-64 rounded-lg border border-[#242433] bg-[#0A0A0F] px-4 py-2.5 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+                className="w-full sm:w-64 rounded-lg border border-[#242433] bg-white px-4 py-2.5 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
               />
               <button
                 type="button"
@@ -332,7 +332,7 @@ export function PremiumHomepage({
                 <article
                   key={template.id}
                   id={`template-${template.id}`}
-                  className="group flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
+                  className="group flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors"
                 >
                   <div className="relative h-48 overflow-hidden bg-[#151522]">
                     <img
@@ -360,7 +360,7 @@ export function PremiumHomepage({
                             } catch {}
                             onNavigate('marketplace');
                           }}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-white transition-colors"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2A2A38] bg-white text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-gray-900 transition-colors"
                           aria-label={`Preview ${template.name}`}
                         >
                           <Eye className="w-4 h-4" />
@@ -384,7 +384,7 @@ export function PremiumHomepage({
       </section>
 
       {/* 5. Business Categories Preview */}
-      <section id="categories" className="py-16 sm:py-24 bg-[#0A0A0F]">
+      <section id="categories" className="py-16 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
             <div>
@@ -400,7 +400,7 @@ export function PremiumHomepage({
                   key={cat.id}
                   type="button"
                   onClick={() => handleCategoryClick(cat.id)}
-                  className="group relative h-32 sm:h-40 rounded-xl overflow-hidden border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
+                  className="group relative h-32 sm:h-40 rounded-xl overflow-hidden border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
                 >
                   <div className="absolute inset-0 w-full h-full">
                     <img
@@ -448,7 +448,7 @@ export function PremiumHomepage({
               return (
                 <article
                   key={code}
-                  className="flex flex-col rounded-xl border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
+                  className="flex flex-col rounded-xl border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors"
                 >
                   <div className="p-6">
                     <div className="flex items-start justify-between gap-3 mb-2">
@@ -484,7 +484,7 @@ export function PremiumHomepage({
                     <button
                       type="button"
                       onClick={() => handleBuyPackage(code)}
-                      className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60 transition-colors"
+                      className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-white text-gray-900 hover:border-[#D4AF37]/60 transition-colors"
                     >
                       View {displayName} Package
                     </button>
@@ -497,7 +497,7 @@ export function PremiumHomepage({
       </section>
 
       {/* 7. How It Works */}
-      <section className="py-16 sm:py-24 bg-[#0A0A0F]">
+      <section className="py-16 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-12 text-center">How It Works</h2>
           <div className="grid gap-8 sm:grid-cols-3 lg:grid-cols-4">
@@ -509,7 +509,7 @@ export function PremiumHomepage({
               { step: 5, title: 'Publish', desc: 'Activate your entitlement, edit features, preview and publish.', icon: <Rocket className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item) => (
               <div key={item.step} className="flex flex-col items-center gap-4 text-center">
-                <div className="w-10 h-10 rounded-full border border-[#D4AF37]/40 bg-[#0A0A0F] flex items-center justify-center text-[#D4AF37] font-bold text-sm">
+                <div className="w-10 h-10 rounded-full border border-[#D4AF37]/40 bg-white flex items-center justify-center text-[#D4AF37] font-bold text-sm">
                   {item.step}
                 </div>
                 {item.icon}
@@ -535,7 +535,7 @@ export function PremiumHomepage({
               { title: 'Customer Dashboard', desc: 'Manage your purchased package, edit features and preview before publishing.', icon: <LayoutDashboard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Edit Before Publish', desc: 'Changes are never auto-published. You control when your site goes live.', icon: <Play className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item, i) => (
-              <div key={i} className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 hover:border-[#D4AF37]/50 transition-colors">
+              <div key={i} className="rounded-xl border border-[#242433] bg-white p-6 hover:border-[#D4AF37]/50 transition-colors">
                 <div className="w-10 h-10 rounded-lg bg-[#1A1A26] flex items-center justify-center mb-4">{item.icon}</div>
                 <h3 className="text-sm font-bold text-white mb-2">{item.title}</h3>
                 <p className="text-xs text-[#8E8EA2] leading-relaxed">{item.desc}</p>
@@ -550,7 +550,7 @@ export function PremiumHomepage({
         <FeatureExplanation lang={lang as 'en' | 'te'} />
       </section>
 {/* 9. Founder Section */}
-      <section id="founder" className="py-8 sm:py-12 bg-[#0A0A0F]">
+      <section id="founder" className="py-8 sm:py-12 bg-white">
         <div className="max-w-4xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-12">
             <div className="flex-shrink-0 sm:w-1/2">

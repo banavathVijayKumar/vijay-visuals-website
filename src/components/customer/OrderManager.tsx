@@ -109,14 +109,14 @@ export function OrderManager({ lang = 'en', websiteId }: OrderManagerProps) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#E8E8ED]">Orders</h2>
+          <h2 className="text-xl font-bold text-gray-900">Orders</h2>
           <p className="text-[#8E8EA2] text-sm">
             Track and manage customer orders for your store.
           </p>
         </div>
         <button
           onClick={handleRefresh}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#252534] bg-[#0E0E15] text-[#A7A7BA] text-sm font-semibold hover:text-[#E8E8ED] hover:border-[#3A3A4E] transition-colors disabled:opacity-60"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#252534] bg-[#0E0E15] text-[#A7A7BA] text-sm font-semibold hover:text-gray-900 hover:border-[#3A3A4E] transition-colors disabled:opacity-60"
           disabled={refreshing}
         >
           {refreshing ? (
@@ -137,7 +137,7 @@ export function OrderManager({ lang = 'en', websiteId }: OrderManagerProps) {
       <div className="bg-[#0E0E15] rounded-xl border border-[#252534] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-[#08080A]/50 border-b border-[#1A1A24]">
+            <thead className="bg-white/50 border-b border-gray-200">
               <tr>
                 <th className="px-4 py-3 text-xs text-[#6B6B80] uppercase font-medium">Order #</th>
                 <th className="px-4 py-3 text-xs text-[#6B6B80] uppercase font-medium">Customer</th>
@@ -156,16 +156,16 @@ export function OrderManager({ lang = 'en', websiteId }: OrderManagerProps) {
                 </tr>
               ) : (
                 orders.map((o) => (
-                  <tr key={o.id} className="hover:bg-[#08080A]/30 transition-colors">
+                  <tr key={o.id} className="hover:bg-white/30 transition-colors">
                     <td className="px-4 py-4">
-                      <div className="text-sm font-medium text-[#E8E8ED]">#{o.orderNumber}</div>
+                      <div className="text-sm font-medium text-gray-900">#{o.orderNumber}</div>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="text-sm font-medium text-[#E8E8ED]">{o.customerName}</div>
+                      <div className="text-sm font-medium text-gray-900">{o.customerName}</div>
                       <div className="text-xs text-[#8E8EA2]">{o.customerPhone}</div>
                     </td>
                     <td className="px-4 py-4 text-right">
-                      <div className="text-sm font-medium text-[#E8E8ED]">{formatPrice(o.total)}</div>
+                      <div className="text-sm font-medium text-gray-900">{formatPrice(o.total)}</div>
                     </td>
                     <td className="px-4 py-4 text-center">
                       <div className="flex items-center justify-center gap-2">
@@ -183,7 +183,7 @@ export function OrderManager({ lang = 'en', websiteId }: OrderManagerProps) {
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="text-sm text-[#E8E8ED]">{new Date(o.createdAt).toLocaleDateString()}</div>
+                      <div className="text-sm text-gray-900">{new Date(o.createdAt).toLocaleDateString()}</div>
                     </td>
                   </tr>
                 ))

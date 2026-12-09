@@ -46,7 +46,7 @@ export function CongratulationsScreen({
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#08080A] text-[#E8E8ED] flex flex-col p-6">
+    <div className="min-h-screen bg-white text-gray-900 flex flex-col p-6">
       <div className="max-w-2xl mx-auto">
         <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center h-20 w-20 rounded-full bg-emerald-900/20 border border-emerald-500/30 mb-6">

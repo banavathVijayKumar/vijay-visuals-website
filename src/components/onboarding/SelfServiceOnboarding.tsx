@@ -272,7 +272,7 @@ export function SelfServiceOnboarding({
   return (
     <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
       <header className="mb-8">
-        <h1 className="text-2xl font-bold text-[#E8E8ED] mb-2">Build Your Website</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">Build Your Website</h1>
         <p className="text-[#8E8EA2]">
           Register, choose your package and template, and launch your business online — no developer needed.
         </p>
@@ -286,7 +286,7 @@ export function SelfServiceOnboarding({
           </span>
           <span className="text-xs text-[#8E8EA2]">{currentStepIndex + 1} of {steps.length}</span>
         </div>
-        <div className="w-full bg-[#1A1A24] rounded-full h-2 overflow-hidden">
+        <div className="w-full bg-gray-50 rounded-full h-2 overflow-hidden">
           <div
             className="h-full bg-gradient-to-r from-[#D4AF37] to-[#ECC86A] transition-all duration-300"
             style={{ width: `${progressPercent}%` }}
@@ -294,7 +294,7 @@ export function SelfServiceOnboarding({
         </div>
         <div className="flex justify-between mt-2 text-[10px] text-[#6B6B80]">
           {steps.map((s, i) => (
-            <span key={s} className={`flex items-center gap-1.5 ${i <= currentStepIndex ? 'text-[#E8E8ED]' : 'text-[#4B4B60]'}`}>
+            <span key={s} className={`flex items-center gap-1.5 ${i <= currentStepIndex ? 'text-gray-900' : 'text-[#4B4B60]'}`}>
               {i <= currentStepIndex ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3 opacity-50" />}
               {STEP_LABELS[s]}
             </span>
@@ -316,7 +316,7 @@ export function SelfServiceOnboarding({
               <div className={`w-8 h-8 rounded bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37]`}>
                 <Globe className="w-4 h-4" />
               </div>
-              <h2 className="text-lg font-semibold text-[#E8E8ED]">Verify Your Email</h2>
+              <h2 className="text-lg font-semibold text-gray-900">Verify Your Email</h2>
             </div>
             <p className="text-[#A7A7BA] mb-6">
               Enter your email to receive a 6-digit verification code. Your account will be created after verification.
@@ -331,7 +331,7 @@ export function SelfServiceOnboarding({
                   value={form.email}
                   onChange={(e) => updateField('email', e.target.value)}
                   placeholder="you@business.com"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
 
@@ -353,7 +353,7 @@ export function SelfServiceOnboarding({
                       value={form.otp}
                       onChange={(e) => updateField('otp', e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="123456"
-                      className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors text-center letter-spacing-widest"
+                      className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors text-center letter-spacing-widest"
                     />
                   </div>
                   <div>
@@ -364,13 +364,13 @@ export function SelfServiceOnboarding({
                       value={form.password}
                       onChange={(e) => updateField('password', e.target.value)}
                       placeholder="At least 6 characters"
-                      className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                      className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                     />
                   </div>
                   <div className="flex items-center justify-between mt-4">
                     <button
                       onClick={prevStep}
-                      className="text-xs text-[#8E8EA2] hover:text-[#E8E8ED] underline"
+                      className="text-xs text-[#8E8EA2] hover:text-gray-900 underline"
                     >
                       Back
                     </button>
@@ -404,7 +404,7 @@ export function SelfServiceOnboarding({
               <div className={`w-8 h-8 rounded bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37]`}>
                 <Layers className="w-4 h-4" />
               </div>
-              <h2 className="text-lg font-semibold text-[#E8E8ED]">Select Your Package</h2>
+              <h2 className="text-lg font-semibold text-gray-900">Select Your Package</h2>
             </div>
             <p className="text-[#A7A7BA] mb-6">
               Choose a monthly plan. All websites include a custom domain, SSL, and mobile-responsive design.
@@ -422,7 +422,7 @@ export function SelfServiceOnboarding({
             <div className="mt-6 flex items-center justify-between">
               <button
                 onClick={prevStep}
-                className="text-xs text-[#8E8EA2] hover:text-[#E8E8ED] underline"
+                className="text-xs text-[#8E8EA2] hover:text-gray-900 underline"
               >
                 <ArrowLeft className="w-3 h-3 mr-1" /> Back
               </button>
@@ -454,7 +454,7 @@ export function SelfServiceOnboarding({
               <div className={`w-8 h-8 rounded bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37]`}>
                 <Sparkles className="w-4 h-4" />
               </div>
-              <h2 className="text-lg font-semibold text-[#E8E8ED]">Choose Your Template</h2>
+              <h2 className="text-lg font-semibold text-gray-900">Choose Your Template</h2>
             </div>
             <p className="text-[#A7A7BA] mb-6">
               Pick a design layout for your business. All templates are fully editable after your website is created.
@@ -475,7 +475,7 @@ export function SelfServiceOnboarding({
             <div className="mt-6 flex items-center justify-between">
               <button
                 onClick={prevStep}
-                className="text-xs text-[#8E8EA2] hover:text-[#E8E8ED] underline"
+                className="text-xs text-[#8E8EA2] hover:text-gray-900 underline"
               >
                 <ArrowLeft className="w-3 h-3 mr-1" /> Back
               </button>
@@ -507,7 +507,7 @@ export function SelfServiceOnboarding({
               <div className={`w-8 h-8 rounded bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37]`}>
                 <Monitor className="w-4 h-4" />
               </div>
-              <h2 className="text-lg font-semibold text-[#E8E8ED]">Business Details</h2>
+              <h2 className="text-lg font-semibold text-gray-900">Business Details</h2>
             </div>
             <p className="text-[#A7A7BA] mb-6">
               Enter your business information. This will appear on your website and in search results.
@@ -525,7 +525,7 @@ export function SelfServiceOnboarding({
                       updateField('publicSlug', slug);
                     }
                   }}
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -534,7 +534,7 @@ export function SelfServiceOnboarding({
                   value={form.publicSlug}
                   onChange={(e) => updateField('publicSlug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                   placeholder="my-business"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
                 <span className="block text-[10px] text-[#6B6B80] mt-1">your-site.pages.dev/{form.publicSlug}</span>
               </div>
@@ -544,7 +544,7 @@ export function SelfServiceOnboarding({
                   value={form.category}
                   onChange={(e) => updateField('category', e.target.value)}
                   placeholder="e.g. Grocery Store, Boutique, Restaurant"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -554,7 +554,7 @@ export function SelfServiceOnboarding({
                   value={form.phone}
                   onChange={(e) => updateField('phone', e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -564,7 +564,7 @@ export function SelfServiceOnboarding({
                   value={form.whatsappNumber}
                   onChange={(e) => updateField('whatsappNumber', e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div className="md:col-span-2">
@@ -574,7 +574,7 @@ export function SelfServiceOnboarding({
                   value={form.emailField}
                   onChange={(e) => updateField('emailField', e.target.value)}
                   placeholder="hello@business.com"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div className="md:col-span-2">
@@ -584,7 +584,7 @@ export function SelfServiceOnboarding({
                   onChange={(e) => updateField('description', e.target.value)}
                   rows={3}
                   placeholder="Tell customers about your business..."
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -593,7 +593,7 @@ export function SelfServiceOnboarding({
                   value={form.gstNumber}
                   onChange={(e) => updateField('gstNumber', e.target.value.toUpperCase())}
                   placeholder="22AAAAA0000A1Z5"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -602,7 +602,7 @@ export function SelfServiceOnboarding({
                   value={form.addressLine}
                   onChange={(e) => updateField('addressLine', e.target.value)}
                   placeholder="123 Main Street"
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -610,7 +610,7 @@ export function SelfServiceOnboarding({
                 <input
                   value={form.city}
                   onChange={(e) => updateField('city', e.target.value)}
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -618,7 +618,7 @@ export function SelfServiceOnboarding({
                 <input
                   value={form.state}
                   onChange={(e) => updateField('state', e.target.value)}
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
               <div>
@@ -626,7 +626,7 @@ export function SelfServiceOnboarding({
                 <input
                   value={form.pincode}
                   onChange={(e) => updateField('pincode', e.target.value)}
-                  className="w-full px-4 py-3 rounded border border-[#252534] bg-[#08080A] text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none transition-colors"
+                  className="w-full px-4 py-3 rounded border border-[#252534] bg-white text-gray-900 focus:border-[#D4AF37] focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -634,7 +634,7 @@ export function SelfServiceOnboarding({
             <div className="mt-6 flex items-center justify-between">
               <button
                 onClick={prevStep}
-                className="text-xs text-[#8E8EA2] hover:text-[#E8E8ED] underline"
+                className="text-xs text-[#8E8EA2] hover:text-gray-900 underline"
               >
                 <ArrowLeft className="w-3 h-3 mr-1" /> Back
               </button>
@@ -670,7 +670,7 @@ export function SelfServiceOnboarding({
               <div className={`w-8 h-8 rounded bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37]`}>
                 <Zap className="w-4 h-4" />
               </div>
-              <h2 className="text-lg font-semibold text-[#E8E8ED]">Preview & Publish</h2>
+              <h2 className="text-lg font-semibold text-gray-900">Preview & Publish</h2>
             </div>
             <p className="text-[#A7A7BA] mb-6">
               Review your website before it goes live. You can edit content anytime after publishing.
@@ -686,24 +686,24 @@ export function SelfServiceOnboarding({
                 />
               </div>
               <div className="space-y-6">
-                <div className="rounded-lg border border-[#252534] bg-[#08080A] p-5">
-                  <h3 className="text-sm font-semibold text-[#E8E8ED] mb-3">Your Website</h3>
+                <div className="rounded-lg border border-[#252534] bg-white p-5">
+                  <h3 className="text-sm font-semibold text-gray-900 mb-3">Your Website</h3>
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between">
                       <span className="text-[#8E8EA2]">Business</span>
-                      <span className="text-[#E8E8ED] font-medium">{form.businessName}</span>
+                      <span className="text-gray-900 font-medium">{form.businessName}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#8E8EA2]">Template</span>
-                      <span className="text-[#E8E8ED] font-medium">{template?.name || form.templateId}</span>
+                      <span className="text-gray-900 font-medium">{template?.name || form.templateId}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#8E8EA2]">Package</span>
-                      <span className="text-[#E8E8ED] font-medium">{form.packageCode}</span>
+                      <span className="text-gray-900 font-medium">{form.packageCode}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#8E8EA2]">Slug</span>
-                      <span className="text-[#E8E8ED] font-medium truncate max-w-xs">{form.publicSlug}</span>
+                      <span className="text-gray-900 font-medium truncate max-w-xs">{form.publicSlug}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#8E8EA2]">Status</span>
@@ -715,7 +715,7 @@ export function SelfServiceOnboarding({
                 <div className="pt-4">
                   <button
                     onClick={prevStep}
-                    className="w-full py-3 rounded border border-[#252534] bg-transparent text-[#8E8EA2] font-semibold hover:text-[#E8E8ED] hover:border-[#3A3A4E] transition-colors"
+                    className="w-full py-3 rounded border border-[#252534] bg-transparent text-[#8E8EA2] font-semibold hover:text-gray-900 hover:border-[#3A3A4E] transition-colors"
                   >
                     <ArrowLeft className="w-3 h-3 mr-1" /> Edit Details
                   </button>
@@ -746,7 +746,7 @@ export function SelfServiceOnboarding({
             <div className="w-16 h-16 rounded-full bg-[#10B981]/20 flex items-center justify-center mx-auto mb-6 text-[#10B981]">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h2 className="text-2xl font-bold text-[#E8E8ED] mb-3">Your Website Is Ready</h2>
+            <h2 className="text-2xl font-bold text-gray-900 mb-3">Your Website Is Ready</h2>
             <p className="text-[#A7A7BA] mb-8">
               {createdWebsite?.businessName} is now live at your chosen slug. You can manage it from your dashboard.
             </p>
@@ -763,7 +763,7 @@ export function SelfServiceOnboarding({
                   setSelectedTemplate(null);
                   setCreatedWebsite(null);
                 }}
-                className="text-xs text-[#8E8EA2] hover:text-[#E8E8ED] underline mt-6"
+                className="text-xs text-[#8E8EA2] hover:text-gray-900 underline mt-6"
               >
                 Create another website
               </button>

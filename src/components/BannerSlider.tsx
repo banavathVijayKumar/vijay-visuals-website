@@ -251,7 +251,7 @@ export function BannerSlider({
         </div>
         <div className={`relative z-10 mx-auto flex h-full w-full max-w-5xl flex-col justify-center px-6 sm:px-8 lg:px-12 pointer-events-none ${ALIGN_CLASSES[bAlignment]}`}>
           {hasSchedule && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40 bg-[#0A0A0F]/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-3">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40 bg-white/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-3">
               <Clock className="w-3 h-3" />
               {b.startDate && b.endDate ? (
                 <span>Limited offer · {new Date(b.startDate).toLocaleDateString(lang === 'te' ? 'te-IN' : 'en-IN')} to {new Date(b.endDate).toLocaleDateString(lang === 'te' ? 'te-IN' : 'en-IN')}</span>
@@ -279,7 +279,7 @@ export function BannerSlider({
   return (
     <section
       ref={slideRef}
-      className="relative w-full overflow-hidden bg-[#0A0A0F] border-y border-[#1A1A26]"
+      className="relative w-full overflow-hidden bg-white border-y border-[#1A1A26]"
       style={{ touchAction: 'pan-y' }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -348,7 +348,7 @@ export function BannerSlider({
           <button
             type="button"
             onClick={prev}
-            className="relative z-20 pointer-events-auto p-2 rounded-full bg-[#0A0A0F]/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
+            className="relative z-20 pointer-events-auto p-2 rounded-full bg-white/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
             aria-label={t.prev}
           >
             <ChevronLeft className="w-5 h-5" />
@@ -356,7 +356,7 @@ export function BannerSlider({
           <button
             type="button"
             onClick={next}
-            className="relative z-20 pointer-events-auto p-2 rounded-full bg-[#0A0A0F]/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
+            className="relative z-20 pointer-events-auto p-2 rounded-full bg-white/80 backdrop-blur text-[#ECC86A] hover:bg-[#D4AF37] hover:text-[#08080A] transition-colors"
             aria-label={t.next}
           >
             <ChevronRight className="w-5 h-5" />
@@ -382,7 +382,7 @@ export function BannerSlider({
       )}
 
       {showControls && !reducedMotion && (
-        <div className="absolute top-4 left-6 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0A0A0F]/80 backdrop-blur border border-[#1A1A26]">
+        <div className="absolute top-4 left-6 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/80 backdrop-blur border border-[#1A1A26]">
           {isPaused ? (
             <button type="button" onClick={() => setIsPaused(false)} className="flex items-center gap-1 text-[10px] text-[#B8B8C8] hover:text-white" aria-label="Resume autoplay">
               <Play className="w-3 h-3" />

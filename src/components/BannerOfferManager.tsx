@@ -33,7 +33,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
   };
 
   return (
-    <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+    <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
       <h3 className="text-sm font-bold text-white mb-6">{T.offer}</h3>
 
       <div className="space-y-6">
@@ -44,7 +44,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="text"
               value={banner.title}
               onChange={(e) => update('title', e.target.value)}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div className="lg:col-span-2">
@@ -53,7 +53,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="text"
               value={banner.subtitle || ''}
               onChange={(e) => update('subtitle', e.target.value || null)}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div className="lg:col-span-2">
@@ -62,7 +62,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="text"
               value={banner.ctaLabel}
               onChange={(e) => update('ctaLabel', e.target.value || 'Learn More')}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div className="lg:col-span-2">
@@ -71,7 +71,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="text"
               value={banner.ctaHref}
               onChange={(e) => update('ctaHref', e.target.value || '/')}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div>
@@ -80,7 +80,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="datetime-local"
               value={banner.startDate || ''}
               onChange={(e) => update('startDate', e.target.value || null)}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div>
@@ -89,7 +89,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="datetime-local"
               value={banner.endDate || ''}
               onChange={(e) => update('endDate', e.target.value || null)}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div className="lg:col-span-2">
@@ -98,7 +98,7 @@ export function BannerOfferManager({ banner, onUpdate, lang = 'en' }: BannerOffe
               type="number"
               value={banner.displayOrder}
               onChange={(e) => update('displayOrder', parseInt(e.target.value, 10) || 0)}
-              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
+              className="w-full rounded border border-[#242433] bg-[#060609] px-3 py-2 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
             />
           </div>
           <div className="lg:col-span-2">

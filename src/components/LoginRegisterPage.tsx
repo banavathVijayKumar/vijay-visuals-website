@@ -27,7 +27,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   }, [loading, authOpen, isPlatformOwner, onNavigate]);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
+    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col items-center justify-center py-20 px-4 sm:px-6">
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <button
@@ -49,7 +49,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8 shadow-[0_0_30px_rgba(212,175,55,0.15)]">
+        <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8 shadow-[0_0_30px_rgba(212,175,55,0.15)]">
           <AuthModal
             isOpen={authOpen}
             initialMode={authMode}
@@ -60,7 +60,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           />
         </div>
 
-        <div className="mt-8 rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
+        <div className="mt-8 rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
           <h3 className="text-sm font-bold text-white mb-4">Why Create an Account?</h3>
           <ul className="space-y-3 text-sm text-[#B8B8C8]">
             <li className="flex items-start gap-2">
@@ -92,7 +92,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           <button
             type="button"
             onClick={() => { setAuthMode('register_bo'); setAuthOpen(true); }}
-            className="w-full py-2.5 rounded-lg border border-[#D4AF37]/30 bg-[#0A0A0F] text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
+            className="w-full py-2.5 rounded-lg border border-[#D4AF37]/30 bg-white text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-gray-900 transition-colors"
           >
             Register as Business Owner
           </button>

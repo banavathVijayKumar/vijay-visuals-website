@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { apiFetch } from '../lib/api';
-import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPricing';
+import { formatInr } from '../lib/customerPricing';
 
 export interface AddOnRecord {
   code: string;
@@ -27,6 +27,7 @@ export interface AddOnRecord {
   features: string[];
   thirdPartyDisclosure: string;
   active: boolean;
+  description?: string;
 }
 
 interface AddOnCatalogueProps {
@@ -35,13 +36,21 @@ interface AddOnCatalogueProps {
   onAddOnSelect?: (addOn: AddOnRecord) => void;
   onNotify?: (msg: string) => void;
   showGst?: boolean;
+  gstPercent?: number;
 }
 
-const ADD_ON_CATEGORIES = [
-  { id: 'addon', label: 'Feature Add-Ons', icon: Sparkles },
-  { id: 'addon_ai', label: 'AI & Automation', icon: Star },
-  { id: 'addon_storage', label: 'Storage & Media', icon: Truck },
-] as const;
+interface AddOnCategory {
+  id: string;
+  label: string;
+  labelTe: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const ADD_ON_CATEGORIES: readonly AddOnCategory[] = [
+  { id: 'addon', label: 'Feature Add-Ons', labelTe: 'ఫీచర్ యాడ్-ఆన్లు', icon: Sparkles },
+  { id: 'addon_ai', label: 'AI & Automation', labelTe: 'AI & ఆటోమేషన్', icon: Star },
+  { id: 'addon_storage', label: 'Storage & Media', labelTe: 'స్టోరేజ్ & మీడియా', icon: Truck },
+];
 
 function translate(lang: Lang, en: string, te: string): string {
   return lang === 'te' ? te : en;
@@ -54,12 +63,146 @@ function billingCycleLabel(lang: Lang, cycle: string): string {
   return cycle;
 }
 
+function enrichAddOn(raw: { code: string; name: string; category: string; price_inr: number; is_active: number; description: string }): AddOnRecord {
+  const code = raw.code;
+  const category = raw.category;
+  const priceInr = raw.price_inr;
+
+  // Default values based on add-on code/category
+  const defaults: Record<string, Partial<AddOnRecord>> = {
+    'addon-premium-template': {
+      billingCycle: 'one_time',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Access to one additional premium template', 'Full template customization', 'No extra template price'],
+      thirdPartyDisclosure: 'Template access subject to platform availability.',
+    },
+    'addon-branded-pwa': {
+      billingCycle: 'yearly',
+      includesPwa: true,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Installable PWA with custom branding', 'Offline-capable web app', 'Push notifications (where supported)'],
+      thirdPartyDisclosure: 'PWA features depend on browser support. Not a native app store listing.',
+    },
+    'addon-booking': {
+      billingCycle: 'yearly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Appointment booking calendar', 'Slot management', 'Customer notifications'],
+      thirdPartyDisclosure: 'Booking engine is platform-native. No third-party calendar sync included.',
+    },
+    'addon-delivery': {
+      billingCycle: 'yearly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Delivery zone management', 'Driver assignment', 'Order tracking'],
+      thirdPartyDisclosure: 'Delivery management is platform-native. Courier API integrations require separate add-on.',
+    },
+    'addon-whatsapp-setup': {
+      billingCycle: 'one_time',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['WhatsApp Business API configuration', 'Template message setup', 'Opt-in flow integration'],
+      thirdPartyDisclosure: 'Requires customer Meta WhatsApp Business account. Meta per-conversation fees apply separately.',
+    },
+    'addon-multilang': {
+      billingCycle: 'yearly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Multi-language content management', 'Automatic hreflang tags', 'Language switcher component'],
+      thirdPartyDisclosure: 'Translation content provided by customer. AI translation not included.',
+    },
+    'addon-advanced-seo': {
+      billingCycle: 'yearly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Advanced schema markup', 'Sitemap customization', 'Meta tag optimization'],
+      thirdPartyDisclosure: 'SEO results not guaranteed. Search ranking depends on many factors.',
+    },
+    'addon-ai-content': {
+      billingCycle: 'monthly',
+      includesPwa: false,
+      aiCreditsIncluded: 1000,
+      storageGb: 0,
+      features: ['AI-generated product descriptions', 'Blog post suggestions', 'Meta description generation'],
+      thirdPartyDisclosure: 'Uses platform AI credits. Quality varies; human review recommended.',
+    },
+    'addon-crm': {
+      billingCycle: 'yearly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Customer database', 'Lead pipeline', 'Communication history'],
+      thirdPartyDisclosure: 'Platform-native CRM. No third-party CRM sync included.',
+    },
+    'addon-analytics': {
+      billingCycle: 'yearly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 0,
+      features: ['Custom event tracking', 'Funnel visualization', 'Exportable reports'],
+      thirdPartyDisclosure: 'Analytics data stored on platform. Google Analytics 4 connector available separately.',
+    },
+    'addon-ai-credits': {
+      billingCycle: 'monthly',
+      includesPwa: false,
+      aiCreditsIncluded: 5000,
+      storageGb: 0,
+      features: ['5,000 AI credits per month', 'Content generation', 'Image optimization'],
+      thirdPartyDisclosure: 'Credits expire monthly. Unused credits do not roll over.',
+    },
+    'addon-storage-50gb': {
+      billingCycle: 'monthly',
+      includesPwa: false,
+      aiCreditsIncluded: 0,
+      storageGb: 50,
+      features: ['50 GB additional media storage', 'Image/video hosting', 'CDN delivery'],
+      thirdPartyDisclosure: 'Storage shared across all customer websites. Fair use policy applies.',
+    },
+  };
+
+  const defaultValues = defaults[code] || {
+    billingCycle: category === 'addon_storage' ? 'monthly' : 'one_time',
+    includesPwa: false,
+    aiCreditsIncluded: 0,
+    storageGb: 0,
+    features: raw.description ? [raw.description] : ['Add-on service'],
+    thirdPartyDisclosure: '',
+  };
+
+  // Ensure all required fields have values
+  const result: AddOnRecord = {
+    code: raw.code,
+    name: raw.name,
+    category: raw.category,
+    priceInr: raw.price_inr,
+    active: Boolean(raw.is_active),
+    description: raw.description,
+    billingCycle: defaultValues.billingCycle ?? 'one_time',
+    includesPwa: defaultValues.includesPwa ?? false,
+    aiCreditsIncluded: defaultValues.aiCreditsIncluded ?? 0,
+    storageGb: defaultValues.storageGb ?? 0,
+    features: defaultValues.features ?? ['Add-on service'],
+    thirdPartyDisclosure: defaultValues.thirdPartyDisclosure ?? '',
+  };
+
+  return result;
+}
+
 export function AddOnCatalogue({
   lang = 'en',
   selectedTemplateId,
   onAddOnSelect,
   onNotify,
   showGst = true,
+  gstPercent = 18,
 }: AddOnCatalogueProps) {
   const t = getI18n(lang);
   const [addOns, setAddOns] = useState<AddOnRecord[]>([]);
@@ -70,13 +213,16 @@ export function AddOnCatalogue({
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ ok: boolean; addOns: AddOnRecord[] }>('/api/platform/pricing/addons')
+    apiFetch<{ ok: boolean; addOns: Array<{ code: string; name: string; category: string; price_inr: number; is_active: number; description: string }> }>('/api/platform/pricing/addons')
       .then((data) => {
         if (!active) return;
         if (data.ok && data.addOns) {
-          setAddOns(data.addOns.filter((a) => a.active));
+          const enriched = data.addOns
+            .filter((a) => a.is_active === 1)
+            .map(enrichAddOn);
+          setAddOns(enriched);
         } else {
-          setError('Failed to load add-ons');
+          setAddOns([]);
         }
         setLoading(false);
       })
@@ -161,9 +307,9 @@ export function AddOnCatalogue({
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D4AF37]" />
-          <h3 className="text-lg font-bold text-white">{translate(lang, 'Available Add-Ons', 'లಭ్యమైన యాడ్-ఆన్లు')}</h3>
+          <h3 className="text-lg font-bold text-white">{translate(lang, 'Available Add-Ons', 'లభ్యమైన యాడ్-ఆన్లు')}</h3>
         </div>
-        <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Optional enhancements for your website', 'మీ వెబ్‌సైట్‌కుఎంపిక సవరింపులు')}</span>
+        <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Optional enhancements for your website', 'మీ వెబ్‌సైట్‌కు ఎంపిక సవరింపులు')}</span>
       </div>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Add-on categories">
@@ -180,7 +326,7 @@ export function AddOnCatalogue({
             }`}
           >
             <cat.icon className="w-3.5 h-3.5" />
-            {translate(lang, cat.label, cat.label)}
+            {translate(lang, cat.label, cat.labelTe || cat.label)}
           </button>
         ))}
       </div>
@@ -193,17 +339,18 @@ export function AddOnCatalogue({
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {templateRelevantAddOns.map((addon) => (
-            <AddOnCard
-              key={addon.code}
-              addon={addon}
-              lang={lang}
-              selected={selectedAddOns.has(addon.code)}
-              onToggle={() => handleToggleAddOn(addon)}
-              onAddToCheckout={() => handleAddToCheckout(addon)}
-              showGst={showGst}
-            />
-          ))}
+            {templateRelevantAddOns.map((addon) => (
+              <AddOnCard
+                key={addon.code}
+                addon={addon}
+                lang={lang}
+                selected={selectedAddOns.has(addon.code)}
+                onToggle={() => handleToggleAddOn(addon)}
+                onAddToCheckout={() => handleAddToCheckout(addon)}
+                showGst={showGst}
+                gstPercent={gstPercent}
+              />
+            ))}
         </div>
       )}
 
@@ -228,7 +375,7 @@ export function AddOnCatalogue({
               return (
                 <span
                   key={code}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#08080A] border border-[#D4AF37]/30 text-[10px] font-medium text-[#ECC86A]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#D4AF37]/30 text-[10px] font-medium text-[#ECC86A]"
                 >
                   {addon.name}
                   <button
@@ -255,6 +402,7 @@ function AddOnCard({
   onToggle,
   onAddToCheckout,
   showGst,
+  gstPercent = 18,
 }: {
   addon: AddOnRecord;
   lang: Lang;
@@ -262,10 +410,11 @@ function AddOnCard({
   onToggle: () => void;
   onAddToCheckout: () => void;
   showGst: boolean;
+  gstPercent?: number;
 }) {
   const t = getI18n(lang);
   const basePrice = addon.priceInr;
-  const gstAmount = showGst ? Math.round((basePrice * 18) / 100) : 0;
+  const gstAmount = showGst ? Math.round((basePrice * gstPercent) / 100) : 0;
   const totalPrice = basePrice + gstAmount;
 
   return (
@@ -278,7 +427,7 @@ function AddOnCard({
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-[#1A1A24] flex items-center justify-center text-[#D4AF37]">
+          <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center text-[#D4AF37]">
             <Sparkles className="w-4 h-4" />
           </div>
           <div>
@@ -300,12 +449,12 @@ function AddOnCard({
 
       <div className="flex flex-wrap gap-1.5 mb-4">
         {addon.features.slice(0, 3).map((feature, i) => (
-          <span key={i} className="px-2 py-0.5 rounded bg-[#1A1A24] border border-[#242433] text-[9px] text-[#C5C5D6]">
+          <span key={i} className="px-2 py-0.5 rounded bg-gray-50 border border-[#242433] text-[9px] text-[#C5C5D6]">
             {feature}
           </span>
         ))}
         {addon.features.length > 3 && (
-          <span className="px-2 py-0.5 rounded bg-[#1A1A24] border border-[#242433] text-[9px] text-[#8E8EA2]">
+          <span className="px-2 py-0.5 rounded bg-gray-50 border border-[#242433] text-[9px] text-[#8E8EA2]">
             +{addon.features.length - 3} more
           </span>
         )}
@@ -320,7 +469,7 @@ function AddOnCard({
         </div>
         {showGst && (
           <div className="flex items-baseline justify-between gap-2 text-[10px] text-[#8E8EA2] mb-2">
-            <span>GST 18%</span>
+            <span>GST {gstPercent}%</span>
             <span className="text-[#C5C5D6]">+{formatInr(gstAmount)}</span>
           </div>
         )}
@@ -347,7 +496,7 @@ function AddOnCard({
             ) : (
               <>
                 <ShoppingCart className="w-3.5 h-3.5" />
-                {translate(lang, 'Add', 'కూട്ടు')}
+                {translate(lang, 'Add', 'కూటు')}
               </>
             )}
           </button>

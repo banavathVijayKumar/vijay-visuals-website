@@ -71,7 +71,7 @@ export function getProposalStatusBadge(p: any): { label: string; className: stri
   if (isExpired) {
     return {
       label: 'Expired',
-      className: 'bg-zinc-800 text-zinc-400 border-zinc-700',
+      className: 'bg-gray-50 text-zinc-400 border-gray-200',
     };
   }
 
@@ -683,7 +683,7 @@ export const ProposalManager: React.FC<ProposalManagerProps> = ({ onNotify, onOp
                             const val = Math.max(0, Number(e.target.value) || 0);
                             setFeatures((prev) => prev.map((item, i) => i === idx ? { ...item, individualValueInr: val } : item));
                           }}
-                          className="w-full rounded border border-[#2D2D42] bg-[#0A0A0F] p-1 text-right text-xs font-mono font-bold text-[#ECC86A]"
+                          className="w-full rounded border border-[#2D2D42] bg-white p-1 text-right text-xs font-mono font-bold text-[#ECC86A]"
                         />
                       </div>
                     </div>

@@ -128,7 +128,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold text-[#E8E8ED]">Seller Payout Account</h2>
+          <h2 className="text-xl font-bold text-gray-900">Seller Payout Account</h2>
           <p className="text-[#8E8EA2] text-sm">
             Set up your KYC and bank details to receive customer payouts directly via Razorpay.
           </p>
@@ -152,20 +152,20 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
       {account ? (
         <div className="bg-[#0E0E15] rounded-xl border border-[#252534] p-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-            <div className="p-4 rounded-lg border border-[#1A1A24] bg-[#08080A]/50">
+            <div className="p-4 rounded-lg border border-gray-200 bg-white/50">
               <div className="text-xs text-[#6B6B80] uppercase mb-1">KYC Status</div>
               <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold ${kycColor(account.kycStatus)}`}>
                 <CheckCircle className="w-3 h-3" />
                 {kycLabel(account.kycStatus)}
               </span>
             </div>
-            <div className="p-4 rounded-lg border border-[#1A1A24] bg-[#08080A]/50">
+            <div className="p-4 rounded-lg border border-gray-200 bg-white/50">
               <div className="text-xs text-[#6B6B80] uppercase mb-1">Platform Commission</div>
-              <div className="text-lg font-bold text-[#E8E8ED]">{account.platformCommissionPct}%</div>
+              <div className="text-lg font-bold text-gray-900">{account.platformCommissionPct}%</div>
             </div>
-            <div className="p-4 rounded-lg border border-[#1A1A24] bg-[#08080A]/50">
+            <div className="p-4 rounded-lg border border-gray-200 bg-white/50">
               <div className="text-xs text-[#6B6B80] uppercase mb-1">Settlement Hold</div>
-              <div className="text-lg font-bold text-[#E8E8ED]">{account.settlementHoldDays} days</div>
+              <div className="text-lg font-bold text-gray-900">{account.settlementHoldDays} days</div>
             </div>
           </div>
 
@@ -173,43 +173,43 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">Legal Business Name</div>
-                <div className="text-sm text-[#E8E8ED]">{account.legalBusinessName}</div>
+                <div className="text-sm text-gray-900">{account.legalBusinessName}</div>
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">PAN Number</div>
-                <div className="text-sm text-[#E8E8ED]">{account.panNumber}</div>
+                <div className="text-sm text-gray-900">{account.panNumber}</div>
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">GSTIN</div>
-                <div className="text-sm text-[#E8E8ED]">{account.gstin || 'Not provided'}</div>
+                <div className="text-sm text-gray-900">{account.gstin || 'Not provided'}</div>
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">Bank Account Holder</div>
-                <div className="text-sm text-[#E8E8ED]">{account.bankAccountHolder}</div>
+                <div className="text-sm text-gray-900">{account.bankAccountHolder}</div>
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">Bank Account</div>
-                <div className="text-sm text-[#E8E8ED]">•••• {account.bankAccountLast4}</div>
+                <div className="text-sm text-gray-900">•••• {account.bankAccountLast4}</div>
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">IFSC Code</div>
-                <div className="text-sm text-[#E8E8ED]">{account.ifscCode}</div>
+                <div className="text-sm text-gray-900">{account.ifscCode}</div>
               </div>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-xs text-[#6B6B80] uppercase mb-1">Razorpay Account</div>
-                <div className="text-sm text-[#E8E8ED]">{account.razorpayAccountId || 'Linked pending verification'}</div>
+                <div className="text-sm text-gray-900">{account.razorpayAccountId || 'Linked pending verification'}</div>
               </div>
             </div>
           </div>
@@ -222,7 +222,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
         </div>
       ) : (
         <div className="bg-[#0E0E15] rounded-xl border border-[#252534] p-6 text-center">
-            <div className="w-12 h-12 rounded-full bg-[#08080A]/50 border border-[#1A1A24] flex items-center justify-center mx-auto mb-4 text-[#6B6B80]">
+            <div className="w-12 h-12 rounded-full bg-white/50 border border-gray-200 flex items-center justify-center mx-auto mb-4 text-[#6B6B80]">
               <User className="w-6 h-6" />
             </div>
           <h3 className="text-white font-semibold mb-2">No payout account set up</h3>
@@ -243,8 +243,8 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpenForm(false)} />
           <div className="relative w-full max-w-md bg-[#0E0E15] rounded-xl border border-[#252534] p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-[#E8E8ED]">Set Up Payout Account</h3>
-              <button onClick={() => setOpenForm(false)} className="rounded p-2 hover:bg-[#1A1A24] text-[#8E8EA2] hover:text-[#E8E8ED]">
+              <h3 className="text-lg font-bold text-gray-900">Set Up Payout Account</h3>
+              <button onClick={() => setOpenForm(false)} className="rounded p-2 hover:bg-gray-50 text-[#8E8EA2] hover:text-gray-900">
                 <span className="sr-only">Close</span>
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
@@ -253,7 +253,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
               <div>
                 <label className="block text-xs text-[#6B6B80] uppercase mb-1">Legal Business Name</label>
                 <input
-                  className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                  className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                   value={formData.legalBusinessName}
                   onChange={(e) => setFormData({ ...formData, legalBusinessName: e.target.value })}
                   required
@@ -263,7 +263,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
                 <div>
                   <label className="block text-xs text-[#6B6B80] uppercase mb-1">PAN Number</label>
                   <input
-                    className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                    className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                     value={formData.panNumber}
                     onChange={(e) => setFormData({ ...formData, panNumber: e.target.value })}
                     required
@@ -272,7 +272,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
                 <div>
                   <label className="block text-xs text-[#6B6B80] uppercase mb-1">GSTIN</label>
                   <input
-                    className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                    className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                     value={formData.gstin}
                     onChange={(e) => setFormData({ ...formData, gstin: e.target.value })}
                   />
@@ -281,7 +281,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
               <div>
                 <label className="block text-xs text-[#6B6B80] uppercase mb-1">Bank Account Holder Name</label>
                 <input
-                  className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                  className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                   value={formData.bankAccountHolder}
                   onChange={(e) => setFormData({ ...formData, bankAccountHolder: e.target.value })}
                   required
@@ -290,7 +290,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
               <div>
                 <label className="block text-xs text-[#6B6B80] uppercase mb-1">Bank Account Number</label>
                 <input
-                  className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                  className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                   value={formData.bankAccountNumber}
                   onChange={(e) => setFormData({ ...formData, bankAccountNumber: e.target.value })}
                   required
@@ -299,13 +299,13 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
               <div>
                 <label className="block text-xs text-[#6B6B80] uppercase mb-1">IFSC Code</label>
                 <input
-                  className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                  className="w-full px-3 py-2 rounded bg-white border border-gray-200 text-gray-900 focus:border-[#D4AF37] outline-none"
                   value={formData.ifscCode}
                   onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value })}
                   required
                 />
               </div>
-              <div className="pt-4 border-t border-[#1A1A24]">
+              <div className="pt-4 border-t border-gray-200">
                 <p className="text-xs text-[#6B6B80] mb-3">
                   Payouts are processed via Razorpay Test Mode in Preview. Live payouts require Owner approval.
                 </p>
@@ -313,7 +313,7 @@ export function SellerGateway({ lang = 'en', websiteId }: SellerGatewayProps) {
                   <button
                     type="button"
                     onClick={() => setOpenForm(false)}
-                    className="px-4 py-2 rounded bg-[#1A1A24] text-[#8E8EA2] hover:text-[#E8E8ED] transition-colors"
+                    className="px-4 py-2 rounded bg-gray-50 text-[#8E8EA2] hover:text-gray-900 transition-colors"
                   >
                     Cancel
                   </button>
