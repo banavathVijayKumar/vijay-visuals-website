@@ -903,8 +903,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       // Map known error categories to safe, user-friendly messages.
       const safeError = classifyAuthError(err);
       setError(safeError.message);
-      if (safeError.log && typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') {
-        console.error('[AuthModal] Sign-in failed:', safeError.log);
+      if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') {
+        const errKeys = err && typeof err === 'object' ? Object.keys(err) : typeof err;
+        console.error(
+          '[AuthModal] Sign-in failed:',
+          safeError.log || 'no-log',
+          '| keys:',
+          errKeys,
+          '| type:',
+          typeof err
+        );
       }
     } finally {
       setBusy(false);
