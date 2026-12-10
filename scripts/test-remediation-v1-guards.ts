@@ -42,7 +42,7 @@ check('RV1-01 owner PII fallbacks are absent from every payment/contact path', (
 });
 
 check('RV1-02 create-order requires verified email and Owner test-mode readiness', () => {
-  assert.match(createOrder, /import \{ requireVerifiedEmail \} from '\.\.\/_auth'/);
+  assert.match(createOrder, /import \{[^}]*\brequireVerifiedEmail\b[^}]*\} from '\.\.\/_auth'/);
   assert.match(createOrder, /const auth = await requireVerifiedEmail\(context\.request, context\.env\);/);
   assert.match(createOrder, /getPaymentReadiness\(context\.env\)\.readyForTestPayments/);
   assert.doesNotMatch(createOrder, /CASHFREE_/);
@@ -103,7 +103,8 @@ const checkoutUiFiles = [
   'src/components/WebsiteBuilder.tsx',
   'src/components/DashboardsHub.tsx',
   'src/components/OwnerOperationsSuite.tsx',
-  'src/components/TemplateMarketplace.tsx',
+  // TemplateMarketplace intentionally hands off to TemplateSalesPage, which
+  // owns the Razorpay Test checkout. It must not mount a second checkout.
 ] as const;
 check('RV1-08 UI gates activation state and never claims payment alone is success', () => {
   const razorpayCheckout = source('src/components/RazorpayTestCheckout.tsx');
@@ -116,7 +117,10 @@ check('RV1-08 UI gates activation state and never claims payment alone is succes
   const storefront = source('src/components/StorefrontView.tsx');
   assert.match(storefront, /Seller-owned online checkout is disabled/);
   const purchaseGuide = source('src/components/PackagePurchaseGuide.tsx');
-  assert.match(purchaseGuide, /refundPolicyApproved/);
+  // Checkout readiness is fetched from the shared readiness endpoint; the
+  // Owner-policy disclosure is centralised in packageCheckoutDisclosure.
+  assert.match(purchaseGuide, /paymentReadiness\.testReady/);
+  assert.match(purchaseGuide, /PACKAGE_CHECKOUT_BLOCKED_NOTICE/);
 });
 
 const adminRole = source('functions/api/admin/users/[id]/role.ts');

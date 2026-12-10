@@ -636,7 +636,7 @@ export function PremiumHomepage({
               <h4 className="text-white font-semibold text-sm mb-4">Customer</h4>
               <ul className="space-y-2 text-xs text-[#B8B8C8]">
                 <li><a href="/my-account" className="hover:text-[#ECC86A] transition-colors">My Account</a></li>
-                <li><a href="#" className="hover:text-[#ECC86A] transition-colors">Customer Dashboard</a></li>
+                <li><a href="/customer-dashboard" className="hover:text-[#ECC86A] transition-colors">Customer Dashboard</a></li>
                 <li><a href="#" className="hover:text-[#ECC86A] transition-colors">Support</a></li>
               </ul>
             </div>

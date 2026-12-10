@@ -84,7 +84,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
 
         <div className="mt-6 text-center">
           <p className="text-xs text-[#6B6B84]">
-            Both email OTP and SMS OTP verification are required before checkout.
+            Email OTP verification is required before checkout.
           </p>
         </div>
 
@@ -97,7 +97,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
             Register as Business Owner
           </button>
           <p className="text-[10px] text-[#6B6B84] mt-1">
-            Requires dual email + mobile verification. Account activated only after both OTPs are verified.
+            Requires email verification. Account activated only after OTP is verified.
           </p>
         </div>
       </div>

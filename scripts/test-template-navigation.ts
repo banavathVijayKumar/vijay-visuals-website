@@ -165,6 +165,21 @@ test('TemplateMarketplace Buy Now button is not disabled by default', () => {
   assertContains(src, 'navigateToTemplateSales(template.id)', 'Buy Now calls navigateToTemplateSales');
 });
 
+test('TemplateMarketplace premium detail and purchase modals use the catalogue slug', () => {
+  const src = readSrc('src/components/TemplateMarketplace.tsx');
+  // Premium cards carry the plan code in `id` (tpl-*) and the catalogue slug in
+  // `templateId`; the modals resolve TEMPLATES_DATA by slug, so the state must
+  // receive the slug or the modals never open.
+  assertContains(src, 'setDetailTemplateId(template.templateId);', 'detail state uses slug');
+  assertContains(src, 'setPurchaseTemplateId(template.templateId);', 'purchase state uses slug');
+  assertContains(
+    src,
+    "template.type === 'premium' && template.templateId === detailTemplateId",
+    'detail index resolves the premium slug'
+  );
+  assertContains(src, 'setDetailTemplateId(nextTemplate.templateId || nextTemplate.id);', 'stepper uses slug');
+});
+
 test('TemplateMarketplace category filter buttons are functional', () => {
   const src = readSrc('src/components/TemplateMarketplace.tsx');
   assertContains(src, 'onClick={() => setCategory(item.id)}', 'category filter onClick');
@@ -211,10 +226,12 @@ test('TemplateSalesPage uses displayPrice/displayTotal for rendering', () => {
   assertContains(src, 'formatMoney(displayTotal)', 'renders displayTotal');
 });
 
-test('TemplateSalesPage keeps GST_PERCENT as fallback constant', () => {
+test('TemplateSalesPage uses server GST and never invents client-side GST', () => {
   const src = readSrc('src/components/TemplateSalesPage.tsx');
-  assertContains(src, 'const GST_PERCENT = 18;', 'GST_PERCENT fallback exists');
-  assertContains(src, 'templateGstPercent !== null ? templateGstPercent : GST_PERCENT', 'uses server GST with fallback');
+  // The platform is GST-unregistered until the server reports otherwise, so the
+  // pre-load fallback must be 0% rather than a hard-coded 18%.
+  assertContains(src, 'templateGstPercent !== null ? templateGstPercent : 0', 'uses server GST with 0% fallback');
+  assertContains(src, 'const gstAmount = Math.round((basePrice * 0) / 100);', 'no client-invented GST amount');
 });
 
 // ---------------------------------------------------------------------------

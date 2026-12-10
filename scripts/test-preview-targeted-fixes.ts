@@ -174,10 +174,14 @@ await test('static rewrites cover both slash forms and client router accepts bot
   assert.match(redirects, /^\/builder\/\s+\/index\.html\s+200$/m);
 
   const app = read('src/App.tsx');
-  assert.match(app, /pathname\.startsWith\('\/demo-builder'\)/);
-  assert.match(app, /pathname\.startsWith\('\/demo'\)/);
-  assert.match(app, /pathname\.startsWith\('\/dashboards'\)/);
-  assert.match(app, /pathname\.startsWith\('\/builder'\)/);
+  // The router normalizes trailing slashes into `normalizedPath` before matching
+  // these shell routes, so accept either the raw or normalized variable.
+  const shellRoute = (route: string) =>
+    new RegExp(`(?:normalizedPath|pathname)\\.startsWith\\('${route}'\\)`);
+  assert.match(app, shellRoute('/demo-builder'));
+  assert.match(app, shellRoute('/demo'));
+  assert.match(app, shellRoute('/dashboards'));
+  assert.match(app, shellRoute('/builder'));
 });
 
 await test('direct-shell branch allows only public SPA routes and excludes API/storefront paths', () => {

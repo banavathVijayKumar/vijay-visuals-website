@@ -510,7 +510,7 @@ function PlatformShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#08080A] text-[#E8E8ED] flex flex-col overflow-x-hidden w-full">
+    <div className="min-h-screen bg-white text-gray-900 flex flex-col overflow-x-hidden w-full">
       {mapsQuotaExceeded && !isPublicTenantHost && (
         <div
           role="alert"
@@ -571,7 +571,7 @@ function PlatformShell() {
                     aria-label="Select display currency"
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                    className="min-h-11 rounded border border-[#252534] bg-[#0E0E15] px-2 py-1 text-[11px] sm:text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none max-w-[110px] sm:max-w-none"
+                    className="min-h-11 rounded border border-[#252534] bg-[#0E0E15] px-2 py-1 text-[11px] sm:text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none max-w-[110px] sm:max-w-none"
                   >
                     {GLOBAL_CURRENCIES.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -630,7 +630,7 @@ function PlatformShell() {
 
         {activeView === 'templates' && (
           <ErrorBoundary sectionName="All Templates">
-            <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+            <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
               <TemplateMarketplace
                 plans={plans}
                 lang={lang}

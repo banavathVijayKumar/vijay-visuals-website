@@ -30,12 +30,12 @@ interface PolicyPage {
   pending: string[];
 }
 
-export const DRAFT_POLICY_STATUS = 'Policy status: Approved — Preview';
+export const DRAFT_POLICY_STATUS = 'Policy status: Draft — pending Owner approval';
 
-/** Owner-approved refund and cancellation policy for Preview use. */
+/** Draft refund and cancellation policy published for Preview review only. */
 const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
   title: 'Refund, Cancellation & Payment Policy',
-  summary: 'Owner-approved refund and cancellation terms for Preview.',
+  summary: 'Draft refund and cancellation terms published for Preview review.',
   sections: [
     {
       heading: '1. Before Work Begins',
@@ -47,7 +47,8 @@ const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
     {
       heading: '2. After Work Begins',
       points: [
-        'Once website setup, customization, content entry, or other agreed services have started, cancellation requests will be reviewed based on work already completed.',
+        'Once design, customization or development work has started, the refund will be assessed based on the work completed, costs incurred and applicable law.',
+        'Cancellation requests after website setup, content entry or other agreed services have started will be reviewed based on work already completed.',
         'Any eligible refund will account for services already delivered and non-recoverable costs.',
       ],
     },
@@ -63,7 +64,8 @@ const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
       heading: '4. Failed or Duplicate Payments',
       points: [
         'If payment is deducted but the order is not confirmed, or if the same order is charged more than once, customers can contact support.',
-        'Verified duplicate or failed-payment charges will be refunded.',
+        'Verified duplicate payments will be refunded.',
+        'Failed payments that were deducted will be investigated and corrected.',
       ],
     },
     {
@@ -78,6 +80,7 @@ const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
       heading: '6. Refund Processing Timeline',
       points: [
         'Approved refunds will be initiated within 5–7 business days after approval.',
+        'No refund will be marked successful until it is confirmed by the payment provider.',
         'The actual time for the amount to appear in the customer account depends on the bank, card issuer, UPI provider, or payment provider.',
       ],
     },
@@ -94,6 +97,7 @@ const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
       points: [
         "Nothing in this policy limits any customer's rights under applicable Indian consumer protection laws or other applicable laws.",
         'All refund requests will be reviewed fairly and communicated to the customer.',
+        'This is a proposed policy. It becomes effective only after Owner approval and legal review where required.',
       ],
     },
   ],

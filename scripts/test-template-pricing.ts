@@ -225,20 +225,26 @@ async function run(): Promise<void> {
     const res = await getTemplates(OWNER);
     assert.equal(res.status, 200);
     const data = await json<{ templates: any[]; category?: string; billingCycle?: string }>(res);
-    assert.equal(data.templates.length, 36);
-    assert.equal(new Set(data.templates.map((row) => row.code)).size, 36);
+    // 36 purchasable templates + 1 inactive portfolio (tpl-premium-portfolio-37)
+    assert.equal(data.templates.length, 37);
+    assert.equal(new Set(data.templates.map((row) => row.code)).size, 37);
     assert.ok(data.templates.every((row) => String(row.code).startsWith('tpl-')));
     assert.equal(data.category, 'template');
     assert.equal(data.billingCycle, 'one_time');
   });
 
-  await it('all 36 rows start inactive and zero price', async () => {
+  await it('all 36 purchasable rows start inactive and zero price; portfolio has price but inactive', async () => {
     const data = await json<{ templates: any[] }>(await getTemplates(OWNER));
-    assert.ok(data.templates.every((row) => row.active === false));
-    assert.ok(data.templates.every((row) => row.priceInr === 0));
-    assert.ok(data.templates.every((row) => Array.isArray(row.included) && row.included.length > 0));
-    assert.ok(data.templates.every((row) => Array.isArray(row.excluded) && row.excluded.length > 0));
-    assert.ok(data.templates.every((row) => typeof row.maintenanceTerms === 'string'));
+    const purchasable = data.templates.filter((row) => row.code !== 'tpl-premium-portfolio-37');
+    const portfolio = data.templates.find((row) => row.code === 'tpl-premium-portfolio-37');
+    assert.ok(portfolio, 'Portfolio template should exist');
+    assert.equal(portfolio.active, false);
+    assert.equal(portfolio.priceInr, 2999);
+    assert.ok(purchasable.every((row) => row.active === false));
+    assert.ok(purchasable.every((row) => row.priceInr === 0));
+    assert.ok(purchasable.every((row) => Array.isArray(row.included) && row.included.length > 0));
+    assert.ok(purchasable.every((row) => Array.isArray(row.excluded) && row.excluded.length > 0));
+    assert.ok(purchasable.every((row) => typeof row.maintenanceTerms === 'string'));
   });
 
   await it('Super Admin GET is denied with HTTP 403', async () => {

@@ -1,8 +1,8 @@
 // ============================================================================
 // VIJAY VISUALS — PREVIEW-ONLY GMAIL OAUTH DELIVERY ADAPTER
 // Uses a dedicated Gmail sender. Sending uses the narrow `gmail.send` scope.
-// Sender identity verification uses the read-only `gmail.metadata` scope
-// (required by Gmail API users.getProfile); no mailbox content is ever read.
+// Sender identity verification uses the non-sensitive `userinfo.email` scope
+// via Google's OIDC userinfo endpoint; no mailbox content is ever read.
 // ZERO secrets, OTP codes, or email bodies are logged.
 // ============================================================================
 
@@ -10,12 +10,12 @@ import { CloudflareEnv, D1Database, isValidEmailAddress, sanitizeText } from './
 
 /** The only scope used to send mail. */
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
-/** Read-only metadata scope used exclusively for users.getProfile sender verification. */
-export const GMAIL_PROFILE_SCOPE = 'https://www.googleapis.com/auth/gmail.metadata';
+/** Non-sensitive identity scope used exclusively to confirm the authenticated sender. */
+export const USERINFO_EMAIL_SCOPE = 'https://www.googleapis.com/auth/userinfo.email';
 
 const GMAIL_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const GMAIL_SEND_ENDPOINT = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
-const GMAIL_PROFILE_ENDPOINT = 'https://gmail.googleapis.com/gmail/v1/users/me/profile';
+const GOOGLE_USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const PREVIEW_SENDER_NAME = 'Vijay Visuals Preview';
 
 const GMAIL_PROVIDER_CACHE_TABLE = 'gmail_provider_health_checks';
@@ -111,7 +111,7 @@ function describeGmailOAuthFailure(failure: GmailOAuthFailure): string {
     case 'unauthorized_client':
       return 'Gmail OAuth client is not authorized for this grant (unauthorized_client).';
     case 'invalid_scope':
-      return 'Gmail OAuth scope was rejected (invalid_scope); the token must grant gmail.send and gmail.metadata.';
+      return 'Gmail OAuth scope was rejected (invalid_scope); the token must grant gmail.send and userinfo.email.';
     case 'access_denied':
       return 'Gmail OAuth access was denied (access_denied).';
     case 'invalid_request':
@@ -325,7 +325,7 @@ async function exchangeRefreshToken(config: GmailOAuthConfig): Promise<AccessTok
         client_secret: config.clientSecret,
         refresh_token: config.refreshToken,
         grant_type: 'refresh_token',
-        scope: `${GMAIL_SEND_SCOPE} ${GMAIL_PROFILE_SCOPE}`,
+        scope: `${GMAIL_SEND_SCOPE} ${USERINFO_EMAIL_SCOPE}`,
       }).toString(),
     });
 
@@ -359,7 +359,7 @@ async function exchangeRefreshToken(config: GmailOAuthConfig): Promise<AccessTok
   }
 }
 
-interface GmailProfileResult {
+interface GoogleUserInfoResult {
   ok: boolean;
   email?: string;
   failure?: GmailOAuthFailure;
@@ -368,21 +368,26 @@ interface GmailProfileResult {
 }
 
 /**
- * Reads only the authenticated account's email address via users.getProfile.
- * Requires the read-only gmail.metadata scope. No message content is read.
+ * Reads only the authenticated account's verified email address via Google's
+ * OIDC userinfo endpoint. Requires the non-sensitive `userinfo.email` scope.
+ * No mailbox content is read.
  */
-async function fetchGmailProfile(accessToken: string): Promise<GmailProfileResult> {
+async function fetchGoogleUserInfo(accessToken: string): Promise<GoogleUserInfoResult> {
   try {
-    const res = await fetch(GMAIL_PROFILE_ENDPOINT, {
+    const res = await fetch(GOOGLE_USERINFO_ENDPOINT, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const data = (await res.json().catch(() => null)) as {
-      emailAddress?: unknown;
+      email?: unknown;
+      email_verified?: unknown;
       error?: { status?: unknown; message?: unknown; errors?: Array<{ reason?: unknown }> };
     } | null;
 
-    if (res.ok && typeof data?.emailAddress === 'string' && data.emailAddress.trim()) {
-      return { ok: true, email: data.emailAddress.trim().toLowerCase(), httpStatus: res.status };
+    const email = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : '';
+    // Strict: only a genuine boolean true counts as verified. Missing, null,
+    // false, strings such as "true", and any other non-boolean value fail closed.
+    if (res.ok && email && data?.email_verified === true) {
+      return { ok: true, email, httpStatus: res.status };
     }
 
     return {
@@ -392,7 +397,7 @@ async function fetchGmailProfile(accessToken: string): Promise<GmailProfileResul
       errorDescription: sanitizeProviderText(
         data?.error?.message ||
           data?.error?.errors?.[0]?.reason ||
-          (res.status === 403 ? 'Gmail profile scope unavailable.' : 'Gmail profile request failed.')
+          (res.status === 403 ? 'Google userinfo scope unavailable.' : 'Google userinfo request failed.')
       ),
     };
   } catch {
@@ -471,25 +476,25 @@ export async function sendGmailOAuthMessage(
 
   // Fail closed when the authenticated account cannot be verified: never send
   // OTP mail from an identity other than the configured sender.
-  const profile = await fetchGmailProfile(accessToken.token);
-  if (!profile.ok || !profile.email) {
-    const failure = profile.failure || 'sender_verification_unavailable';
+  const userInfo = await fetchGoogleUserInfo(accessToken.token);
+  if (!userInfo.ok || !userInfo.email) {
+    const failure = userInfo.failure || 'sender_verification_unavailable';
     return {
       ok: false,
-      error: buildFailureDetail(describeGmailOAuthFailure(failure), profile.errorDescription, diagnostics),
+      error: buildFailureDetail(describeGmailOAuthFailure(failure), userInfo.errorDescription, diagnostics),
       failure,
-      httpStatus: profile.httpStatus,
-      errorDescription: profile.errorDescription,
+      httpStatus: userInfo.httpStatus,
+      errorDescription: userInfo.errorDescription,
       diagnostics,
       senderVerified: false,
     };
   }
-  if (profile.email !== config.senderEmail) {
+  if (userInfo.email !== config.senderEmail) {
     return {
       ok: false,
       error: buildFailureDetail(describeGmailOAuthFailure('sender_mismatch'), undefined, diagnostics),
       failure: 'sender_mismatch',
-      httpStatus: profile.httpStatus,
+      httpStatus: userInfo.httpStatus,
       diagnostics,
       senderVerified: false,
     };
@@ -685,29 +690,29 @@ async function runGmailProviderCheck(
     };
   }
 
-  const profile = await fetchGmailProfile(exchange.token);
-  if (!profile.ok || !profile.email) {
+  const userInfo = await fetchGoogleUserInfo(exchange.token);
+  if (!userInfo.ok || !userInfo.email) {
     return {
       configured: true,
       ok: false,
       senderVerified: false,
-      failure: profile.failure || 'sender_verification_unavailable',
-      httpStatus: profile.httpStatus,
-      errorDescription: profile.errorDescription,
+      failure: userInfo.failure || 'sender_verification_unavailable',
+      httpStatus: userInfo.httpStatus,
+      errorDescription: userInfo.errorDescription,
       tokenShape: meta.tokenShape,
       checkedAt: meta.checkedAt,
       cached: false,
     };
   }
 
-  const senderVerified = profile.email === config.senderEmail;
+  const senderVerified = userInfo.email === config.senderEmail;
   return {
     configured: true,
     ok: senderVerified,
     senderVerified,
     failure: senderVerified ? undefined : 'sender_mismatch',
-    httpStatus: profile.httpStatus,
-    errorDescription: senderVerified ? undefined : 'Authenticated Gmail profile does not match configured sender.',
+    httpStatus: userInfo.httpStatus,
+    errorDescription: senderVerified ? undefined : 'Authenticated Google account does not match configured sender.',
     tokenShape: meta.tokenShape,
     checkedAt: meta.checkedAt,
     cached: false,

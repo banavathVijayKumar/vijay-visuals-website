@@ -23,7 +23,7 @@ import { PackagePurchaseGuide } from './PackagePurchaseGuide';
 import { DEMO_STORE_TEMPLATE_MAP } from '../lib/templateTransfer';
 import { TEMPLATE_CLAIM_DISCLOSURE, TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getAuthAccessToken } from '../lib/api';
 import {
   TEMPLATE_PURCHASE_DETAILS,
   TEMPLATE_PURCHASE_EXCLUSIONS,
@@ -394,13 +394,14 @@ const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
           </div>
           <button
             type="button"
+            data-testid="template-detail-open"
             onClick={() => {
               if (isOwned) {
                 onNotify('You already own this template. It is available in your dashboard.');
                 return;
               }
-              setDetailTemplateId(template.id);
-              setPurchaseTemplateId(template.id);
+              setDetailTemplateId(template.templateId);
+              setPurchaseTemplateId(template.templateId);
             }}
             className={`w-full text-center text-[11px] ${
               isOwned
@@ -458,14 +459,26 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
       sessionStorage.removeItem('vv_marketplace_category');
       sessionStorage.removeItem('vv_marketplace_template');
     } catch {}
-    apiFetch<{ ok: boolean; ownedPlanCodes: string[]; count: number }>(
-      '/api/customer/template-purchases',
-      { method: 'GET' }
-    )
-      .then((data) => {
-        if (!active || !data.ok) return;
-        setOwnedTemplatePlanCodes(new Set(data.ownedPlanCodes || []));
-        setOwnedTemplatesLoaded(true);
+    // Only signed-in customers can own template purchases. Skip the call for
+    // anonymous visitors so the public marketplace does not emit a 401.
+    getAuthAccessToken()
+      .then((token) => {
+        if (!active || !token) {
+          if (active) setOwnedTemplatesLoaded(true);
+          return;
+        }
+        return apiFetch<{ ok: boolean; ownedPlanCodes: string[]; count: number }>(
+          '/api/customer/template-purchases',
+          { method: 'GET' }
+        )
+          .then((data) => {
+            if (!active || !data.ok) return;
+            setOwnedTemplatePlanCodes(new Set(data.ownedPlanCodes || []));
+            setOwnedTemplatesLoaded(true);
+          })
+          .catch(() => {
+            setOwnedTemplatesLoaded(true);
+          });
       })
       .catch(() => {
         setOwnedTemplatesLoaded(true);
@@ -506,8 +519,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           setPremiumTemplates(templatePlans);
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
+        console.error('[TemplateMarketplace] fetch failed:', err?.message || err);
         setTemplatesError('Failed to load templates. Please try again.');
       })
       .finally(() => {
@@ -567,13 +581,22 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
     ? TEMPLATES_DATA.find((template) => template.id === detailTemplateId) || null
     : null;
   const detailVisual = detailTemplate ? getTemplateVisual(detailTemplate.id) : null;
+  // Match the detail state against the template slug. Premium cards carry the
+  // plan code in `id` (tpl-*) and the catalogue slug in `templateId`, so prefer
+  // the premium entry before falling back to any catalogue entry.
   const detailIndex = detailTemplateId
-    ? filteredTemplates.findIndex((template) => template.id === detailTemplateId)
+    ? (() => {
+        const premiumIndex = filteredTemplates.findIndex(
+          (template) => template.type === 'premium' && template.templateId === detailTemplateId
+        );
+        if (premiumIndex >= 0) return premiumIndex;
+        return filteredTemplates.findIndex((template) => (template.templateId || template.id) === detailTemplateId);
+      })()
     : -1;
   const stepDetail = (step: number) => {
     if (detailIndex < 0) return;
     const nextTemplate = filteredTemplates[detailIndex + step];
-    if (nextTemplate) setDetailTemplateId(nextTemplate.id);
+    if (nextTemplate) setDetailTemplateId(nextTemplate.templateId || nextTemplate.id);
   };
   const purchaseTemplate = purchaseTemplateId
     ? TEMPLATES_DATA.find((template) => template.id === purchaseTemplateId) || null

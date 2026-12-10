@@ -88,12 +88,15 @@ async function main() {
   }
   pass(`Applied all ${migrationFiles.length} local D1 migrations cleanly`);
 
-  // Verify 36 standard tpl-* invariant is untouched
+  // Verify the standard tpl-* catalogue is intact: 36 original templates plus
+  // the additive 37th Premium Portfolio template seeded by migration
+  // 0050_premium_portfolio_37.sql (tpl-premium-portfolio-37, inactive pending
+  // explicit Owner activation). All 37 rows must be preserved.
   const tplCount = sqlite
     .prepare(`SELECT COUNT(*) AS c FROM subscription_plans WHERE code LIKE 'tpl-%'`)
     .get() as { c: number };
-  assert.equal(tplCount.c, 36, 'Standard tpl-* catalogue must remain exactly 36 rows');
-  pass('Verified 36 standard template SKU invariant preserved alongside standalone CineBharat SKU');
+  assert.equal(tplCount.c, 37, 'Standard tpl-* catalogue must contain the 36 original rows plus the 37th Premium Portfolio row');
+  pass('Verified 36 standard template SKUs preserved alongside the additive 37th Premium Portfolio template and standalone CineBharat SKU');
 
   // Seed mock identities (Owner, Super Admin, Customer A, Customer B, News Writer Staff, Audience Reviewer)
   const USERS: Record<

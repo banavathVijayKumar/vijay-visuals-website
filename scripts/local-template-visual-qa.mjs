@@ -1,15 +1,21 @@
-// Local-only visual QA harness for all 36 template detail previews.
-// Drives a local headless Chrome over CDP. No deploy, DB write, payment, login or external action.
+// Visual QA harness for all 36 template detail previews.
+// Drives a local headless Chrome over CDP against the deployed Preview by
+// default (read-only). No deploy, DB write, payment, login or external action.
+// Override the target with QA_BASE_URL and the viewport list with QA_WIDTHS.
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getTemplateVisual } from '../src/lib/templateVisuals.ts';
 
-const BASE_URL = process.env.QA_BASE_URL || 'http://127.0.0.1:3000/marketplace';
+const PREVIEW_MARKETPLACE = 'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev/marketplace';
+const BASE_URL = process.env.QA_BASE_URL || PREVIEW_MARKETPLACE;
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const PORT = Number(process.env.QA_CDP_PORT || 9333);
-const WIDTHS = [360, 375, 390, 768, 1280];
+const WIDTHS = (process.env.QA_WIDTHS || '360,375,390,768,1280')
+  .split(',')
+  .map((value) => Number(value.trim()))
+  .filter((value) => Number.isFinite(value) && value > 0);
 const HEIGHT = 900;
 const ROOT = process.cwd();
 const OUT_DIR = path.join(ROOT, 'reports', 'visual-evidence');
@@ -147,16 +153,26 @@ async function openTemplate(cdp, name, id) {
   return evaluate(cdp, `(() => {
     const name = ${JSON.stringify(name)};
     const id = ${JSON.stringify(id)};
-    const card = Array.from(document.querySelectorAll('article')).find((node) =>
+    const cards = Array.from(document.querySelectorAll('article')).filter((node) =>
       node.querySelector('h2')?.textContent?.trim() === name ||
-      node.querySelector('[data-template-id]')?.getAttribute('data-template-id') === id
+      node.querySelector('[data-template-id]')?.getAttribute('data-template-id') === id ||
+      (node.querySelector('[data-testid="template-detail-open"]') && node.textContent.includes(name))
     );
-    if (!card) return false;
-    const buttons = Array.from(card.querySelectorAll('button'));
-    const button = buttons.find((node) => /See price|Preview \\/ Request Activation/i.test(node.textContent || '')) || buttons.at(-1);
-    if (!button) return false;
-    button.click();
-    return true;
+    if (!cards.length) return false;
+    // Prefer the premium card, which carries the detail trigger. Free cards only
+    // expose "Use Template" and would start a builder handoff instead.
+    for (const card of cards) {
+      const trigger =
+        card.querySelector('[data-testid="template-detail-open"]') ||
+        Array.from(card.querySelectorAll('button')).find((node) =>
+          /See features & terms|See price|Preview \\/ Request Activation/i.test(node.textContent || '')
+        );
+      if (trigger) {
+        trigger.click();
+        return true;
+      }
+    }
+    return false;
   })()`);
 }
 

@@ -247,10 +247,17 @@ await checkAsync('global Cashfree credentials are rejected as seller gateway fal
   assert.ok(!JSON.stringify(result).includes('global_client_secret_sample'));
 });
 
-await checkAsync('verified seller configuration still cannot authorize checkout in this build', async () => {
+await checkAsync('verified legacy seller configuration is rejected because no seller provider is approved', async () => {
   const result = await getSellerOwnedGatewayAuthorization(env, 'site-a', 'owner-a');
-  assert.equal(result.configurationValid, true);
+  // Evidence: the seeded row is otherwise fully verified, but it names the
+  // legacy 'cashfree' provider. APPROVED_SELLER_GATEWAY_PROVIDERS is
+  // deliberately empty ("This set stays empty on purpose"), so the provider
+  // guard makes configurationValid false. This is stricter than the original
+  // expectation, which predated the empty provider allowlist. The kill switch
+  // still keeps checkout unauthorized even if a provider is ever approved.
+  assert.equal(result.configurationValid, false);
   assert.equal(result.authorized, false);
+  assert.ok(result.reasons.some((reason) => reason.includes('provider is not approved')));
   assert.ok(result.reasons.some((reason) => reason.includes('disabled in this Preview build')));
   assert.ok(!JSON.stringify(result).includes('site_a_client_secret_sample'));
   assert.ok(!JSON.stringify(result).includes('global_webhook_secret_sample'));
