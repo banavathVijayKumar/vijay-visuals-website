@@ -114,6 +114,47 @@ try {
     record(`API ${api.path}`, res.status() === 200 && !!body && api.test(body), `status=${res.status()}`);
   }
 
+  // Premium detail modal must actually open and render its sample preview.
+  for (const width of [360, 1280]) {
+    const modalContext = await browser.newContext({ viewport: { width, height: 900 } });
+    const modalPage = await modalContext.newPage();
+    const modalErrors = [];
+    modalPage.on('console', (msg) => { if (msg.type() === 'error') modalErrors.push(msg.text()); });
+    await modalPage.goto(`${BASE}/templates`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await modalPage
+      .waitForFunction(() => /Showing\s+49\s+of\s+49\s+templates/.test(document.body.innerText), null, { timeout: 45000 })
+      .catch(() => {});
+    const trigger = modalPage.locator('[data-testid="template-detail-open"]').first();
+    const triggerCount = await trigger.count();
+    let opened = false;
+    if (triggerCount > 0) {
+      await trigger.click();
+      opened = await modalPage
+        .waitForSelector('[role="dialog"][aria-modal="true"][data-template-id]', { timeout: 10000 })
+        .then(() => true)
+        .catch(() => false);
+    }
+    const modal = await modalPage.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"][aria-modal="true"][data-template-id]');
+      if (!dialog) return null;
+      return {
+        templateId: dialog.getAttribute('data-template-id') || '',
+        preview: Boolean(dialog.querySelector('[data-testid="template-detail-preview"]')),
+        sampleCards: dialog.querySelectorAll('[data-testid="sample-item-card"]').length,
+        hasSalesLink: /Go to Sales Page/i.test(dialog.textContent || ''),
+        overflow: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+      };
+    });
+    record(`premium@${width}: detail trigger present`, triggerCount > 0, `count=${triggerCount}`);
+    record(`premium@${width}: detail modal opens`, opened, '');
+    record(`premium@${width}: modal resolves catalogue slug`, !!modal && !modal.templateId.startsWith('tpl-'), modal?.templateId || 'none');
+    record(`premium@${width}: sample preview renders`, !!modal?.preview && modal.sampleCards === 3, `preview=${modal?.preview} cards=${modal?.sampleCards}`);
+    record(`premium@${width}: sales-page handoff visible`, !!modal?.hasSalesLink, '');
+    record(`premium@${width}: no modal horizontal overflow`, !!modal && modal.overflow <= 2, `overflow=${modal?.overflow}`);
+    record(`premium@${width}: no console errors`, modalErrors.length === 0, modalErrors.slice(0, 3).join(' | '));
+    await modalContext.close();
+  }
+
   await context.close();
 } finally {
   await browser.close();
