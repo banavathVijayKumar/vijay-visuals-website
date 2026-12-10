@@ -45,7 +45,7 @@ import {
   type ApprovedPackageCode,
 } from '../lib/templatePackageMapping';
 import { planCodeForTemplate, CINEBHARAT_PLAN_CODE } from '@/functions/api/_planTiers';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getAuthAccessToken } from '../lib/api';
 import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPricing';
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
@@ -198,13 +198,18 @@ export function TemplateSalesPage({
         }
       }
     } catch {}
-    apiFetch<{ ok: boolean; draft: Record<string, any> | null }>(
-      `/api/customer/website-draft/load?templateId=${encodeURIComponent(templateId)}`
-    )
-      .then((res) => {
-        if (active && res.ok && res.draft) {
-          setSavedDraft(res.draft);
-        }
+    // Server-side drafts are owner-scoped; only signed-in customers can have
+    // one. Anonymous visitors rely on the sessionStorage draft above.
+    getAuthAccessToken()
+      .then((token) => {
+        if (!active || !token) return;
+        return apiFetch<{ ok: boolean; draft: Record<string, any> | null }>(
+          `/api/customer/website-draft/load?templateId=${encodeURIComponent(templateId)}`
+        ).then((res) => {
+          if (active && res.ok && res.draft) {
+            setSavedDraft(res.draft);
+          }
+        });
       })
       .catch(() => {});
     return () => {

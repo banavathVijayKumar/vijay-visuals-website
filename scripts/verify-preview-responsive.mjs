@@ -74,6 +74,8 @@ try {
     { path: '/refund', expect: /Refund, Cancellation/i, name: 'refund policy' },
     { path: '/shipping', expect: /Shipping Policy/i, name: 'shipping policy' },
     { path: '/cancellation', expect: /Refund, Cancellation/i, name: 'cancellation policy' },
+    { path: '/templates', expect: /49 of 49 templates/i, name: 'templates' },
+    { path: '/template-sales/photography-studio', expect: /Photography|photography/i, name: 'template sales' },
     { path: '/marketplace', expect: /Storefront|Marketplace|Live Business/i, name: 'storefronts' },
   ];
 
