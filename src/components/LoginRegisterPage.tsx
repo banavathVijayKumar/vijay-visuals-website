@@ -87,7 +87,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
 
         <div className="mt-6 text-center">
           <p className="text-xs text-[#6B6B84]">
-            Email OTP verification is required to register and verify your customer account.
+            Email OTP verification only — no SMS code is required to register or verify your customer account.
           </p>
         </div>
 

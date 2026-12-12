@@ -94,11 +94,11 @@ export const PACKAGE_DETAILS: Record<string, PackageDetail> = {
     ],
     templatesEn: [
       'One eligible demo template included with your package.',
-      'Choose from 36 customizable website templates across 16 business categories.',
+      'Choose from 49 customizable website templates (13 Free + 36 Premium) across 16 business categories.',
     ],
     templatesTe: [
       'మీ ప్యాకేజీతో ఒక అర్హమైన డెమో టెంప్లేట్ చేర్చబడింది.',
-      '16 వ్యాపార విభాగాలктов 36 కస్టమైజ్ చేయగల వెబ్‌సైట్ టెంప్లేట్లలో നിന്ന് ఎంచుకోండి.',
+      '16 వ్యాపార విభాగాలктов 49 కస్టమైజ్ చేయగల వెబ్‌సైట్ టెంప్లేట్లలో നിന്ന് ఎంచుకోండి.',
     ],
     faqEn: [
       { q: 'What is the one-time price?', a: '₹2,999 one-time setup price.' },
@@ -186,11 +186,11 @@ export const PACKAGE_DETAILS: Record<string, PackageDetail> = {
     ],
     templatesEn: [
       'One eligible demo template included with your package.',
-      'Choose from 36 customizable website templates across 16 business categories.',
+      'Choose from 49 customizable website templates (13 Free + 36 Premium) across 16 business categories.',
     ],
     templatesTe: [
       'మీ ప్యాకేజీతో ఒక అర్హమైన డెమో టెంప్లేట్ చేర్చబడింది.',
-      '16 వ్యాపార విభాగాలктов 36 కస్టమైజ్ చేయగల వెబ్‌సైట్ టెంప్లేట్లలో നിന്ന് ఎంచుకోండి.',
+      '16 వ్యాపార విభాగాలктов 49 కస్టమైజ్ చేయగల వెబ్‌సైట్ టెంప్లేట్లలో നിന്ന് ఎంచుకోండి.',
     ],
     faqEn: [
       { q: 'What is the one-time price?', a: '₹7,999 one-time setup price.' },

@@ -89,6 +89,9 @@ export function PremiumHomepage({
     return TEMPLATES_DATA.filter((t) => FEATURED_TEMPLATE_IDS.includes(t.id));
   }, []);
 
+  const freeTemplateCount = TEMPLATES_DATA.filter((t) => t.badge === 'Free').length;
+  const premiumTemplateCount = TEMPLATES_DATA.length - freeTemplateCount;
+
   const categoryFilter = useMemo(() => {
     if (!searchQuery) return BUSINESS_CATEGORIES;
     return BUSINESS_CATEGORIES.filter((c) =>
@@ -265,8 +268,8 @@ export function PremiumHomepage({
           ) : (
             <div className="text-center pt-2">
               <p className="text-lg sm:text-xl text-[#B8B8C8] mb-6 max-w-2xl mx-auto leading-relaxed">
-                Choose from 36 industry-approved templates across 16 business categories. Transparent package pricing.
-                Secure checkout with server-side verification.
+                Choose from {TEMPLATES_DATA.length} templates ({freeTemplateCount} Free + {premiumTemplateCount} Premium)
+                across 16 business categories. Transparent package pricing. Secure checkout with server-side verification.
               </p>
             </div>
           )}
@@ -531,7 +534,7 @@ export function PremiumHomepage({
               { title: 'Transparent Pricing', desc: 'Every package price is shown upfront. No hidden fees.', icon: <Zap className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Server-Verified Payments', desc: 'Every payment is verified server-side before entitlement is activated.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Secure Payment Gateway', desc: 'Razorpay is the only platform payment gateway for secure checkout.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
-              { title: '36 Industry Templates', desc: 'Across 16 business categories with real preview images.', icon: <Building2 className="w-5 h-5 text-[#D4AF37]" /> },
+              { title: `${TEMPLATES_DATA.length} Industry Templates — ${freeTemplateCount} Free + ${premiumTemplateCount} Premium`, desc: 'Across 16 business categories with real preview images.', icon: <Building2 className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Customer Dashboard', desc: 'Manage your purchased package, edit features and preview before publishing.', icon: <LayoutDashboard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Edit Before Publish', desc: 'Changes are never auto-published. You control when your site goes live.', icon: <Play className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item, i) => (

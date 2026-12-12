@@ -64,8 +64,8 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
               <p className="text-sm sm:text-base text-[#ECC86A] font-medium mb-6">Founder &amp; Creative Director</p>
               <p className="text-sm text-[#B8B8C8] leading-relaxed mb-6">
                 Vijay Kumar leads Vijay Visuals with a focus on transparency, quality, and
-                customer empowerment. Under his direction, the platform has grown to offer 36
-                industry-approved templates across 16 business categories.
+                customer empowerment. Under his direction, the platform has grown to offer 49
+                templates — 13 Free and 36 Premium — across 16 business categories.
               </p>
             </div>
           </div>

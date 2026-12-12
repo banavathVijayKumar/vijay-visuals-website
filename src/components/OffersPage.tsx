@@ -22,7 +22,7 @@ const OFFERS = [
   {
     id: 'offer-starter-website',
     title: 'Starter Website — ₹2,999',
-    subtitle: 'Mobile-responsive business website across 36 industry templates.',
+    subtitle: 'Mobile-responsive business website across 49 templates — 13 Free + 36 Premium.',
     imageUrl: '/assets/images/store_grocery_organic_1795055803860.jpg',
     ctaLabel: 'View Packages',
     ctaHref: '/#packages',

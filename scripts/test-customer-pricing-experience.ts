@@ -402,9 +402,9 @@ it('₹14,999 package advertises only verified e-commerce behaviour', () => {
   assert.ok(!seed.includes('GST invoice generator'));
 });
 
-it('all 36 template claims avoid unsupported delivery, certification and AI promises', () => {
-  assert.equal((templatesData.match(/badge: '/g) ?? []).length, 36);
-  assert.equal((templatesData.match(/description: '/g) ?? []).length, 36);
+it('all 49 template claims avoid unsupported delivery, certification and AI promises', () => {
+  assert.equal((templatesData.match(/badge: '/g) ?? []).length, 49);
+  assert.equal((templatesData.match(/description: '/g) ?? []).length, 49);
   assert.ok(templatesData.includes('TEMPLATE_CLAIM_DISCLOSURE'));
   assert.ok(marketplace.includes('Design scope:'));
   const forbidden = [

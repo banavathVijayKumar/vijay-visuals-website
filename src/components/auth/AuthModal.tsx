@@ -1172,11 +1172,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   </label>
                   <label className="block text-[11px] text-[#B0B0C0]">
-                    Contact Mobile Number
+                    Mobile Number (optional)
                     <div className="relative mt-1">
                       <Phone className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
                       <input
-                        required
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
@@ -1184,6 +1183,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         placeholder="+91 mobile number"
                       />
                     </div>
+                    <span className="mt-1 block text-[10px] text-[#6B6B72]">
+                      Email OTP verification only. Your mobile number is contact information and is never verified by SMS.
+                    </span>
                   </label>
                 </>
               )}

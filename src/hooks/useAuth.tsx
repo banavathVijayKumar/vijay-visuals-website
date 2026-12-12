@@ -276,14 +276,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const { data } = await client.auth.getSession();
           if (mounted) {
             await syncUserFromSession(data.session);
-            // If the initial session is a password recovery session, open the reset password modal
-            if (data.session && isRecoverySession(data.session)) {
+            // Only open the reset password modal when the page was actually reached
+            // through a recovery link. A normal signed-in visitor has a valid session
+            // too, so a session alone must never be treated as a recovery session.
+            if (data.session && recoveryHashDetected && isRecoverySession(data.session)) {
               setAuthError(null);
               setAuthModalMode('reset_password');
               setAuthModalOpen(true);
-            } else if (recoveryHashDetected) {
-              // Hash indicates recovery but session not ready yet - wait for listener
-              // handleRecoveryHash will be called after listener attaches
             }
           }
         } catch {
@@ -301,19 +300,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const hashIndicatesRecovery = typeof window !== 'undefined' &&
             window.location.hash.includes('type=recovery');
 
-          const isRecovery = isRecoverySession(nextSession) &&
-            (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION' || hashIndicatesRecovery);
+          // Only treat the session as a recovery session when Supabase explicitly
+          // signals PASSWORD_RECOVERY or the recovery hash is present in the URL,
+          // AND a usable session actually exists. A normal INITIAL_SESSION for an
+          // already signed-in visitor must never open the "Set New Password" modal
+          // or sign the visitor out.
+          const passwordRecoveryEvent = event === 'PASSWORD_RECOVERY';
+          const isRecovery =
+            isRecoverySession(nextSession) && (passwordRecoveryEvent || hashIndicatesRecovery);
 
           if (isRecovery) {
             setAuthError(null);
             setAuthModalMode('reset_password');
             setAuthModalOpen(true);
-          } else if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
-            // Non-recovery INITIAL_SESSION/PASSWORD_RECOVERY event - treat as invalid recovery attempt
+          } else if (passwordRecoveryEvent) {
+            // Supabase reported a recovery event without a usable session.
             setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
             setAuthModalMode('signin');
             setAuthModalOpen(false);
-            await syncUserFromSession(null);
           }
 
           await syncUserFromSession(nextSession);

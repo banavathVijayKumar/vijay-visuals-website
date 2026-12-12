@@ -119,6 +119,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   const [ownedTemplatePlanCodes, setOwnedTemplatePlanCodes] = useState<Set<string>>(new Set());
   const [ownedTemplatesLoaded, setOwnedTemplatesLoaded] = useState(false);
 
+  const freeTemplateCount = TEMPLATES_DATA.filter((template) => template.badge === 'Free').length;
+  const premiumTemplateCount = TEMPLATES_DATA.length - freeTemplateCount;
+
   useEffect(() => {
     let active = true;
     // Restore homepage category/template intent stored in sessionStorage.
@@ -207,7 +210,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-3xl">
               <p className="text-xs font-medium tracking-wider text-[#D4AF37] mb-2">
-                A · Website Templates · Template Marketplace · {TEMPLATES_DATA.length} industry templates
+                A · Website Templates · Template Marketplace · {TEMPLATES_DATA.length} industry templates ({freeTemplateCount} Free + {premiumTemplateCount} Premium)
               </p>
               <h1 className="font-luxury text-3xl md:text-4xl font-bold text-white">
                 {t.customerTemplateChoiceTitle}

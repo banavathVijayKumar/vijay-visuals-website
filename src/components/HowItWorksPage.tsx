@@ -12,8 +12,8 @@ const STEPS = [
     step: 1,
     title: 'Browse Templates & Packages',
     te: 'టెంప్లేట్లు మరియు ప్యాకేజీలను బ్రౌజ్ చేయండి',
-    desc: 'Explore 36 industry-approved templates across 16 business categories and choose from transparent packages starting at ₹50.',
-    teDesc: '16 వ్యాపార విభాగాల్లో 36 వృత్తి నిపుణులు ఆమోదించబడిన టెంప్లేట్లను అన్వేషించండి మరియు ₹50 నుండి ప్రారంభమయ్యే పారదర్శక ప్యాకేజీలలో ஒன்றನ್ನು ఎంచుకోండి.',
+    desc: 'Explore 49 industry-approved templates — 13 Free + 36 Premium — across 16 business categories and choose from transparent packages starting at ₹50.',
+    teDesc: '16 వ్యాపార విభాగాల్లో 49 టెంప్లేట్లను (13 ఉచిత + 36 ప్రీమియం) అన్వేషించండి మరియు ₹50 నుండి ప్రారంభమయ్యే పారదర్శక ప్యాకేజీలలో ஒன்றನ್ನು ఎంచుకోండి.',
     icon: <Globe className="w-6 h-6 text-[#D4AF37]" />,
   },
   {

@@ -115,7 +115,7 @@ export const PLAN_TIER_CONFIG = {
     gstStr: 'Confirmed before payment',
     totalStr: 'Base ₹2,999 + applicable taxes',
     highlight: 'Essential',
-    desc: 'Mobile-responsive business website across 36 industry templates, SEO & lead forms.',
+    desc: 'Mobile-responsive business website across 49 templates (13 Free + 36 Premium), SEO & lead forms.',
   },
   website_only: {
     code: 'business-website',
@@ -1555,7 +1555,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             </div>
           </div>
 
-          {/* 02. Industry Template Picker (All 36 Templates) */}
+          {/* 02. Industry Template Picker (All 49 Templates) */}
           <div className="border-t border-[#1E1E2B] pt-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white">

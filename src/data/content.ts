@@ -188,9 +188,9 @@ export const BUSINESS_CATEGORIES = [
   { id: 'other', label: 'Other Business Categories', te: 'ఇతర వ్యాపారాలు', hi: 'अन्य व्यवसाय', defaultBanner: '/src/assets/images/hero_vijay_studio_1795055804014.jpg' },
 ] as const;
 
-// Verified from source data: 16 broad categories and 36 selectable templates.
-// Earlier marketing copy alternated between 35 and 36 templates; these derived
-// constants keep all count claims tied to the actual arrays.
+// Verified from source data: 16 broad categories and 49 selectable templates
+// (13 free + 36 premium). Earlier marketing copy alternated between 35 and 36
+// templates; these derived constants keep all count claims tied to the arrays.
 export const CORE_BUSINESS_CATEGORY_COUNT = BUSINESS_CATEGORIES.length;
 export const TEMPLATE_COUNT = TEMPLATES_DATA.length;
 export const TEMPLATE_CATEGORY_COUNT = new Set(TEMPLATES_DATA.map((t) => t.category)).size;
@@ -935,7 +935,7 @@ const EN_STRINGS: Record<string, string> = {
   step1Title: 'Choose Your Business Category',
   step1Desc: 'Pick your industry — clothing, grocery, restaurant, electronics, beauty, and more.',
   step2Title: 'Select a Template',
-  step2Desc: 'Choose from 36 ready-to-customize designs. Template changes the look, not package features.',
+  step2Desc: 'Choose from 49 ready-to-customize designs (13 free + 36 premium). Template changes the look, not package features.',
   step3Title: 'Choose Package & Services',
   step3Desc: 'Select Starter, Business, E-Commerce, Website+PWA, or Enterprise. Add domain, hosting, or Android app.',
   step4Title: 'Preview, Purchase & Manage',
@@ -960,7 +960,7 @@ const EN_STRINGS: Record<string, string> = {
   packageEnterpriseDesc: 'Custom solution for large businesses with dedicated support.',
   packageIncludedTitle: 'Included:',
   packageExcludedTitle: 'Not Included:',
-  packageFeatureTemplate: 'One selected premium template (36 designs available)',
+  packageFeatureTemplate: 'One selected premium template (36 premium designs available; 13 free templates included)',
   packageFeaturePages: 'Up to 7 agreed website pages',
   packageFeatureBranding: 'Business logo, brand colours and details',
   packageFeatureCatalogue: 'Product/service catalogue setup',
@@ -1288,7 +1288,7 @@ export const I18N: Record<Lang, Record<string, string>> = {
     step1Title: 'మీ వ్యాపార విభాగాన్ని ఎంచుకోండి',
     step1Desc: 'మీ వ్యాపార రకాన్ని ఎంచుకోండి — దుస్తులు, కిరాణా, రెస్టారెంట్, ఎలక్ట్రానిక్స్, బ్యూటీ మరియు మరిన్ని.',
     step2Title: 'ఒక టెంప్లేట్‌ను ఎంచుకోండి',
-    step2Desc: '36 సిద్ధంగా ఉన్న అనుకూలీకరించగల డిజైన్ల నుండి ఎంచుకోండి. టెంప్లేట్ రూపాన్ని మారుస్తుంది, ప్యాకేజీ సౌకర్యాలు దేనిని మార disturb లేదు.',
+    step2Desc: '49 సిద్ధంగా ఉన్న అనుకూలీకరించగల డిజైన్ల (13 ఉచిత + 36 ప్రీమియం) నుండి ఎంచుకోండి. టెంప్లేట్ రూపాన్ని మారుస్తుంది, ప్యాకేజీ సౌకర్యాలు దేనిని మార disturb లేదు.',
     step3Title: 'ప్యాకేజీ & సేవలను ఎంచుకోండి',
     step3Desc: 'స్టార్టర్, బిజినెస్, ఈ-కామర్స్, వెబ్‌సైట్+PWA, లేదా ఎంటర్ప్రైజ్ ప్యాకేజీలను ఎంచుకోండి. డొమైన్, హోस्टింగ్ లేదా ఆండ్రాయిడ్ యాప్‌ను జోడించండి.',
     step4Title: 'ప్రివ్యూ, కొనుగోలు మరియు నిర్వహించండి',

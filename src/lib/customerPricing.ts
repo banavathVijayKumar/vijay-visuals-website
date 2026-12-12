@@ -199,7 +199,7 @@ export interface PackageScopeItem {
 export const BUSINESS_PACKAGE_SCOPE: readonly PackageScopeItem[] = Object.freeze([
   {
     label: 'One selected premium template',
-    detail: 'Choose one of the 36 catalogue designs; the builder seeds an independent editable draft.',
+    detail: 'Choose one of the 49 catalogue designs (13 Free + 36 Premium); the builder seeds an independent editable draft.',
     kind: 'verified-platform-capability',
   },
   {
