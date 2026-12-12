@@ -484,14 +484,23 @@ export async function createRazorpayGatewayRefund(
   };
 }
 
-export const EXPECTED_PREVIEW_RAZORPAY_KEY_ID = 'rzp_test_U9Usp21VFeWiA3';
+/**
+ * Expected Preview Razorpay Test key ID used only for server-side comparison.
+ * Responses expose only a masked Key ID (prefix + last four) and never the full key or secret.
+ */
+export const EXPECTED_PREVIEW_RAZORPAY_KEY_ID = 'rzp_test_UAmFdXHSgvxon6';
+
+/** Last four characters of the intended Preview Test Key ID (never the full key). */
+export const EXPECTED_PREVIEW_RAZORPAY_KEY_SUFFIX = EXPECTED_PREVIEW_RAZORPAY_KEY_ID.slice(-4);
 
 export interface RazorpayKeyIdDiagnosticMetadata {
   configured: boolean;
   maskedKeyId: string;
+  expectedKeySuffix: string;
   length: number;
   normalizedLength: number;
   matchesExpectedTestKeyId: boolean;
+  matchesExpectedKeySuffix: boolean;
   hasWhitespace: boolean;
   hasQuotes: boolean;
   hasEquals: boolean;
@@ -558,9 +567,13 @@ export function buildRazorpayCredentialMetadata(env: CloudflareEnv): {
     keyIdMetadata: {
       configured: keyId.length > 0,
       maskedKeyId: maskRazorpayKeyId(keyId),
+      expectedKeySuffix: EXPECTED_PREVIEW_RAZORPAY_KEY_SUFFIX,
       length: rawKeyId.length,
       normalizedLength: keyId.length,
       matchesExpectedTestKeyId: rawKeyId === EXPECTED_PREVIEW_RAZORPAY_KEY_ID,
+      matchesExpectedKeySuffix:
+        keyId.length >= EXPECTED_PREVIEW_RAZORPAY_KEY_SUFFIX.length &&
+        keyId.endsWith(EXPECTED_PREVIEW_RAZORPAY_KEY_SUFFIX),
       hasWhitespace: /\s/.test(rawKeyId),
       hasQuotes: /["'`]/.test(rawKeyId),
       hasEquals: rawKeyId.includes('='),

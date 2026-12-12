@@ -549,6 +549,14 @@ export async function prepareRazorpayTestCheckout(
   return { order, config, open };
 }
 
+export interface RazorpayPreviewKeyIdMetadata {
+  maskedKeyId?: string;
+  configured?: boolean;
+  expectedKeySuffix?: string;
+  matchesExpectedTestKeyId?: boolean;
+  matchesExpectedKeySuffix?: boolean;
+}
+
 export interface RazorpayPreviewAuthResult {
   status: 'PASS' | 'FAIL';
   authenticated: boolean;
@@ -556,6 +564,7 @@ export interface RazorpayPreviewAuthResult {
   mode: string;
   testMode: boolean;
   keyIdPrefix: string;
+  keyIdMetadata?: RazorpayPreviewKeyIdMetadata;
   code: string;
   message: string;
   checkedAt: string;
@@ -631,6 +640,28 @@ export async function verifyRazorpayPreviewAuthConnection(
       parsed.keyIdPrefix === 'rzp_test_'
         ? 'rzp_test_'
         : sanitizeRazorpayDiagnosticText(String(parsed.keyIdPrefix || ''), 20),
+    keyIdMetadata: parsed.keyIdMetadata
+      ? (() => {
+          const rawMetadata = asRecord(parsed.keyIdMetadata);
+          if (!rawMetadata) return undefined;
+          return {
+            maskedKeyId: sanitizeRazorpayDiagnosticText(String(rawMetadata.maskedKeyId || ''), 40),
+            configured: rawMetadata.configured === true,
+            expectedKeySuffix: sanitizeRazorpayDiagnosticText(
+              String(rawMetadata.expectedKeySuffix || ''),
+              8
+            ),
+            matchesExpectedTestKeyId:
+              typeof rawMetadata.matchesExpectedTestKeyId === 'boolean'
+                ? rawMetadata.matchesExpectedTestKeyId
+                : undefined,
+            matchesExpectedKeySuffix:
+              typeof rawMetadata.matchesExpectedKeySuffix === 'boolean'
+                ? rawMetadata.matchesExpectedKeySuffix
+                : undefined,
+          };
+        })()
+      : undefined,
     code:
       sanitizeRazorpayDiagnosticText(
         String(parsed.code || (response.ok ? 'razorpay_test_auth_verified' : `http_${response.status}`)),

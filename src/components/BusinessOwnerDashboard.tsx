@@ -547,6 +547,37 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 </p>
               </div>
               <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID Masked</p>
+                <p className="mt-1 font-mono-tabular text-white">
+                  {razorpayVerifyResult.keyIdMetadata?.maskedKeyId || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key Suffix Match</p>
+                <p
+                  className={`mt-1 font-mono-tabular font-bold ${
+                    razorpayVerifyResult.keyIdMetadata?.matchesExpectedKeySuffix === true
+                      ? 'text-emerald-300'
+                      : razorpayVerifyResult.keyIdMetadata?.matchesExpectedKeySuffix === false
+                        ? 'text-rose-300'
+                        : 'text-[#B8B8C8]'
+                  }`}
+                >
+                  {razorpayVerifyResult.keyIdMetadata?.matchesExpectedKeySuffix === true
+                    ? `MATCH (…${razorpayVerifyResult.keyIdMetadata?.expectedKeySuffix || '—'})`
+                    : razorpayVerifyResult.keyIdMetadata?.configured !== true
+                      ? 'NOT CONFIGURED'
+                      : razorpayVerifyResult.keyIdMetadata?.matchesExpectedKeySuffix === false
+                        ? `MISMATCH (runtime …${
+                            razorpayVerifyResult.keyIdMetadata?.maskedKeyId?.slice(-4) || '—'
+                          })`
+                        : 'UNKNOWN'}
+                </p>
+                <p className="mt-0.5 text-[10px] text-[#77778A]">
+                  Expected suffix …{razorpayVerifyResult.keyIdMetadata?.expectedKeySuffix || '—'}
+                </p>
+              </div>
+              <div>
                 <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Checked At</p>
                 <p className="font-mono-tabular mt-1 text-[#B8B8C8]">
                   {razorpayVerifyResult.checkedAt}
