@@ -383,8 +383,8 @@ async function run(): Promise<void> {
               keyIdPrefix: 'rzp_test_',
               keyIdMetadata: {
                 configured: true,
-                maskedKeyId: 'rzp_test_****TheA',
-                expectedKeySuffix: 'TheA',
+                maskedKeyId: 'rzp_test_****2Tib',
+                expectedKeySuffix: '2Tib',
                 matchesExpectedTestKeyId: true,
                 matchesExpectedKeySuffix: true,
               },
@@ -403,8 +403,8 @@ async function run(): Promise<void> {
       assert.equal(passRes.httpStatus, 200);
       assert.equal(passRes.testMode, true);
       assert.equal(passRes.keyIdPrefix, 'rzp_test_');
-      assert.equal(passRes.keyIdMetadata?.maskedKeyId, 'rzp_test_****TheA');
-      assert.equal(passRes.keyIdMetadata?.expectedKeySuffix, 'TheA');
+      assert.equal(passRes.keyIdMetadata?.maskedKeyId, 'rzp_test_****2Tib');
+      assert.equal(passRes.keyIdMetadata?.expectedKeySuffix, '2Tib');
       assert.equal(passRes.keyIdMetadata?.matchesExpectedKeySuffix, true);
       assert.ok(!JSON.stringify(passRes).includes('owner_jwt_secret_never_expose'));
       assert.ok(!JSON.stringify(passRes).includes(EXPECTED_PREVIEW_RAZORPAY_KEY_ID));
@@ -424,7 +424,7 @@ async function run(): Promise<void> {
               keyIdMetadata: {
                 configured: true,
                 maskedKeyId: 'rzp_test_****1234',
-                expectedKeySuffix: 'TheA',
+                expectedKeySuffix: '2Tib',
                 matchesExpectedTestKeyId: false,
                 matchesExpectedKeySuffix: false,
               },
@@ -440,7 +440,7 @@ async function run(): Promise<void> {
       assert.equal(failRes.httpStatus, 401);
       assert.equal(failRes.code, 'razorpay_gateway_auth_failed');
       assert.equal(failRes.keyIdMetadata?.maskedKeyId, 'rzp_test_****1234');
-      assert.equal(failRes.keyIdMetadata?.expectedKeySuffix, 'TheA');
+      assert.equal(failRes.keyIdMetadata?.expectedKeySuffix, '2Tib');
       assert.equal(failRes.keyIdMetadata?.matchesExpectedTestKeyId, false);
       assert.equal(failRes.keyIdMetadata?.matchesExpectedKeySuffix, false);
     });
@@ -530,8 +530,8 @@ async function run(): Promise<void> {
       const body = JSON.parse(rawText);
       assert.deepEqual(body.keyIdMetadata, {
         configured: true,
-        maskedKeyId: 'rzp_test_****TheA',
-        expectedKeySuffix: 'TheA',
+        maskedKeyId: 'rzp_test_****2Tib',
+        expectedKeySuffix: '2Tib',
         length: 23,
         normalizedLength: 23,
         matchesExpectedTestKeyId: true,
@@ -579,12 +579,12 @@ async function run(): Promise<void> {
       assert.ok(!rawText.includes('RAZORPAY_KEY_SECRET='));
 
       const body = JSON.parse(rawText);
-      assert.equal(body.keyIdMetadata.maskedKeyId, 'rzp_test_****TheA');
+      assert.equal(body.keyIdMetadata.maskedKeyId, 'rzp_test_****2Tib');
       assert.equal(body.keyIdMetadata.length, 25);
       assert.equal(body.keyIdMetadata.normalizedLength, 23);
       assert.equal(body.keyIdMetadata.matchesExpectedTestKeyId, false);
       assert.equal(body.keyIdMetadata.matchesExpectedKeySuffix, true);
-      assert.equal(body.keyIdMetadata.expectedKeySuffix, 'TheA');
+      assert.equal(body.keyIdMetadata.expectedKeySuffix, '2Tib');
       assert.equal(body.keyIdMetadata.hasWhitespace, true);
       assert.equal(body.secretMetadata.configured, true);
       assert.equal(body.secretMetadata.alphanumericOnly, false);
@@ -619,7 +619,7 @@ async function run(): Promise<void> {
 
       const body = JSON.parse(rawText);
       assert.equal(body.keyIdMetadata.maskedKeyId, 'rzp_test_****1234');
-      assert.equal(body.keyIdMetadata.expectedKeySuffix, 'TheA');
+      assert.equal(body.keyIdMetadata.expectedKeySuffix, '2Tib');
       assert.equal(body.keyIdMetadata.matchesExpectedTestKeyId, false);
       assert.equal(body.keyIdMetadata.matchesExpectedKeySuffix, false);
       assert.equal(body.code, 'razorpay_gateway_auth_failed');
@@ -710,7 +710,7 @@ async function run(): Promise<void> {
       assert.ok(!rawText.includes('secretMetadata'));
       assert.ok(!rawText.includes('maskedKeyId'));
       assert.ok(!rawText.includes('matchesExpectedTestKeyId'));
-      assert.ok(!rawText.includes('TheA'));
+      assert.ok(!rawText.includes('2Tib'));
       assert.ok(!rawText.includes('Zx9Qp4'));
     });
   } finally {
