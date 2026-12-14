@@ -346,6 +346,35 @@ async function main(): Promise<void> {
     assert.equal(row.status, 'created');
   });
 
+  await it('Owner dashboard recovery UI uses existing apiFetch POST with confirmation, preview gate, and disabled state', async () => {
+    const dashboard = fs.readFileSync(path.join(root, 'src/components/BusinessOwnerDashboard.tsx'), 'utf8');
+    assert.ok(dashboard.includes(ENDPOINT_PATH), 'recovery endpoint path missing from dashboard');
+    assert.ok(dashboard.includes("apiFetch<RazorpayTestRecoveryResult>('/api/razorpay/recover-test-payment'"), 'dashboard must call recovery via existing apiFetch');
+    assert.ok(dashboard.includes("method: 'POST'"), 'recovery call must be POST');
+    assert.ok(dashboard.includes('order_UC0dq9makRJNhI'), 'prefilled recovery order ID missing');
+    assert.ok(dashboard.includes('pay_UC0fa3XBYyI0kM'), 'prefilled recovery payment ID missing');
+    assert.ok(dashboard.includes('aria-label="Preview Razorpay TEST Payment Recovery"'), 'recovery card missing');
+    assert.ok(dashboard.includes('data-testid="razorpay-test-recovery-confirm-button"'), 'confirm button missing');
+    assert.ok(dashboard.includes('testRecoveryConfirming'), 'confirmation state missing');
+    assert.ok(dashboard.includes('disabled={testRecoveryBusy}'), 'busy/disabled state missing');
+    assert.ok(dashboard.includes('showPreviewRazorpayCheck'), 'Preview gate missing');
+    assert.ok(dashboard.includes('Confirm Recovery'), 'confirmation action missing');
+  });
+
+  await it('Owner dashboard recovery UI handles no tokens/secrets directly and grants no entitlement client-side', async () => {
+    const dashboard = fs.readFileSync(path.join(root, 'src/components/BusinessOwnerDashboard.tsx'), 'utf8');
+    const start = dashboard.indexOf('aria-label="Preview Razorpay TEST Payment Recovery"');
+    assert.ok(start > 0, 'recovery card not found');
+    const end = dashboard.indexOf('</section>', start);
+    const section = dashboard.slice(start, end);
+    assert.ok(!section.includes('localStorage'), 'recovery UI must not read localStorage');
+    assert.ok(!section.includes('Authorization'), 'recovery UI must not build Authorization headers');
+    assert.ok(!section.includes('Bearer'), 'recovery UI must not handle Bearer tokens');
+    assert.ok(!section.includes('getAuthAccessToken'), 'recovery UI must rely on apiFetch session handling');
+    assert.ok(!section.includes('RAZORPAY_KEY_SECRET'), 'recovery UI must not reference secrets');
+    assert.ok(!dashboard.includes('provisionPaidWebsitePackage'), 'dashboard must not provision entitlements from recovery');
+  });
+
   console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
   globalThis.fetch = originalFetch;
   if (failed > 0) process.exit(1);

@@ -49,6 +49,22 @@ import { SpecialCustomersPanel } from './SpecialCustomersPanel';
 
 const OWNER_EMAIL = 'vk66278@gmail.com';
 
+// Preview-only TEST payment recovery target (already-captured ₹10 TEST payment).
+// IDs are public ledger identifiers — never credentials. The server re-verifies
+// everything provider-side before any ledger update; no entitlement is granted.
+const TEST_RECOVERY_ORDER_ID = 'order_UC0dq9makRJNhI';
+const TEST_RECOVERY_PAYMENT_ID = 'pay_UC0fa3XBYyI0kM';
+
+interface RazorpayTestRecoveryResult {
+  ok: boolean;
+  recovered?: boolean;
+  alreadyRecovered?: boolean;
+  reason?: string;
+  status?: string;
+  entitlement?: string;
+  message?: string;
+}
+
 type PaymentEnvironmentKey = 'live' | 'sandbox' | 'unknown';
 
 const PAYMENT_ENVIRONMENT_KEYS: PaymentEnvironmentKey[] = ['live', 'sandbox', 'unknown'];
@@ -345,6 +361,10 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
   const [razorpayVerifyBusy, setRazorpayVerifyBusy] = useState(false);
   const [razorpayVerifyResult, setRazorpayVerifyResult] = useState<RazorpayPreviewAuthResult | null>(null);
   const [razorpayVerifyError, setRazorpayVerifyError] = useState<string | null>(null);
+  const [testRecoveryConfirming, setTestRecoveryConfirming] = useState(false);
+  const [testRecoveryBusy, setTestRecoveryBusy] = useState(false);
+  const [testRecoveryResult, setTestRecoveryResult] = useState<RazorpayTestRecoveryResult | null>(null);
+  const [testRecoveryError, setTestRecoveryError] = useState<string | null>(null);
 
   const handleVerifyRazorpayTestConnection = useCallback(async () => {
     if (!showPreviewRazorpayCheck || razorpayVerifyBusy) return;
@@ -366,6 +386,30 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
       setRazorpayVerifyBusy(false);
     }
   }, [showPreviewRazorpayCheck, razorpayVerifyBusy, onNotify]);
+
+  const handleRecoverTestPayment = useCallback(async () => {
+    if (!showPreviewRazorpayCheck || testRecoveryBusy || !testRecoveryConfirming) return;
+    setTestRecoveryBusy(true);
+    setTestRecoveryError(null);
+    setTestRecoveryResult(null);
+    try {
+      const result = await apiFetch<RazorpayTestRecoveryResult>('/api/razorpay/recover-test-payment', {
+        method: 'POST',
+        body: { orderId: TEST_RECOVERY_ORDER_ID, paymentId: TEST_RECOVERY_PAYMENT_ID },
+      });
+      setTestRecoveryResult(result);
+      setTestRecoveryConfirming(false);
+      onNotify(result.message || 'TEST payment recovery completed.', 'success');
+    } catch (err: any) {
+      const status = err?.status ? `HTTP ${err.status}` : 'HTTP unknown';
+      const message = `${status} — ${String(err?.message || 'TEST payment recovery failed. No change was confirmed.')}`;
+      setTestRecoveryError(message);
+      setTestRecoveryConfirming(false);
+      onNotify(message, 'error');
+    } finally {
+      setTestRecoveryBusy(false);
+    }
+  }, [showPreviewRazorpayCheck, testRecoveryBusy, testRecoveryConfirming, onNotify]);
 
   const load = useCallback(async () => {
     if (!hasAccess) return;
@@ -588,6 +632,120 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 {' — '}
                 <span>{razorpayVerifyResult.message}</span>
               </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {showPreviewRazorpayCheck ? (
+        <section
+          aria-label="Preview Razorpay TEST Payment Recovery"
+          data-testid="razorpay-test-recovery-card"
+          className="mb-6 rounded-2xl border border-amber-300/30 bg-[#0D0D14]/95 p-4 sm:p-5"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-300">
+                Preview-Only · TEST Mode · Owner Session Required
+              </p>
+              <h2 className="mt-1 text-sm font-semibold text-white">
+                Razorpay TEST Payment Recovery
+              </h2>
+              <p className="mt-0.5 text-xs text-[#9E9EB2]">
+                Re-verifies one already-captured ₹10 TEST payment server-side and repairs its ledger row if Razorpay confirms it. Uses your authenticated Owner session through the existing API client. Creates no new payment and grants no entitlement.
+              </p>
+              <p className="mt-2 font-mono-tabular text-[11px] text-[#B8B8C8]">
+                Order: <span className="text-white">{TEST_RECOVERY_ORDER_ID}</span>
+                {' · '}
+                Payment: <span className="text-white">{TEST_RECOVERY_PAYMENT_ID}</span>
+              </p>
+            </div>
+            {!testRecoveryConfirming ? (
+              <button
+                type="button"
+                data-testid="razorpay-test-recovery-button"
+                onClick={() => {
+                  setTestRecoveryError(null);
+                  setTestRecoveryResult(null);
+                  setTestRecoveryConfirming(true);
+                }}
+                disabled={testRecoveryBusy}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-amber-300/40 bg-amber-300/10 px-4 py-2 text-xs font-bold text-amber-200 hover:bg-amber-300/20 disabled:opacity-60"
+              >
+                <RefreshCw className="h-4 w-4" />
+                {testRecoveryBusy ? 'Processing…' : 'Recover ₹10 TEST Payment…'}
+              </button>
+            ) : null}
+          </div>
+
+          {testRecoveryConfirming ? (
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-amber-300/30 bg-amber-300/5 px-3 py-3 text-xs text-amber-100"
+            >
+              <p className="font-semibold">Confirm TEST payment recovery</p>
+              <p className="mt-1 text-[#B8B8C8]">
+                This sends exactly one recovery request for order{' '}
+                <span className="font-mono-tabular text-white">{TEST_RECOVERY_ORDER_ID}</span> and payment{' '}
+                <span className="font-mono-tabular text-white">{TEST_RECOVERY_PAYMENT_ID}</span>. The server
+                re-fetches the payment from Razorpay and only then marks the ledger row paid. No new payment is
+                created and no entitlement is granted.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="razorpay-test-recovery-confirm-button"
+                  onClick={() => void handleRecoverTestPayment()}
+                  disabled={testRecoveryBusy}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-300 px-4 py-2 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-60"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  {testRecoveryBusy ? 'Processing…' : 'Confirm Recovery'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="razorpay-test-recovery-cancel-button"
+                  onClick={() => setTestRecoveryConfirming(false)}
+                  disabled={testRecoveryBusy}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#242433] bg-[#08080C] px-4 py-2 text-xs font-bold text-[#B8B8C8] hover:text-white disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {testRecoveryError ? (
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+            >
+              {testRecoveryError}
+            </div>
+          ) : null}
+
+          {testRecoveryResult ? (
+            <div
+              role="status"
+              className="mt-3 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
+            >
+              <p className="font-semibold">
+                {testRecoveryResult.alreadyRecovered
+                  ? 'Already recovered — no duplicate change made.'
+                  : testRecoveryResult.recovered
+                    ? 'TEST payment recovered and ledger row marked paid.'
+                    : 'Recovery completed.'}
+              </p>
+              <p className="mt-1 font-mono-tabular text-[#B8B8C8]">
+                {[
+                  testRecoveryResult.status ? `status=${testRecoveryResult.status}` : null,
+                  testRecoveryResult.entitlement ? `entitlement=${testRecoveryResult.entitlement}` : null,
+                  testRecoveryResult.reason ? `reason=${testRecoveryResult.reason}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {testRecoveryResult.message ? <p className="mt-1">{testRecoveryResult.message}</p> : null}
             </div>
           ) : null}
         </section>
