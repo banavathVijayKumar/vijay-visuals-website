@@ -110,9 +110,10 @@ export type JsonRequest = <T>(
   options?: { method?: string; body?: string; headers?: Record<string, string> }
 ) => Promise<T>;
 
+/** Sanitized payment-failure taxonomy fields only. Deliberately has no
+ * description text and no Razorpay metadata (order/payment IDs). */
 export interface RazorpayPaymentFailedDiagnostic {
   code?: string;
-  description?: string;
   step?: string;
   reason?: string;
   source?: string;
@@ -134,10 +135,13 @@ export function sanitizeRazorpayDiagnosticText(raw: unknown, maxLength = 180): s
     .slice(0, maxLength);
 }
 
+const RAZORPAY_FAILURE_FIELD_PATTERN = /^[A-Za-z0-9_:-]{1,60}$/;
+
 /**
- * Extracts only the 5 safe diagnostic error fields from a Razorpay
- * `payment.failed` event, discarding metadata, card/contact details, IDs,
- * and raw payloads.
+ * Extracts only the 4 allowlisted diagnostic fields (code, step, reason,
+ * source) from a Razorpay `payment.failed` event. Description text,
+ * metadata, card/contact details, IDs, and raw payloads are deliberately
+ * never read; values failing the strict field allowlist are dropped.
  */
 export function extractRazorpayPaymentFailedDiagnostic(
   payload: unknown
@@ -147,9 +151,9 @@ export function extractRazorpayPaymentFailedDiagnostic(
   if (!errorObj) return {};
 
   const diagnostic: RazorpayPaymentFailedDiagnostic = {};
-  for (const key of ['code', 'description', 'step', 'reason', 'source'] as const) {
-    const safe = sanitizeRazorpayDiagnosticText(errorObj[key]);
-    if (safe) diagnostic[key] = safe;
+  for (const key of ['code', 'step', 'reason', 'source'] as const) {
+    const safe = sanitizeRazorpayDiagnosticText(errorObj[key], 60);
+    if (safe && RAZORPAY_FAILURE_FIELD_PATTERN.test(safe)) diagnostic[key] = safe;
   }
   return diagnostic;
 }
@@ -169,9 +173,7 @@ export function formatRazorpayPaymentFailedMessage(
   const header = meta.length > 0
     ? `Razorpay Checkout failed (${meta.join(' · ')})`
     : 'Razorpay Checkout failed';
-  return diagnostic.description
-    ? `${header}: ${diagnostic.description}`
-    : `${header}. No payment was confirmed and entitlement remains unchanged.`;
+  return `${header}. No payment was confirmed and entitlement remains unchanged.`;
 }
 
 export class RazorpayPaymentFailedError extends Error {

@@ -605,7 +605,7 @@ async function main(): Promise<void> {
     await assert.rejects(pending, RazorpayCheckoutDismissedError);
   });
 
-  await it('payment.failed diagnostic captures only 5 safe fields and redacts PII/secrets/IDs', () => {
+  await it('payment.failed diagnostic captures only 4 allowlisted fields and redacts PII/secrets/IDs', () => {
     // Missing or empty fields fall back safely without throwing.
     assert.deepEqual(extractRazorpayPaymentFailedDiagnostic(undefined), {});
     assert.deepEqual(extractRazorpayPaymentFailedDiagnostic({ error: {} }), {});
@@ -631,7 +631,8 @@ async function main(): Promise<void> {
       },
     });
 
-    assert.deepEqual(Object.keys(extracted).sort(), ['code', 'description', 'reason', 'source', 'step']);
+    assert.deepEqual(Object.keys(extracted).sort(), ['code', 'reason', 'source', 'step']);
+    assert.equal('description' in extracted, false, 'failure diagnostic must never capture description text');
     assert.equal(extracted.code, 'BAD_REQUEST_ERROR');
     assert.equal(extracted.step, 'payment_authentication');
     assert.equal(extracted.reason, 'login_failed');
@@ -657,6 +658,15 @@ async function main(): Promise<void> {
     assert.ok(rendered.includes('step: payment_authentication'));
     assert.ok(rendered.includes('reason: login_failed'));
     assert.ok(rendered.includes('source: customer'));
+    assert.equal(rendered.includes('Auth failed for'), false, 'Rendered diagnostic must never show description text');
+    assert.ok(rendered.endsWith('No payment was confirmed and entitlement remains unchanged.'));
+
+    // Values failing the strict field allowlist are dropped, never captured.
+    const polluted = extractRazorpayPaymentFailedDiagnostic({
+      error: { code: 'BAD REQUEST someone@example.invalid', step: 'payment_authentication' },
+    });
+    assert.equal('code' in polluted, false);
+    assert.equal(polluted.step, 'payment_authentication');
   });
 
   await it('payment.failed event updates diagnostic callback, surfaces on close, and still allows in-modal retry', async () => {
@@ -687,7 +697,9 @@ async function main(): Promise<void> {
     });
     assert.equal(seen.length, 1);
     assert.equal(seen[0].code, 'GATEWAY_ERROR');
-    assert.equal(seen[0].description?.includes('user@example.com'), false);
+    assert.equal('description' in seen[0], false, 'failure diagnostic must never capture description text');
+    assert.ok(!JSON.stringify(seen[0]).includes('user@example.com'));
+    assert.deepEqual(Object.keys(seen[0]).sort(), ['code', 'reason', 'source', 'step']);
     MockCheckout.options?.modal?.ondismiss?.();
     await assert.rejects(
       pendingFail,
