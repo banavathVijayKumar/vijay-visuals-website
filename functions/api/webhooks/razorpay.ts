@@ -101,30 +101,64 @@ async function retryActivationEmailForPaidPackage(
   });
 }
 
+/**
+ * Secret-free diagnostics for webhook rejection gates. Only the gate name,
+ * HTTP status, safe enum fields, and the deployment hostname are emitted —
+ * never request bodies, signatures, secrets, keys, or customer details.
+ */
+function logWebhookRejection(
+  context: PagesContext,
+  gate: string,
+  httpStatus: number,
+  fields: Record<string, string | boolean> = {}
+): void {
+  let hostname = 'unknown';
+  try {
+    hostname = new URL(context.request.url).hostname;
+  } catch {
+    hostname = 'unknown';
+  }
+  console.warn(
+    JSON.stringify({
+      event: 'razorpay_webhook_rejected',
+      gate,
+      httpStatus,
+      host: hostname,
+      ...fields,
+    })
+  );
+}
+
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!isRazorpayRequest(context.env, context.request)) {
+    logWebhookRejection(context, 'host_not_allowed', 410);
     return errorJson('Razorpay webhook is unavailable on this host.', 410);
   }
 
   const status = getRazorpayPreviewStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
+    logWebhookRejection(context, 'test_key_blocked', 410, { mode: status.mode });
     return json({ status: 'test_key_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
   if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
+    logWebhookRejection(context, 'live_host_blocked', 410, { mode: status.mode });
     return json(
       { status: 'live_host_blocked', message: 'Razorpay Live Mode webhooks are accepted only on the Production host.' },
       410
     );
   }
   if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
+    logWebhookRejection(context, 'setup_required', 503, { mode: status.mode, configured: status.configured });
     return json({ status: 'setup_required', message: status.message }, 503);
   }
   if (!context.env.DB) {
+    logWebhookRejection(context, 'db_unbound', 503, { mode: status.mode });
     return errorJson('Database binding is not configured.', 503);
   }
 
   const signatureHeader = (context.request.headers.get('x-razorpay-signature') || '').trim();
   if (!signatureHeader) {
+    logWebhookRejection(context, 'missing_signature', 401, { mode: status.mode });
     return errorJson('Missing x-razorpay-signature header.', 401);
   }
 
@@ -135,6 +169,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     signatureHeader
   );
   if (!signatureValid) {
+    logWebhookRejection(context, 'invalid_signature', 401, { mode: status.mode });
     return errorJson('Invalid Razorpay webhook signature.', 401);
   }
 

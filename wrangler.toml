@@ -3,6 +3,11 @@ pages_build_output_dir = "dist"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Preview-only observability for Pages Functions logs (webhook rejection
+# diagnostics). Production explicitly remains disabled below.
+[observability]
+enabled = true
+
 # Cloudflare Pages Preview Environment (Branch: master and preview deployments)
 # Bound to isolated Preview D1 database: vijay-visuals-preview
 [[d1_databases]]
@@ -13,6 +18,9 @@ migrations_dir = "cloudflare/d1/migrations"
 
 # Cloudflare Pages Production Environment (Branch: main - strictly untouched)
 # Bound to original Production D1 database: vijay-visuals-marketplace
+[env.production.observability]
+enabled = false
+
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "vijay-visuals-marketplace"
