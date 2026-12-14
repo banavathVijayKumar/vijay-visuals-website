@@ -488,7 +488,7 @@ export async function createRazorpayGatewayRefund(
  * Expected Preview Razorpay Test key ID used only for server-side comparison.
  * Responses expose only a masked Key ID (prefix + last four) and never the full key or secret.
  */
-export const EXPECTED_PREVIEW_RAZORPAY_KEY_ID = 'rzp_test_UAmFdXHSgvxon6';
+export const EXPECTED_PREVIEW_RAZORPAY_KEY_ID = 'rzp_test_UC0b0UypKDTheA';
 
 /** Last four characters of the intended Preview Test Key ID (never the full key). */
 export const EXPECTED_PREVIEW_RAZORPAY_KEY_SUFFIX = EXPECTED_PREVIEW_RAZORPAY_KEY_ID.slice(-4);
