@@ -6,7 +6,7 @@
 // - Production is blocked before any secret is read or any database call is made.
 // ============================================================================
 
-import { CINEBHARAT_PLAN_CODE, isTemplatePlanCode } from '../_planTiers';
+import { CINEBHARAT_PLAN_CODE, isRazorpayTestPackageCode, isTemplatePlanCode } from '../_planTiers';
 import type { PagesContext } from '../_shared';
 import { errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
 import { provisionCineBharatAfterPaidPayment, type ProvisionCineBharatResult } from '../cinebharat/_core';
@@ -345,6 +345,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       } catch {
         cinebharatInstall = { ok: false, reason: 'webhook_auto_install_deferred' };
       }
+    } else if (entitlementApplied && isRazorpayTestPackageCode(ledger.plan_code || '')) {
+      // TEST ONLY packages: activation is the verified paid ledger itself.
+      // Test payments must never provision website/package entitlements.
+      await writeAuditLog(context.env, {
+        actorId: ledger.owner_id || 'system',
+        actorRole: 'system',
+        action: 'razorpay_test_package_activated',
+        targetType: 'platform_payments',
+        targetId: String(ledger.id),
+        details: {
+          orderId,
+          paymentId,
+          planCode: ledger.plan_code,
+          amountInr: Number(ledger.amount_inr || 0),
+          testOnly: true,
+        },
+      });
     } else if (entitlementApplied && ledger.owner_id && (ledger.website_id || isTemplatePlanCode(ledger.plan_code || ''))) {
       const ownerId = ledger.owner_id;
       let provisioningResult: Awaited<ReturnType<typeof provisionPaidWebsitePackage>> | null =

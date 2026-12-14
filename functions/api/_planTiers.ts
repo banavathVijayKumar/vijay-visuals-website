@@ -24,6 +24,47 @@ export const PREMIUM_PORTAL_PLAN_CODES: ReadonlySet<string> = new Set<string>([
   CINEBHARAT_PLAN_CODE,
 ]);
 
+/**
+ * TEST ONLY Razorpay packages (₹1–₹10) for validating the complete customer
+ * payment flow in Preview Test Mode. Deliberately NOT stored in
+ * subscription_plans: they must never appear in public pricing surfaces or
+ * Production. Resolution is additionally gated to Preview + test mode at
+ * order-creation time, and these codes are never authorized website packages.
+ */
+export const RAZORPAY_TEST_PACKAGE_PREFIX = 'razorpay-test-';
+
+export interface RazorpayTestPackage {
+  code: string;
+  name: string;
+  priceInr: number;
+}
+
+export const RAZORPAY_TEST_PACKAGES: readonly RazorpayTestPackage[] = Array.from(
+  { length: 10 },
+  (_, index) => {
+    const priceInr = index + 1;
+    return {
+      code: `${RAZORPAY_TEST_PACKAGE_PREFIX}${String(priceInr).padStart(2, '0')}`,
+      name: `TEST ONLY — Razorpay Test ₹${priceInr}`,
+      priceInr,
+    };
+  }
+);
+
+const RAZORPAY_TEST_PACKAGE_CODES: ReadonlySet<string> = new Set<string>(
+  RAZORPAY_TEST_PACKAGES.map((pkg) => pkg.code)
+);
+
+export function isRazorpayTestPackageCode(value: unknown): boolean {
+  return typeof value === 'string' && RAZORPAY_TEST_PACKAGE_CODES.has(value.trim().toLowerCase());
+}
+
+export function getRazorpayTestPackage(value: unknown): RazorpayTestPackage | null {
+  if (!isRazorpayTestPackageCode(value)) return null;
+  const code = String(value).trim().toLowerCase();
+  return RAZORPAY_TEST_PACKAGES.find((pkg) => pkg.code === code) ?? null;
+}
+
 export const AUTHORIZED_WEBSITE_PACKAGE_CODES: ReadonlySet<string> = new Set<string>([
   'starter-preview',
   'starter-website',
