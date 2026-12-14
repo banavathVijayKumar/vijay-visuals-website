@@ -44,6 +44,7 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
   '/login',
   '/my-account',
   '/my-orders',
+  '/razorpay-test-checkout',
   '/offers',
   '/how-it-works',
   '/about',

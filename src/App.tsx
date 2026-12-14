@@ -52,6 +52,7 @@ import { AccessDenied } from './components/security/AccessDenied';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PackageComparisonPage, PackageDetailPage, MiniPackageCard } from './components/packages/PackageComparisonPage';
 import { CineBharatSalesPage } from './components/cinebharat/CineBharatSalesPage';
+import { RazorpayTestPackagesPage } from './components/RazorpayTestPackagesPage';
 import { CineBharatPortalView } from './components/cinebharat/CineBharatPortalView';
 import { NotFoundView } from './components/NotFoundView';
 import { PolicyView, type PolicyPageKey } from './components/PolicyView';
@@ -145,6 +146,7 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (normalizedPath === '/contact') return { view: 'contact', slug: null };
   if (normalizedPath === '/login') return { view: 'login', slug: null };
   if (normalizedPath === '/my-orders') return { view: 'my-orders', slug: null };
+  if (normalizedPath === '/razorpay-test-checkout') return { view: 'razorpay-test-checkout', slug: null };
   if (normalizedPath === '/owner/banners') return { view: 'owner-banners', slug: null };
   if (normalizedPath === '/owner/banner-studio') return { view: 'owner-banner-studio', slug: null };
   if (normalizedPath === '/owner/customers') return { view: 'owner-customers', slug: null };
@@ -406,6 +408,8 @@ function PlatformShell() {
                                   ? '/login'
                                   : view === 'my-orders'
                                     ? '/my-orders'
+                                    : view === 'razorpay-test-checkout'
+                                      ? '/razorpay-test-checkout'
                                     : view === 'owner-banners'
                                       ? '/owner/banners'
                                       : view === 'owner-customers'
@@ -728,6 +732,12 @@ function PlatformShell() {
         {activeView === 'my-orders' && (
           <ErrorBoundary sectionName="Orders & Payments">
             <CustomerOrdersPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'razorpay-test-checkout' && (
+          <ErrorBoundary sectionName="Razorpay Test Packages">
+            <RazorpayTestPackagesPage />
           </ErrorBoundary>
         )}
 
