@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { ArrowRight, ChevronRight, Crown, ExternalLink, Globe, Layers, LayoutGrid, List, Rocket, Shield, ShoppingCart, Smartphone, Sparkles, TrendingUp, User, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, ChevronRight, Crown, ExternalLink, Globe, Layers, LayoutGrid, List, Rocket, Shield, ShieldCheck, ShoppingCart, Smartphone, Sparkles, TrendingUp, User, Zap } from 'lucide-react';
 import { Lang } from '../../data/content';
 import { formatInr } from '../../lib/customerPricing';
 import { getPackageDetail, PackageDetail } from '../../lib/packageDetails';
 import { PackageCheckoutFlow } from '../../components/customer/PackageCheckoutFlow';
 import { useAuth } from '../../hooks/useAuth';
+import { fetchPaymentReadiness, isCheckoutEnabledForHost, DEFAULT_READINESS } from '../../lib/paymentReadiness';
+import { PACKAGE_CHECKOUT_BLOCKED_LABEL, PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../lib/packageCheckoutDisclosure';
 
 interface PackageDetailPageProps {
   lang: Lang;
@@ -16,11 +18,11 @@ interface PackageDetailPageProps {
 const SECTION_LABELS: Record<string, { en: string; te: string }> = {
   A: { en: 'Overview', te: 'వివరాలు' },
   B: { en: 'Key Features Included', te: 'ముఖ్య లక్షణాలు చేర్చబడింది' },
-  C: { en: 'Pricing & GST', te: 'దరాలు మరియు GST' },
-  D: { en: 'Available Templates', te: 'లಭ్యమైన టెంప్లేట్లు' },
-  E: { en: 'Not Included', te: 'చేర్చబడలేదు' },
-  F: { en: 'Ideal For', te: 'ఉత్తమంగా దేనికి' },
-  G: { en: 'Comparison & Upgrade', te: 'సాందర్షణ మరియు అప్‌గ్రేడ్' },
+  C: { en: 'Pricing & GST', te: 'ధరలు మరియు GST' },
+  D: { en: 'Available Templates', te: 'అందుబాటులో ఉన్న టెంప్లేట్లు' },
+  E: { en: 'Not Included', te: 'చేర్చబడనివి' },
+  F: { en: 'Ideal For', te: 'ఎవరికి సరిపోతుంది' },
+  G: { en: 'Comparison & Upgrade', te: 'పోలిక మరియు అప్‌గ్రేడ్' },
   H: { en: 'FAQ & Next Steps', te: 'సాధారణ ప్రశ్నలు మరియు తదుపరి దశలు' },
 };
 
@@ -54,7 +56,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
               className="inline-flex items-center gap-1.5 rounded-md border border-[#2B2B3C] bg-[#101018] px-4 py-2 text-[12px] font-semibold text-[#C5C5D6] hover:text-white"
             >
               <ArrowRight className="w-4 h-4 rotate-180" />
-              {translate(lang, 'Back', 'తirai')}
+              {translate(lang, 'Back', 'వెనుకకు')}
             </button>
           )}
         </div>
@@ -68,6 +70,12 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
   const userFullName = profile?.name || '';
 
   const [showCheckout, setShowCheckout] = useState(false);
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
+
+  useEffect(() => {
+    fetchPaymentReadiness().then(setPaymentReadiness);
+  }, []);
 
   const handlePurchaseComplete = (code: string) => {
     // Purchase completion is handled by PackageCheckoutFlow (CongratulationsScreen).
@@ -142,7 +150,19 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                     </div>
                   </div>
 
-                  {sectionKey === 'B' && detail.featuresEn.length > 0 ? (
+                  {sectionKey === 'A' ? (
+                    <div className="rounded-xl border border-[#242433] bg-[#101018] p-4 space-y-2">
+                      <p className="text-sm text-[#C5C5D6] leading-relaxed">{detail.shortDescEn}</p>
+                      <p className="text-xs text-[#A3A3B5] leading-relaxed">{detail.shortDescTe}</p>
+                      <p className="text-xs text-[#D4AF37] pt-1">
+                        {translate(
+                          lang,
+                          `Includes ${detail.featuresEn.length} deliverables with platform subdomain and custom domain guidance.`,
+                          `${detail.featuresEn.length} డెలివరబుల్స్, ప్లాట్‌ఫామ్ సబ్‌డొమైన్ మరియు కస్టమ్ డొమైన్ మార్గదర్శకత్వం చేర్చబడింది.`
+                        )}
+                      </p>
+                    </div>
+                  ) : sectionKey === 'B' && detail.featuresEn.length > 0 ? (
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {detail.featuresEn.map((feature: string, i: number) => (
                         <div key={i} className="flex items-start gap-2 rounded border border-[#242433] bg-[#101018] p-3">
@@ -159,7 +179,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                       <div className="rounded-xl border border-[#242433] bg-[#101018] p-4">
                         <p className="text-xs uppercase tracking-widest text-[#8E8EA2] mb-1">{translate(lang, 'Package Price', 'ప్యాకేజీ ధర')}</p>
                         <p className="text-2xl font-bold text-[#D4AF37]">{detail.priceEn}</p>
-                        <p className="text-[11px] text-[#A3A3B5] mt-1">{translate(lang, 'One-time setup price. GST included where applicable.', 'ఒకసారి సెటప్ ధర. వర్తిస్తే GST చేర్చబడింది.')}</p>
+                        <p className="text-[11px] text-[#A3A3B5] mt-1">{translate(lang, 'One-time setup price. GST: 0% (Platform NOT_REGISTERED — GST not charged).', 'ఒకసారి సెటప్ ధర. GST: 0% (ప్లాట్‌ఫామ్ NOT_REGISTERED — GST వర్తించదు).')}</p>
                       </div>
                     <div className="rounded-xl border border-[#242433] bg-[#101018] p-4">
                       <p className="text-xs uppercase tracking-widest text-[#8E8EA2] mb-1">{translate(lang, 'Template Price Tiers', 'టెంప్లేట్ ధర టైర్లు')}</p>
@@ -214,7 +234,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                             </button>
                           </>
                         ) : (
-                          <p className="text-sm text-[#C5C5D6]">{translate(lang, 'This is the highest tier package.', 'ఇది అత్యుద్ది ప్యాకేజీకి ఏది').toUpperCase()}</p>
+                          <p className="text-sm text-[#C5C5D6]">{translate(lang, 'This is the highest tier package.', 'ఇది అత్యున్నత శ్రేణి ప్యాకేజీ.')}</p>
                         )}
                       </div>
                     </div>
@@ -230,7 +250,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                       ))}
                     </div>
                   ) : (
-                    <p className="text-[#A3A3B5] text-sm">{translate(lang, 'Section content coming soon.', 'వಿಭాగం ఉদాహరణ వ assunto త్వరలో విడుదల అవుతుంది.')}</p>
+                    <p className="text-[#A3A3B5] text-sm">{translate(lang, 'Package specification details are listed above.', 'ప్యాకేజీ వివరాలు పైన ఇవ్వబడ్డాయి.')}</p>
                   )}
                 </div>
               );
@@ -240,7 +260,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
           {/* Right Column: Quick Summary & CTAs */}
           <div className="lg:col-span-4 space-y-6">
             <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-6 sticky top-6">
-              <h2 className="text-lg font-bold text-white mb-4">{translate(lang, 'Quick Summary', 'ਤੁ whirlwind Conclusion')}</h2>
+              <h2 className="text-lg font-bold text-white mb-4">{translate(lang, 'Quick Summary', 'త్వరిత సారాంశం')}</h2>
               <div className="space-y-4">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Package', 'ప్యాకేజీ')}</span>
@@ -255,21 +275,43 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                   <span className="text-sm text-[#C5C5D6]">{detail.templatesEn[0]?.split(',').length || '0'} options</span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-[#20202E]">
-                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Billing', 'ಚೆ ਕਿ')}</span>
+                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Billing', 'బిల్లింగ్')}</span>
                   <span className="text-sm text-[#C5C5D6]">One-time</span>
                 </div>
               </div>
 
+              {!checkoutEnabled && (
+                <div
+                  role="status"
+                  className="mt-4 rounded-xl border border-amber-500/40 bg-amber-950/20 p-3 text-xs leading-relaxed text-[#D8C7A5]"
+                >
+                  <p className="font-semibold text-amber-300 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{PACKAGE_CHECKOUT_BLOCKED_LABEL}</span>
+                  </p>
+                  <p className="mt-1">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
+                </div>
+              )}
+
               <div className="mt-6 space-y-3">
                 <button
                   type="button"
+                  disabled={!checkoutEnabled}
+                  aria-disabled={!checkoutEnabled}
                   onClick={() => {
+                    if (!checkoutEnabled) return;
                     setShowCheckout(true);
                   }}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-3 text-[#08080A] font-bold text-sm uppercase tracking-wide hover:filter hover:brightness-110 transition-all"
+                  className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold uppercase tracking-wide transition-all ${
+                    checkoutEnabled
+                      ? 'bg-[#D4AF37] text-[#08080A] hover:filter hover:brightness-110'
+                      : 'cursor-not-allowed border border-[#3A3A4B] bg-[#12121B] text-[#8E8EA2]'
+                  }`}
                 >
-                  <ShoppingCart className="w-4 h-4" />
-                  {translate(lang, 'Buy Now — Secure Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
+                  {checkoutEnabled ? <ShoppingCart className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+                  {checkoutEnabled
+                    ? translate(lang, 'Buy Now — Secure Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')
+                    : PACKAGE_CHECKOUT_BLOCKED_LABEL}
                 </button>
                 <button
                   type="button"
@@ -291,7 +333,7 @@ export function PackageDetailPage({ lang, packageCode, onBack, onSelectPackage }
                 <p className="text-[10px] uppercase tracking-widest text-[#8E8EA2] mb-3">{translate(lang, 'Important Notes', 'ముఖ్యమైన గమనికలు')}</p>
                 <ul className="text-xs text-[#A3A3B5] space-y-2 leading-relaxed">
                   <li>Prices are proposed and subject to Owner approval.</li>
-                  <li>GST included where applicable.</li>
+                  <li>0% GST (Platform NOT_REGISTERED — GST is not charged).</li>
                   <li>Templates are one-time purchases.</li>
                   <li>Custom domain and hosting are separate.</li>
                 </ul>

@@ -620,12 +620,17 @@ async function main(): Promise<void> {
       ),
       'Shared blocked notice is present'
     );
+    const packageDetail = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/packages/PackageDetailPage.tsx'),
+      'utf8'
+    );
     for (const [name, source] of [
       ['StudioLanding', studio],
       ['WebsiteBuilder', builder],
       ['DashboardsHub', dashboard],
       ['OwnerOperationsSuite', ownerSuite],
       ['PackagePurchaseGuide', packageGuide],
+      ['PackageDetailPage', packageDetail],
     ] as const) {
       assert.ok(source.includes('PACKAGE_CHECKOUT_BLOCKED_NOTICE'), `${name} uses the shared notice`);
       assert.ok(!source.includes('PAYMENT_READINESS.note'), `${name} no longer shows the generic note`);
@@ -635,6 +640,9 @@ async function main(): Promise<void> {
     assert.ok(dashboard.includes('!checkoutEnabled'));
     assert.ok(ownerSuite.includes('!checkoutEnabled'));
     assert.ok(packageGuide.includes('disabled={!checkoutEnabled}'));
+    assert.ok(packageDetail.includes('disabled={!checkoutEnabled}'));
+    assert.ok(packageDetail.includes('isCheckoutEnabledForHost(paymentReadiness)'));
+    assert.ok(packageDetail.includes('0% GST'));
   });
 
   await it('server order creators refuse blocked package checkout before contacting a gateway', () => {
