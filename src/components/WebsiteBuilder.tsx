@@ -35,12 +35,7 @@ import {
   describePlanCheckoutPrice,
   type PackagePriceBreakdown,
 } from '../lib/customerPricing';
-import {
-  fetchPaymentReadiness,
-  isCheckoutEnabledForHost,
-  DEFAULT_READINESS,
-} from '../lib/paymentReadiness';
-import { isProductionCheckoutHost } from '../lib/razorpayPreviewClient';
+import { fetchPaymentReadiness, isCheckoutEnabledForHost, DEFAULT_READINESS } from '../lib/paymentReadiness';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
@@ -120,7 +115,7 @@ export const PLAN_TIER_CONFIG = {
     gstStr: 'Confirmed before payment',
     totalStr: 'Base ₹2,999 + applicable taxes',
     highlight: 'Essential',
-    desc: 'Mobile-responsive business website across 36 industry templates, SEO & lead forms.',
+    desc: 'Mobile-responsive business website across 49 templates (13 Free + 36 Premium), SEO & lead forms.',
   },
   website_only: {
     code: 'business-website',
@@ -1561,7 +1556,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
             </div>
           </div>
 
-          {/* 02. Industry Template Picker (All 36 Templates) */}
+          {/* 02. Industry Template Picker (All 49 Templates) */}
           <div className="border-t border-[#1E1E2B] pt-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white">
@@ -1863,7 +1858,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                     className={`p-3 rounded-lg text-left border transition-all ${
                       planTier === tierKey
                         ? 'border-[#D4AF37] bg-[#16130C] text-white shadow-sm ring-1 ring-[#D4AF37]/50'
-                        : 'border-[#222232] bg-white text-[#9E9EB2] hover:border-[#333348]'
+                        : 'border-[#222232] bg-[#0A0A0F] text-[#9E9EB2] hover:border-[#333348]'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
@@ -2815,14 +2810,18 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>
-                      {isProductionCheckoutHost()
-                        ? 'Use Razorpay checkout below — verified by the server webhook.'
-                        : 'Use Razorpay Test Mode above — the only Preview platform checkout option.'}
-                    </span>
+                    <span>Use Razorpay Test Mode above — the only Preview platform checkout option.</span>
                   </>
                 )}
               </div>
+              {!purchaseModalWebsiteId && checkoutEnabled && (
+                <div
+                  role="status"
+                  className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
+                >
+                  Save your website draft first so this package purchase binds to an active website ID.
+                </div>
+              )}
               {checkoutEnabled && checkoutPrice && checkoutPrice.finalPayableInr > 0 && (
                 <RazorpayTestCheckout
                   planCode={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).code}
@@ -2833,11 +2832,11 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   disabledReason={
                     !checkoutEnabled
                       ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
-                      : !purchaseModalWebsiteId
-                        ? 'Save your draft website once before starting Razorpay checkout.'
-                        : !checkoutPrice
-                          ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
-                          : 'Razorpay checkout is unavailable in this state.'
+                      : !checkoutPrice
+                        ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                        : !purchaseModalWebsiteId
+                          ? 'Save a website draft before continuing to package checkout.'
+                          : 'Razorpay Test checkout is unavailable in this state.'
                   }
                   prefill={{
                     name: profile?.name || '',

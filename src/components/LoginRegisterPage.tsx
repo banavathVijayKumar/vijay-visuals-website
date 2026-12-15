@@ -12,7 +12,7 @@ interface LoginRegisterPageProps {
 export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) {
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
-  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
   const { supabaseUser, profile, isPlatformOwner, loading, handleSupabaseAuthSuccess } = useAuth();
   const [signedInRole, setSignedInRole] = useState<string | null>(null);
 
@@ -28,7 +28,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   }, [loading, authOpen, supabaseUser, profile, signedInRole, isPlatformOwner, onNavigate]);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col items-center justify-center py-20 px-4 sm:px-6">
+    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <button
@@ -50,20 +50,20 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#242433] bg-white p-6 sm:p-8 shadow-[0_0_30px_rgba(212,175,55,0.15)]">
+        <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8 shadow-[0_0_30px_rgba(212,175,55,0.15)]">
           <AuthModal
             isOpen={authOpen}
             initialMode={authMode}
             onClose={() => setAuthOpen(false)}
             onSuccess={async (sbUser) => {
-              const resolved = await handleSupabaseAuthSuccess(sbUser);
-              setSignedInRole(resolved.isPlatformOwner ? 'platform_owner' : sbUser.role);
+              setSignedInRole(sbUser.role);
+              await handleSupabaseAuthSuccess(sbUser);
               setAuthOpen(false);
             }}
           />
         </div>
 
-        <div className="mt-8 rounded-xl border border-[#242433] bg-white p-6 sm:p-8">
+        <div className="mt-8 rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8">
           <h3 className="text-sm font-bold text-white mb-4">Why Create an Account?</h3>
           <ul className="space-y-3 text-sm text-[#B8B8C8]">
             <li className="flex items-start gap-2">
@@ -87,7 +87,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
 
         <div className="mt-6 text-center">
           <p className="text-xs text-[#6B6B84]">
-            Email OTP verification is required before checkout.
+            Email OTP verification only — no SMS code is required to register or verify your customer account.
           </p>
         </div>
 
@@ -95,12 +95,12 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
           <button
             type="button"
             onClick={() => { setAuthMode('register_bo'); setAuthOpen(true); }}
-            className="w-full py-2.5 rounded-lg border border-[#D4AF37]/30 bg-white text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-gray-900 transition-colors"
+            className="w-full py-2.5 rounded-lg border border-[#D4AF37]/30 bg-[#0A0A0F] text-[#D4AF37] text-xs font-semibold hover:bg-[#D4AF37]/10 hover:text-white transition-colors"
           >
             Register as Business Owner
           </button>
           <p className="text-[10px] text-[#6B6B84] mt-1">
-            Requires email verification. Account activated only after OTP is verified.
+            Requires dual email + mobile verification. Account activated only after both OTPs are verified.
           </p>
         </div>
       </div>

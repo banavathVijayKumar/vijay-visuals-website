@@ -6,10 +6,10 @@ import { AlertCircle, CheckCircle2, CreditCard, Loader2, Lock } from 'lucide-rea
 import { useAuth } from '../hooks/useAuth';
 import { formatInr } from '../lib/customerPricing';
 import {
-  fetchRazorpayCheckoutConfig,
+  fetchRazorpayPreviewConfig,
   formatRazorpayPaymentFailedMessage,
-  getRazorpayCheckoutHostEnvironment,
-  prepareRazorpayCheckout,
+  isPreviewLikeHost,
+  prepareRazorpayTestCheckout,
   RazorpayCheckoutDismissedError,
   type PreparedRazorpayTestCheckout,
   type RazorpayPaymentFailedDiagnostic,
@@ -46,9 +46,8 @@ interface RazorpayTestCheckoutProps {
   onVerified?: (result: RazorpayVerifyResult, order: RazorpayServerOrder) => void;
 }
 
-function errorMessage(error: unknown, isProduction: boolean): string {
-  if (error instanceof Error) return error.message;
-  return isProduction ? 'Razorpay checkout could not continue.' : 'Razorpay Test checkout could not continue.';
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Razorpay Test checkout could not continue.';
 }
 
 export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
@@ -73,10 +72,6 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   const [paymentFailure, setPaymentFailure] = useState<RazorpayPaymentFailedDiagnostic | null>(null);
   const generationRef = useRef(0);
 
-  const hostEnv = getRazorpayCheckoutHostEnvironment();
-  const isProdHost = hostEnv === 'production';
-  const isLiveCheckout = isProdHost && (availability?.mode || order?.mode) === 'live';
-
   useEffect(() => {
     let active = true;
     const generation = ++generationRef.current;
@@ -92,7 +87,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         active = false;
       };
     }
-    if (hostEnv === 'unsupported') {
+    if (!isPreviewLikeHost()) {
       setAvailability(null);
       setStatus('unavailable');
       return () => {
@@ -108,7 +103,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     }
 
     setStatus('checking');
-    fetchRazorpayCheckoutConfig()
+    fetchRazorpayPreviewConfig()
       .then((config) => {
         if (!active) return;
         setAvailability(config);
@@ -117,26 +112,25 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       .catch((err) => {
         if (!active) return;
         setAvailability(null);
-        setError(errorMessage(err, isProdHost));
+        setError(errorMessage(err));
         setStatus('unavailable');
       });
 
     return () => {
       active = false;
     };
-  }, [disabled, disabledReason, planCode, websiteId, hostEnv, isProdHost, authLoading, isAuthenticated]);
+  }, [disabled, disabledReason, planCode, websiteId, authLoading, isAuthenticated]);
 
   const handlePrepare = async () => {
-    // Defense in depth: signed-out, disabled, or unsupported hosts never create server orders.
+    // Defense in depth: signed-out or disabled visitors never create server orders.
     if (disabled || authLoading || !isAuthenticated) return;
-    if (hostEnv === 'unsupported') return;
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
     setPaymentFailure(null);
     setStatus('preparing');
     try {
-      const next = await prepareRazorpayCheckout({
+      const next = await prepareRazorpayTestCheckout({
         planCode,
         itemName,
         billingCycle,
@@ -144,7 +138,6 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         websiteId,
         prefill,
         customization,
-        hostname: typeof window === 'undefined' ? undefined : window.location.hostname,
         onDismiss: () => {
           if (isCurrent()) setStatus('dismissed');
         },
@@ -164,7 +157,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       setStatus('ready');
     } catch (err) {
       if (!isCurrent()) return;
-      setError(errorMessage(err, isProdHost));
+      setError(errorMessage(err));
       setStatus('failed');
     }
   };
@@ -188,7 +181,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         setStatus('dismissed');
         return;
       }
-      setError(errorMessage(err, isProdHost));
+      setError(errorMessage(err));
       setStatus('failed');
     }
   };
@@ -196,7 +189,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   if (status === 'checking') {
     return (
       <div role="status" className="rounded-lg border border-[#2B2B3C] bg-[#101018] p-3 text-[11px] text-[#A3A3B5]">
-        {isProdHost ? 'Checking Razorpay checkout availability...' : 'Checking Razorpay Test Mode availability...'}
+        Checking Razorpay Test Mode availability...
       </div>
     );
   }
@@ -204,16 +197,8 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   if (status === 'unavailable') {
     return (
       <div className="rounded-lg border border-[#2B2B3C] bg-[#0D0D13] p-3 text-[11px] leading-relaxed text-[#8E8EA2]">
-        <p className="font-semibold text-[#C5C5D6]">
-          {isProdHost ? 'Razorpay checkout is not available here' : 'Razorpay Test Mode is not available here'}
-        </p>
-        <p className="mt-1">
-          {disabledReason ||
-            error ||
-            (isProdHost
-              ? 'Live payments remain locked until all readiness checks are verified.'
-              : 'This is available only in the authorized Preview environment.')}
-        </p>
+        <p className="font-semibold text-[#C5C5D6]">Razorpay Test Mode is not available here</p>
+        <p className="mt-1">{disabledReason || error || 'This is available only in the authorized Preview environment.'}</p>
       </div>
     );
   }
@@ -221,19 +206,17 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   if (!authLoading && !isAuthenticated) {
     return (
       <section
-        aria-label={isProdHost ? 'Sign in required for Razorpay checkout' : 'Sign in required for Razorpay Test Mode checkout'}
+        aria-label="Sign in required for Razorpay Test Mode checkout"
         data-testid="razorpay-signin-required"
         className="rounded-lg border border-[#D4AF37]/35 bg-[#15120A]/60 p-3 space-y-2.5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[10px] uppercase tracking-wide text-[#D4AF37]">
-              {isProdHost ? 'Sign in required · Razorpay Checkout' : 'Sign in required · Preview Razorpay Test Mode'}
+              Sign in required · Preview Razorpay Test Mode
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-[#C5C5D6]">
-              {isProdHost
-                ? 'Please sign in with a verified customer account to review your order and proceed to Razorpay checkout.'
-                : 'Please sign in with a verified customer account to review your order and proceed to Razorpay Test checkout.'}
+              Please sign in with a verified customer account to review your order and proceed to Razorpay Test checkout.
             </p>
           </div>
           <Lock className="h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
@@ -260,12 +243,10 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[#D4AF37]">
-            {isLiveCheckout ? 'Production · Razorpay Live Mode' : 'Preview-only · Razorpay Test Mode'}
+            Preview-only · Razorpay Test Mode
           </p>
           <p className="mt-0.5 text-[11px] text-[#C5C5D6]">
-            {isLiveCheckout
-              ? 'Official Razorpay Checkout. Entitlement is activated only by the verified server webhook.'
-              : 'No real money is charged. Entitlement is activated only by the verified server webhook.'}
+            No real money is charged. Entitlement is activated only by the verified server webhook.
           </p>
         </div>
         <CreditCard className="h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
@@ -305,7 +286,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           className="flex w-full items-center justify-center gap-2 rounded-md border border-[#D4AF37]/60 px-3 py-2.5 text-xs font-semibold text-[#ECC86A] hover:bg-[#D4AF37]/10 disabled:opacity-60"
         >
           <CreditCard className="h-3.5 w-3.5" />
-          {isLiveCheckout ? 'Review Razorpay order' : 'Review Razorpay Test order'}
+          Review Razorpay Test order
         </button>
       )}
 
@@ -317,7 +298,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           className="flex w-full items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-3 py-2.5 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-60"
         >
           <CreditCard className="h-3.5 w-3.5" />
-          {isLiveCheckout ? 'Continue to Razorpay Checkout' : 'Continue to Razorpay Test checkout'}
+          Continue to Razorpay Test checkout
         </button>
       )}
 
@@ -328,9 +309,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
             ? 'Verifying the payment signature on the server...'
             : status === 'opening'
               ? 'Opening the official Razorpay checkout...'
-              : isProdHost
-                ? 'Creating the server-authoritative order...'
-                : 'Creating the server-authoritative test order...'}
+              : 'Creating the server-authoritative test order...'}
         </div>
       )}
 
@@ -360,12 +339,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       {status === 'failed' && (
         <div role="alert" className="flex gap-2 rounded-md border border-red-500/35 bg-red-950/15 p-3 text-[11px] leading-relaxed text-red-200">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>
-            {error ||
-              (isProdHost
-                ? 'Razorpay checkout failed. No entitlement was activated.'
-                : 'Razorpay Test checkout failed. No entitlement was activated.')}
-          </span>
+          <span>{error || 'Razorpay Test checkout failed. No entitlement was activated.'}</span>
         </div>
       )}
 
@@ -383,7 +357,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           disabled={busy}
           className="text-[10px] text-[#8E8EA2] underline underline-offset-2 hover:text-white disabled:opacity-50"
         >
-          {isProdHost ? 'Reset checkout' : 'Reset test checkout'}
+          Reset test checkout
         </button>
       )}
     </section>

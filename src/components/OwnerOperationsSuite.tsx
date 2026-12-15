@@ -13,11 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import {
-  fetchPaymentReadiness,
-  isCheckoutEnabledForHost,
-  DEFAULT_READINESS,
-} from '../lib/paymentReadiness';
+import { fetchPaymentReadiness, isCheckoutEnabledForHost, DEFAULT_READINESS } from '../lib/paymentReadiness';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
   PACKAGE_CHECKOUT_BLOCKED_NOTICE,
@@ -355,7 +351,7 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                     {PACKAGE_CHECKOUT_BLOCKED_NOTICE}
                   </>
                 ) : (
-                  'Platform checkout uses official Razorpay Checkout. Licenses, PWA add-ons & AI credits remain pending until the verified server webhook.'
+                  'Preview platform checkout uses Razorpay Test Mode only. Licenses, PWA add-ons & AI credits remain pending until the verified server webhook.'
                 )}
               </p>
             </div>
@@ -378,13 +374,16 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                       itemName={p.name}
                       billingCycle={p.billingCycle === 'yearly' ? 'yearly' : 'monthly'}
                       purpose="platform_subscription"
-                      disabled={!checkoutEnabled || !p.priceInr}
+                      websiteId={tenant.websiteId || undefined}
+                      disabled={!checkoutEnabled || !p.priceInr || !tenant.websiteId}
                       disabledReason={
                         !checkoutEnabled
                           ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                           : !p.priceInr
-                            ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
-                            : 'Razorpay checkout is unavailable in this state.'
+                            ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                            : !tenant.websiteId
+                              ? 'Select or save a website draft with an active website ID before upgrading.'
+                              : 'Razorpay Test checkout is unavailable in this state.'
                       }
                       onVerified={() =>
                         onNotify(

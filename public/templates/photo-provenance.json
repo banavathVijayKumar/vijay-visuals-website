@@ -2200,6 +2200,799 @@
           "height": 700
         }
       ]
+    },
+    "laundry-dry-cleaning": {
+      "query": "indian saree boutique woman traditional dress",
+      "photos": [
+        {
+          "photoId": "4427641",
+          "role": "hero",
+          "title": "Woman in Black and Gold Dress",
+          "description": "Street scene in Goa, India with mannequins dressed in traditional attire outside a shop.",
+          "photographer": "cottonbro studio",
+          "photographerUrl": "https://www.pexels.com/@cottonbro/",
+          "sourceUrl": "https://www.pexels.com/photo/4427641/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/4427641/pexels-photo-4427641.jpeg",
+          "localPath": "/templates/laundry-dry-cleaning/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "8886948",
+          "role": "gallery-1",
+          "title": "Woman Touching the Yellow Sari from the Mannequin",
+          "description": "Young South Asian woman examining saree fabric while shopping indoors.",
+          "photographer": "Lara Jameson",
+          "photographerUrl": "https://www.pexels.com/@lara-jameson/",
+          "sourceUrl": "https://www.pexels.com/photo/8886948/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/8886948/pexels-photo-8886948.jpeg",
+          "localPath": "/templates/laundry-dry-cleaning/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "27139259",
+          "role": "gallery-2",
+          "title": "Young Woman in a Traditional Indian Sari Standing and Posing in the City Street",
+          "description": "Captivating portrait of a woman in traditional saree posing stylishly on a bustling city street in Pune, India.",
+          "photographer": "Sourabh Narwade",
+          "photographerUrl": "https://www.pexels.com/@daredevil/",
+          "sourceUrl": "https://www.pexels.com/photo/27139259/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/27139259/pexels-photo-27139259.jpeg",
+          "localPath": "/templates/laundry-dry-cleaning/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "37442997",
+          "role": "gallery-3",
+          "title": "Traditional Attire in a Serene Outdoor Setting",
+          "description": "Woman in traditional attire standing outdoors among greenery, embodying cultural elegance.",
+          "photographer": "ornob Sadi",
+          "photographerUrl": "https://www.pexels.com/@ornob-sadi-1508452198/",
+          "sourceUrl": "https://www.pexels.com/photo/37442997/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/37442997/pexels-photo-37442997.jpeg",
+          "localPath": "/templates/laundry-dry-cleaning/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "pet-grooming": {
+      "query": "pet store dog supplies",
+      "photos": [
+        {
+          "photoId": "19145874",
+          "role": "hero",
+          "title": "A Dog in a Pet Salon",
+          "description": "A poodle sits patiently in a pet salon, ready for grooming. Indoor shot with grooming tools around.",
+          "photographer": "Goochie Poochie Grooming",
+          "photographerUrl": "https://www.pexels.com/@goochie-poochie/",
+          "sourceUrl": "https://www.pexels.com/photo/19145874/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/19145874/pexels-photo-19145874.jpeg",
+          "localPath": "/templates/pet-grooming/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "39283097",
+          "role": "gallery-1",
+          "title": "Small Dog on Table in Busy Shop Environment",
+          "description": "Adorable small dog rests on a table amidst a bustling shop filled with colorful items.",
+          "photographer": "NEOSiAM 18+",
+          "photographerUrl": "https://www.pexels.com/@neosiam/",
+          "sourceUrl": "https://www.pexels.com/photo/39283097/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/39283097/pexels-photo-39283097.jpeg",
+          "localPath": "/templates/pet-grooming/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "39611722",
+          "role": "gallery-2",
+          "title": "British Shorthair Cat in a Pet Store in Hong Kong",
+          "description": "Adorable British Shorthair cat sitting on a counter inside a vibrant pet store in Hong Kong.",
+          "photographer": "Andreas Klug",
+          "photographerUrl": "https://www.pexels.com/@andreas-klug-2164232068/",
+          "sourceUrl": "https://www.pexels.com/photo/39611722/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/39611722/pexels-photo-39611722.jpeg",
+          "localPath": "/templates/pet-grooming/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "6816849",
+          "role": "gallery-3",
+          "title": "Female Veterinarian Grooming a Dog",
+          "description": "A veterinarian grooming a Yorkshire Terrier indoors at a clinic.",
+          "photographer": "Gustavo Fring",
+          "photographerUrl": "https://www.pexels.com/@gustavo-fring/",
+          "sourceUrl": "https://www.pexels.com/photo/6816849/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/6816849/pexels-photo-6816849.jpeg",
+          "localPath": "/templates/pet-grooming/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "car-wash-detailing": {
+      "query": "modern car showroom interior neutral vehicles",
+      "photos": [
+        {
+          "photoId": "18108314",
+          "role": "hero",
+          "title": "Modern Expensive Cars in the Garage",
+          "description": "Sleek luxury cars showcased in a stylish, modern automotive dealership.",
+          "photographer": "Dextar Studio ™",
+          "photographerUrl": "https://www.pexels.com/@dextarstudio/",
+          "sourceUrl": "https://www.pexels.com/photo/18108314/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/18108314/pexels-photo-18108314.jpeg",
+          "localPath": "/templates/car-wash-detailing/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "36729871",
+          "role": "gallery-1",
+          "title": "Happy Couple Shopping for a New Car at Dealership",
+          "description": "Smiling couple exploring cars at dealership, enjoying shopping experience.",
+          "photographer": "Vitaly Gariev",
+          "photographerUrl": "https://www.pexels.com/@silverkblack/",
+          "sourceUrl": "https://www.pexels.com/photo/36729871/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/36729871/pexels-photo-36729871.jpeg",
+          "localPath": "/templates/car-wash-detailing/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "30905269",
+          "role": "gallery-2",
+          "title": "Luxury Sports Cars in Showroom Display",
+          "description": "Showcase of sleek luxury sports cars in an elegant indoor showroom.",
+          "photographer": "Borta",
+          "photographerUrl": "https://www.pexels.com/@borta-2790256/",
+          "sourceUrl": "https://www.pexels.com/photo/30905269/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/30905269/pexels-photo-30905269.jpeg",
+          "localPath": "/templates/car-wash-detailing/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "36546530",
+          "role": "gallery-3",
+          "title": "Vintage Red Cars in Modern Indoor Showroom",
+          "description": "Three vintage red cars on display in a sleek, modern indoor showroom setting with cityscape views.",
+          "photographer": "Valentina Sergi",
+          "photographerUrl": "https://www.pexels.com/@valentina-sergi-2160177951/",
+          "sourceUrl": "https://www.pexels.com/photo/36546530/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/36546530/pexels-photo-36546530.jpeg",
+          "localPath": "/templates/car-wash-detailing/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "interior-design-studio": {
+      "query": "modern interior design living room",
+      "photos": [
+        {
+          "photoId": "6980724",
+          "role": "hero",
+          "title": "Television against sofa in modern living room",
+          "description": "Contemporary room interior with couch and TV with black screen against tables under shiny chandelier in house",
+          "photographer": "Max Vakhtbovych",
+          "photographerUrl": "https://www.pexels.com/@artbovich/",
+          "sourceUrl": "https://www.pexels.com/photo/6980724/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/6980724/pexels-photo-6980724.jpeg",
+          "localPath": "/templates/interior-design-studio/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "7546648",
+          "role": "gallery-1",
+          "title": "Interior Design of Room",
+          "description": "A stylish living room featuring a blue couch, wall-mounted TV, and elegant decor.",
+          "photographer": "Max Vakhtbovych",
+          "photographerUrl": "https://www.pexels.com/@artbovich/",
+          "sourceUrl": "https://www.pexels.com/photo/7546648/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/7546648/pexels-photo-7546648.jpeg",
+          "localPath": "/templates/interior-design-studio/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "8089172",
+          "role": "gallery-2",
+          "title": "An Interior of a Living Room",
+          "description": "Spacious living room with a modern, minimalist design and open kitchen layout.",
+          "photographer": "Max Vakhtbovych",
+          "photographerUrl": "https://www.pexels.com/@artbovich/",
+          "sourceUrl": "https://www.pexels.com/photo/8089172/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/8089172/pexels-photo-8089172.jpeg",
+          "localPath": "/templates/interior-design-studio/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "6920451",
+          "role": "gallery-3",
+          "title": "Cushioned Sofa in the Modern Design Living Room",
+          "description": "Stylish modern living room featuring sleek furniture and minimalist decor.",
+          "photographer": "Max Vakhtbovych",
+          "photographerUrl": "https://www.pexels.com/@artbovich/",
+          "sourceUrl": "https://www.pexels.com/photo/6920451/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/6920451/pexels-photo-6920451.jpeg",
+          "localPath": "/templates/interior-design-studio/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "architecture-firm": {
+      "query": "luxury house exterior property",
+      "photos": [
+        {
+          "photoId": "4913326",
+          "role": "hero",
+          "title": "Facade of cozy residential house surrounded by green trees",
+          "description": "Exterior of stylish classic styled mansion with forged fence and elegant street lamps surrounded by lush green trees in daytime",
+          "photographer": "Maria Orlova",
+          "photographerUrl": "https://www.pexels.com/@orlovamaria/",
+          "sourceUrl": "https://www.pexels.com/photo/4913326/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/4913326/pexels-photo-4913326.jpeg",
+          "localPath": "/templates/architecture-firm/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "8143683",
+          "role": "gallery-1",
+          "title": "Lawn and Steps in front of a Mansion",
+          "description": "Elegant brick mansion with manicured lawn and garden under a bright blue sky.",
+          "photographer": "Max Vakhtbovych",
+          "photographerUrl": "https://www.pexels.com/@artbovich/",
+          "sourceUrl": "https://www.pexels.com/photo/8143683/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/8143683/pexels-photo-8143683.jpeg",
+          "localPath": "/templates/architecture-firm/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "8082328",
+          "role": "gallery-2",
+          "title": "Beautiful Villa Seen from Front Yard",
+          "description": "Modern luxury villa with large windows, surrounded by lush green lawn and trees.",
+          "photographer": "Max Vakhtbovych",
+          "photographerUrl": "https://www.pexels.com/@artbovich/",
+          "sourceUrl": "https://www.pexels.com/photo/8082328/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/8082328/pexels-photo-8082328.jpeg",
+          "localPath": "/templates/architecture-firm/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "323780",
+          "role": "gallery-3",
+          "title": "Modern Building Against Sky",
+          "description": "Contemporary luxury home with glass balconies in Poole, UK, showcasing modern architectural design.",
+          "photographer": "Expect Best",
+          "photographerUrl": "https://www.pexels.com/@expect-best-79873/",
+          "sourceUrl": "https://www.pexels.com/photo/323780/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/323780/pexels-photo-323780.jpeg",
+          "localPath": "/templates/architecture-firm/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "event-planning": {
+      "query": "wedding stage decoration event venue",
+      "photos": [
+        {
+          "photoId": "6028500",
+          "role": "hero",
+          "title": "Room Decorated for Wedding",
+          "description": "Luxurious wedding venue adorned with stunning floral arrangements and elegant decor, ideal for a grand celebration.",
+          "photographer": "HONG SON",
+          "photographerUrl": "https://www.pexels.com/@hson/",
+          "sourceUrl": "https://www.pexels.com/photo/6028500/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/6028500/pexels-photo-6028500.jpeg",
+          "localPath": "/templates/event-planning/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "39204572",
+          "role": "gallery-1",
+          "title": "Elegant Wedding Ceremony Stage with Floral Decor",
+          "description": "Beautifully decorated wedding stage with green and white drapes and floral arrangements.",
+          "photographer": "Cưới Hỏi Hồng Biên",
+          "photographerUrl": "https://www.pexels.com/@c-i-h-i-h-ng-bien-2163802467/",
+          "sourceUrl": "https://www.pexels.com/photo/39204572/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/39204572/pexels-photo-39204572.jpeg",
+          "localPath": "/templates/event-planning/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "38605704",
+          "role": "gallery-2",
+          "title": "Outdoor Wedding Ceremony with Floral Decorations",
+          "description": "Elegant outdoor wedding ceremony setup with floral decorations and ornate chairs.",
+          "photographer": "Galang Abdian",
+          "photographerUrl": "https://www.pexels.com/@galang-abdian-2156034044/",
+          "sourceUrl": "https://www.pexels.com/photo/38605704/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/38605704/pexels-photo-38605704.jpeg",
+          "localPath": "/templates/event-planning/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "33485972",
+          "role": "gallery-3",
+          "title": "Elegant Wedding Stage with Floral Decor",
+          "description": "Luxurious outdoor wedding stage adorned with floral arrangements and elegant seating.",
+          "photographer": "The Visionary Vows",
+          "photographerUrl": "https://www.pexels.com/@thevisionaryvows/",
+          "sourceUrl": "https://www.pexels.com/photo/33485972/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/33485972/pexels-photo-33485972.jpeg",
+          "localPath": "/templates/event-planning/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "catering-service": {
+      "query": "chef cooking commercial kitchen restaurant",
+      "photos": [
+        {
+          "photoId": "15671373",
+          "role": "hero",
+          "title": "Cook Working in Mask",
+          "description": "Chef busy at work in a commercial kitchen, preparing dishes while wearing a protective mask.",
+          "photographer": "Luis Becerra Fotógrafo",
+          "photographerUrl": "https://www.pexels.com/@luisbecerrafotografo/",
+          "sourceUrl": "https://www.pexels.com/photo/15671373/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/15671373/pexels-photo-15671373.jpeg",
+          "localPath": "/templates/catering-service/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "2977515",
+          "role": "gallery-1",
+          "title": "Round White Ceramic Plates",
+          "description": "Chefs prepare and plate gourmet dishes in a professional restaurant kitchen.",
+          "photographer": "Rene Terp",
+          "photographerUrl": "https://www.pexels.com/@reneterp/",
+          "sourceUrl": "https://www.pexels.com/photo/2977515/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/2977515/pexels-photo-2977515.jpeg",
+          "localPath": "/templates/catering-service/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "38539265",
+          "role": "gallery-2",
+          "title": "Professional Chefs Working in a Busy Kitchen",
+          "description": "Two chefs in a professional kitchen preparing meals with focus and precision.",
+          "photographer": "Prateek Lall",
+          "photographerUrl": "https://www.pexels.com/@prateek-lall-3279406/",
+          "sourceUrl": "https://www.pexels.com/photo/38539265/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/38539265/pexels-photo-38539265.jpeg",
+          "localPath": "/templates/catering-service/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "36242473",
+          "role": "gallery-3",
+          "title": "Chef Pouring Saucepan in Industrial Kitchen",
+          "description": "A chef skillfully pours from a large saucepan in a bustling restaurant kitchen.",
+          "photographer": "DΛVΞ GΛRCIΛ",
+          "photographerUrl": "https://www.pexels.com/@davegarcia/",
+          "sourceUrl": "https://www.pexels.com/photo/36242473/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/36242473/pexels-photo-36242473.jpeg",
+          "localPath": "/templates/catering-service/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "food-truck": {
+      "query": "biryani indian restaurant food",
+      "photos": [
+        {
+          "photoId": "28909537",
+          "role": "hero",
+          "title": "Delicious Biryani and Manchurian Dish Close-Up",
+          "description": "Close-up of biryani and manchurian served on traditional metal plates.",
+          "photographer": "Arto Suraj",
+          "photographerUrl": "https://www.pexels.com/@artosuraj/",
+          "sourceUrl": "https://www.pexels.com/photo/28909537/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/28909537/pexels-photo-28909537.jpeg",
+          "localPath": "/templates/food-truck/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "32083370",
+          "role": "gallery-1",
+          "title": "Delicious Variety of Indian Cuisine on Table",
+          "description": "A close-up view of Indian dishes including biryani, dumplings, and sauces set on a table.",
+          "photographer": "Valeria Boltneva",
+          "photographerUrl": "https://www.pexels.com/@valeriya/",
+          "sourceUrl": "https://www.pexels.com/photo/32083370/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/32083370/pexels-photo-32083370.jpeg",
+          "localPath": "/templates/food-truck/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "28674660",
+          "role": "gallery-2",
+          "title": "Delicious Indian Chicken Biryani with Spicy Curry",
+          "description": "Flavorful chicken biryani served with spicy curry, a traditional Indian dish.",
+          "photographer": "Kunal Lakhotia",
+          "photographerUrl": "https://www.pexels.com/@kunal-lakhotia-781256899/",
+          "sourceUrl": "https://www.pexels.com/photo/28674660/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/28674660/pexels-photo-28674660.jpeg",
+          "localPath": "/templates/food-truck/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "9743517",
+          "role": "gallery-3",
+          "title": "Biryani on the Plate",
+          "description": "Top view of Indian biryani with lemon and tomato garnish on a plate, perfect for food photography.",
+          "photographer": "Alberta Studios",
+          "photographerUrl": "https://www.pexels.com/@iamabdullahsheik/",
+          "sourceUrl": "https://www.pexels.com/photo/9743517/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/9743517/pexels-photo-9743517.jpeg",
+          "localPath": "/templates/food-truck/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "ice-cream-parlour": {
+      "query": "artisan bakery pastries bread",
+      "photos": [
+        {
+          "photoId": "17593891",
+          "role": "hero",
+          "title": "Bread and Cakes in a Bakery",
+          "description": "Variety of fresh artisanal pastries on display at an outdoor bakery stall.",
+          "photographer": "Boys in Bristol Photography",
+          "photographerUrl": "https://www.pexels.com/@lebele/",
+          "sourceUrl": "https://www.pexels.com/photo/17593891/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/17593891/pexels-photo-17593891.jpeg",
+          "localPath": "/templates/ice-cream-parlour/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "36445141",
+          "role": "gallery-1",
+          "title": "Artisanal Bread and Pastries Baking in Oven",
+          "description": "Close-up view of freshly baked bread and pastries in an artisan bakery's oven.",
+          "photographer": "Yasin Onuş",
+          "photographerUrl": "https://www.pexels.com/@yasin-onus-520099596/",
+          "sourceUrl": "https://www.pexels.com/photo/36445141/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/36445141/pexels-photo-36445141.jpeg",
+          "localPath": "/templates/ice-cream-parlour/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "40408086",
+          "role": "gallery-2",
+          "title": "Delicious Variety of Artisan Bakery Pastries",
+          "description": "Artisan pastries displayed on a wooden counter showcasing brownies, croissants, and more.",
+          "photographer": "Faheem Ahamad",
+          "photographerUrl": "https://www.pexels.com/@faheem-ahamad-422934800/",
+          "sourceUrl": "https://www.pexels.com/photo/40408086/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/40408086/pexels-photo-40408086.jpeg",
+          "localPath": "/templates/ice-cream-parlour/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "31484077",
+          "role": "gallery-3",
+          "title": "Display of Freshly Baked Breads and Pastries",
+          "description": "A display of fresh breads and pastries in a bakery setting, highlighting variety and texture.",
+          "photographer": "rao qingwei",
+          "photographerUrl": "https://www.pexels.com/@rao-qingwei-400570939/",
+          "sourceUrl": "https://www.pexels.com/photo/31484077/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/31484077/pexels-photo-31484077.jpeg",
+          "localPath": "/templates/ice-cream-parlour/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "sweet-shop": {
+      "query": "artisan bakery pastries bread",
+      "photos": [
+        {
+          "photoId": "17593891",
+          "role": "hero",
+          "title": "Bread and Cakes in a Bakery",
+          "description": "Variety of fresh artisanal pastries on display at an outdoor bakery stall.",
+          "photographer": "Boys in Bristol Photography",
+          "photographerUrl": "https://www.pexels.com/@lebele/",
+          "sourceUrl": "https://www.pexels.com/photo/17593891/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/17593891/pexels-photo-17593891.jpeg",
+          "localPath": "/templates/sweet-shop/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "36445141",
+          "role": "gallery-1",
+          "title": "Artisanal Bread and Pastries Baking in Oven",
+          "description": "Close-up view of freshly baked bread and pastries in an artisan bakery's oven.",
+          "photographer": "Yasin Onuş",
+          "photographerUrl": "https://www.pexels.com/@yasin-onus-520099596/",
+          "sourceUrl": "https://www.pexels.com/photo/36445141/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/36445141/pexels-photo-36445141.jpeg",
+          "localPath": "/templates/sweet-shop/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "40408086",
+          "role": "gallery-2",
+          "title": "Delicious Variety of Artisan Bakery Pastries",
+          "description": "Artisan pastries displayed on a wooden counter showcasing brownies, croissants, and more.",
+          "photographer": "Faheem Ahamad",
+          "photographerUrl": "https://www.pexels.com/@faheem-ahamad-422934800/",
+          "sourceUrl": "https://www.pexels.com/photo/40408086/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/40408086/pexels-photo-40408086.jpeg",
+          "localPath": "/templates/sweet-shop/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "31484077",
+          "role": "gallery-3",
+          "title": "Display of Freshly Baked Breads and Pastries",
+          "description": "A display of fresh breads and pastries in a bakery setting, highlighting variety and texture.",
+          "photographer": "rao qingwei",
+          "photographerUrl": "https://www.pexels.com/@rao-qingwei-400570939/",
+          "sourceUrl": "https://www.pexels.com/photo/31484077/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/31484077/pexels-photo-31484077.jpeg",
+          "localPath": "/templates/sweet-shop/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "tea-stall": {
+      "query": "dairy cows farm barn countryside",
+      "photos": [
+        {
+          "photoId": "11357087",
+          "role": "hero",
+          "title": "Cow Farm",
+          "description": "Brown cows inside a barn on a North Carolina farm, showcasing agricultural life.",
+          "photographer": "Mark Stebnicki",
+          "photographerUrl": "https://www.pexels.com/@nc-farm-bureau-mark/",
+          "sourceUrl": "https://www.pexels.com/photo/11357087/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/11357087/pexels-photo-11357087.jpeg",
+          "localPath": "/templates/tea-stall/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "30010790",
+          "role": "gallery-1",
+          "title": "Group of Cows in Rustic Farm Setting",
+          "description": "Cows standing in a farm pen with a rustic and natural atmosphere.",
+          "photographer": "Jhostin Peraza",
+          "photographerUrl": "https://www.pexels.com/@jhostin-peraza-759293875/",
+          "sourceUrl": "https://www.pexels.com/photo/30010790/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/30010790/pexels-photo-30010790.jpeg",
+          "localPath": "/templates/tea-stall/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "11679513",
+          "role": "gallery-2",
+          "title": "Cows in a Dairy Farm",
+          "description": "Group of black and white Holstein cows on a dairy farm, sheltered under shade structures.",
+          "photographer": "Mark Stebnicki",
+          "photographerUrl": "https://www.pexels.com/@nc-farm-bureau-mark/",
+          "sourceUrl": "https://www.pexels.com/photo/11679513/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/11679513/pexels-photo-11679513.jpeg",
+          "localPath": "/templates/tea-stall/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "4909803",
+          "role": "gallery-3",
+          "title": "Black and White Cow on Green Grass Field Near Green Trees",
+          "description": "Peaceful rural scene with cows grazing near a barn in a summer field.",
+          "photographer": "cottonbro studio",
+          "photographerUrl": "https://www.pexels.com/@cottonbro/",
+          "sourceUrl": "https://www.pexels.com/photo/4909803/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/4909803/pexels-photo-4909803.jpeg",
+          "localPath": "/templates/tea-stall/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "juice-bar": {
+      "query": "organic farm fresh vegetables harvest",
+      "photos": [
+        {
+          "photoId": "9117894",
+          "role": "hero",
+          "title": "Person Harvesting Onions",
+          "description": "Close-up of hands pulling freshly harvested onions from rich soil, showcasing farming and agriculture.",
+          "photographer": "Alexandra Kollstrem",
+          "photographerUrl": "https://www.pexels.com/@alexandra-kollstrem-77751824/",
+          "sourceUrl": "https://www.pexels.com/photo/9117894/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/9117894/pexels-photo-9117894.jpeg",
+          "localPath": "/templates/juice-bar/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "3889959",
+          "role": "gallery-1",
+          "title": "Person Washing Vegetables",
+          "description": "Close-up of hand washing freshly harvested carrots with a hose on a farm, showcasing vibrant, organic produce.",
+          "photographer": "Taryn Elliott",
+          "photographerUrl": "https://www.pexels.com/@taryn-elliott/",
+          "sourceUrl": "https://www.pexels.com/photo/3889959/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/3889959/pexels-photo-3889959.jpeg",
+          "localPath": "/templates/juice-bar/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "31834232",
+          "role": "gallery-2",
+          "title": "Colorful Fresh Produce at an Outdoor Market",
+          "description": "Vibrant display of fresh tomatoes and onions at an outdoor market.",
+          "photographer": "Kazys Photography",
+          "photographerUrl": "https://www.pexels.com/@kazys-photography-2151238955/",
+          "sourceUrl": "https://www.pexels.com/photo/31834232/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/31834232/pexels-photo-31834232.jpeg",
+          "localPath": "/templates/juice-bar/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "38384708",
+          "role": "gallery-3",
+          "title": "Fresh Vegetables in Wicker Basket on Display",
+          "description": "A variety of fresh vegetables including carrots, radishes, and chayote in a wicker basket.",
+          "photographer": "Surya Travel",
+          "photographerUrl": "https://www.pexels.com/@surya-travel-2068908189/",
+          "sourceUrl": "https://www.pexels.com/photo/38384708/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/38384708/pexels-photo-38384708.jpeg",
+          "localPath": "/templates/juice-bar/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
+    },
+    "coffee-shop": {
+      "query": "biryani indian restaurant food",
+      "photos": [
+        {
+          "photoId": "28909537",
+          "role": "hero",
+          "title": "Delicious Biryani and Manchurian Dish Close-Up",
+          "description": "Close-up of biryani and manchurian served on traditional metal plates.",
+          "photographer": "Arto Suraj",
+          "photographerUrl": "https://www.pexels.com/@artosuraj/",
+          "sourceUrl": "https://www.pexels.com/photo/28909537/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/28909537/pexels-photo-28909537.jpeg",
+          "localPath": "/templates/coffee-shop/hero.jpg",
+          "width": 1600,
+          "height": 900
+        },
+        {
+          "photoId": "32083370",
+          "role": "gallery-1",
+          "title": "Delicious Variety of Indian Cuisine on Table",
+          "description": "A close-up view of Indian dishes including biryani, dumplings, and sauces set on a table.",
+          "photographer": "Valeria Boltneva",
+          "photographerUrl": "https://www.pexels.com/@valeriya/",
+          "sourceUrl": "https://www.pexels.com/photo/32083370/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/32083370/pexels-photo-32083370.jpeg",
+          "localPath": "/templates/coffee-shop/gallery-1.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "28674660",
+          "role": "gallery-2",
+          "title": "Delicious Indian Chicken Biryani with Spicy Curry",
+          "description": "Flavorful chicken biryani served with spicy curry, a traditional Indian dish.",
+          "photographer": "Kunal Lakhotia",
+          "photographerUrl": "https://www.pexels.com/@kunal-lakhotia-781256899/",
+          "sourceUrl": "https://www.pexels.com/photo/28674660/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/28674660/pexels-photo-28674660.jpeg",
+          "localPath": "/templates/coffee-shop/gallery-2.jpg",
+          "width": 900,
+          "height": 700
+        },
+        {
+          "photoId": "9743517",
+          "role": "gallery-3",
+          "title": "Biryani on the Plate",
+          "description": "Top view of Indian biryani with lemon and tomato garnish on a plate, perfect for food photography.",
+          "photographer": "Alberta Studios",
+          "photographerUrl": "https://www.pexels.com/@iamabdullahsheik/",
+          "sourceUrl": "https://www.pexels.com/photo/9743517/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "originalUrl": "https://images.pexels.com/photos/9743517/pexels-photo-9743517.jpeg",
+          "localPath": "/templates/coffee-shop/gallery-3.jpg",
+          "width": 900,
+          "height": 700
+        }
+      ]
     }
   }
 }

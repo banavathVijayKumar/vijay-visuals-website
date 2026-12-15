@@ -435,6 +435,19 @@ export const TEMPLATE_TO_DEMO_CATEGORY: Record<string, DemoCategoryId> = {
   'legal-financial': 'professional_services',
   'digital-marketing': 'freelancer',
   'custom-business': 'other',
+  'laundry-dry-cleaning': 'professional_services',
+  'pet-grooming': 'wholesale',
+  'car-wash-detailing': 'automobile',
+  'interior-design-studio': 'freelancer',
+  'architecture-firm': 'real_estate',
+  'event-planning': 'professional_services',
+  'catering-service': 'restaurant',
+  'food-truck': 'restaurant',
+  'ice-cream-parlour': 'restaurant',
+  'sweet-shop': 'restaurant',
+  'tea-stall': 'restaurant',
+  'juice-bar': 'grocery',
+  'coffee-shop': 'restaurant',
 };
 
 export const DEMO_SECTION_LABELS: Record<DemoSectionId, string> = {

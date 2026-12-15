@@ -29,11 +29,7 @@ import {
   describeBusinessPackagePrice,
   formatInr,
 } from '../lib/customerPricing';
-import {
-  fetchPaymentReadiness,
-  isCheckoutEnabledForHost,
-  DEFAULT_READINESS,
-} from '../lib/paymentReadiness';
+import { fetchPaymentReadiness, isCheckoutEnabledForHost, DEFAULT_READINESS } from '../lib/paymentReadiness';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
   PACKAGE_CHECKOUT_BLOCKED_NOTICE,

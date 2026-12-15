@@ -59,6 +59,7 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
   '/customer-dashboard',
   '/onboard',
   '/access-denied',
+  '/razorpay-test-checkout',
 ]);
 const PUBLIC_OR_APP_PREFIXES = [
   '/builder/',
@@ -85,6 +86,7 @@ const PRIVATE_PLATFORM_PREFIXES = [
   '/proposal/',
   '/proposals/',
   '/payments/',
+  '/razorpay-test-checkout',
 ];
 const TENANT_ROBOTS_DIRECTIVES = new Set([
   'index, follow',

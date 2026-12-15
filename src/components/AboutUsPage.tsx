@@ -12,7 +12,7 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
   const t = getI18n(lang);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -45,7 +45,7 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
         </section>
 
         {/* Founder Section */}
-        <section className="rounded-xl border border-[#242433] bg-white p-6 sm:p-12 overflow-hidden">
+        <section className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-12 overflow-hidden">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-12 sm:gap-16">
             <div className="flex-shrink-0 sm:w-1/2">
               <img
@@ -64,8 +64,8 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
               <p className="text-sm sm:text-base text-[#ECC86A] font-medium mb-6">Founder &amp; Creative Director</p>
               <p className="text-sm text-[#B8B8C8] leading-relaxed mb-6">
                 Vijay Kumar leads Vijay Visuals with a focus on transparency, quality, and
-                customer empowerment. Under his direction, the platform has grown to offer 36
-                industry-approved templates across 16 business categories.
+                customer empowerment. Under his direction, the platform has grown to offer 49
+                templates — 13 Free and 36 Premium — across 16 business categories.
               </p>
             </div>
           </div>
@@ -92,7 +92,7 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
                 icon: <Play className="w-5 h-5 text-[#D4AF37]" />,
               },
             ].map((item, i) => (
-              <div key={i} className="rounded-xl border border-[#242433] bg-white p-6">
+              <div key={i} className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6">
                 <div className="w-10 h-10 rounded-lg bg-[#1A1A26] flex items-center justify-center mb-4">{item.icon}</div>
                 <h4 className="text-sm font-bold text-white mb-2">{item.title}</h4>
                 <p className="text-xs text-[#8E8EA2] leading-relaxed">{item.desc}</p>
@@ -102,7 +102,7 @@ export function AboutUsPage({ lang, onNavigate }: AboutUsPageProps) {
         </section>
 
         {/* Contact */}
-        <section className="mt-16 rounded-xl border border-[#242433] bg-white p-8 sm:p-12">
+        <section className="mt-16 rounded-xl border border-[#242433] bg-[#0A0A0F] p-8 sm:p-12">
           <h2 className="text-base font-bold text-white mb-6">Get in Touch</h2>
           <div className="grid gap-4 sm:grid-cols-2 text-sm">
             <div className="flex items-start gap-3">

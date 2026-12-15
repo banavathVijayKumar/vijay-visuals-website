@@ -163,14 +163,16 @@ await test('founder title is preserved exactly', () => {
   assert.match(hero, /Founder &amp; Creative Director/);
 });
 
-await test('36 templates and 36 distinct categories are preserved', () => {
-  assert.equal(TEMPLATES_DATA.length, 36);
-  assert.equal(TEMPLATE_COUNT, 36);
-  assert.equal(TEMPLATE_CATEGORY_COUNT, 36);
-  assert.equal(new Set(TEMPLATES_DATA.map((t) => t.id)).size, 36);
-  assert.equal(new Set(TEMPLATES_DATA.map((t) => t.category)).size, 36);
+await test('49 templates (36 paid + 13 free) and 49 distinct categories are preserved', () => {
+  assert.equal(TEMPLATES_DATA.length, 49);
+  assert.equal(TEMPLATES_DATA.filter((t) => t.badge === 'Free').length, 13);
+  assert.equal(TEMPLATES_DATA.filter((t) => t.badge !== 'Free').length, 36);
+  assert.equal(TEMPLATE_COUNT, 49);
+  assert.equal(TEMPLATE_CATEGORY_COUNT, 49);
+  assert.equal(new Set(TEMPLATES_DATA.map((t) => t.id)).size, 49);
+  assert.equal(new Set(TEMPLATES_DATA.map((t) => t.category)).size, 49);
   const templateSource = read('src/lib/templatesData.ts');
-  assert.equal((templateSource.match(/demo_slug: '/g) ?? []).length, 36);
+  assert.equal((templateSource.match(/demo_slug: '/g) ?? []).length, 49);
   // Photography Studios remains a supported customer industry category.
   assert.match(read('src/data/content.ts'), /label: 'Photography Studios'/);
   // The three reworded entries are grounded customer-business templates.

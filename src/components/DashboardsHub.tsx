@@ -53,11 +53,7 @@ import {
   GST_NO_INPUT_TAX_CREDIT_NOTE,
   parseGstSnapshot,
 } from '../lib/gstConfig';
-import {
-  fetchPaymentReadiness,
-  isCheckoutEnabledForHost,
-  DEFAULT_READINESS,
-} from '../lib/paymentReadiness';
+import { fetchPaymentReadiness, isCheckoutEnabledForHost, DEFAULT_READINESS } from '../lib/paymentReadiness';
 import { initiatePlatformCheckout } from '../lib/razorpayClient';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
@@ -1959,7 +1955,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         ) : (
                           <div className="overflow-x-auto">
                             <table className="w-full text-xs">
-                              <thead className="bg-white text-[#8E8EA2] text-left">
+                              <thead className="bg-[#0A0A0F] text-[#8E8EA2] text-left">
                                 <tr>
                                   <th className="py-2.5 px-4">Order</th>
                                   <th className="py-2.5 px-4">Customer</th>
@@ -2386,7 +2382,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
 
                       <div className="rounded-xl border border-[#20202D] bg-[#0D0D13] overflow-x-auto">
                         <table className="w-full text-xs">
-                          <thead className="bg-white text-[#8E8EA2] text-left">
+                          <thead className="bg-[#0A0A0F] text-[#8E8EA2] text-left">
                             <tr>
                               <th className="py-2.5 px-4">Product</th>
                               <th className="py-2.5 px-4">SKU / Code</th>
@@ -2800,7 +2796,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         ) : (
                           <div className="overflow-x-auto">
                             <table className="w-full text-xs">
-                              <thead className="bg-white text-[#8E8EA2] text-left">
+                              <thead className="bg-[#0A0A0F] text-[#8E8EA2] text-left">
                                 <tr>
                                   <th className="py-2.5 px-4">Customer Name</th>
                                   <th className="py-2.5 px-4">Phone</th>
@@ -3660,7 +3656,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                       return (
                         <div
                           key={t.id}
-                          className="rounded-lg border border-[#222232] bg-white p-4 flex flex-col justify-between space-y-3"
+                          className="rounded-lg border border-[#222232] bg-[#0A0A0F] p-4 flex flex-col justify-between space-y-3"
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2 mb-1.5">
@@ -3748,7 +3744,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                         <p className="mt-0.5">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
                       </>
                     ) : (
-                      <p>Platform online payments use official Razorpay Checkout. Entitlement activation requires the verified server webhook.</p>
+                      <p>Platform online payments use Razorpay Test Mode only. Live payments require provider approval.</p>
                     )}
                   </div>
                 </div>
@@ -3866,8 +3862,8 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                               !checkoutEnabled
                                 ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                                 : !option.priceInr
-                                  ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
-                                  : 'Razorpay checkout is unavailable in this state.'
+                                  ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
+                                  : 'Razorpay Test checkout is unavailable in this state.'
                             }
                             onVerified={() =>
                               onNotify(
@@ -3981,7 +3977,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                     {ownedTenants.map((t) => {
                       const activationStage = computeActivationStage(t);
                       return (
-                        <div key={t.id} className="rounded-lg border border-[#222232] bg-white p-4 space-y-3">
+                        <div key={t.id} className="rounded-lg border border-[#222232] bg-[#0A0A0F] p-4 space-y-3">
                           <div className="flex items-start justify-between gap-2 mb-1.5">
                             <h3 className="text-xs font-bold text-white truncate">{t.name}</h3>
                             <span
@@ -4369,7 +4365,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenInvoice(ord, storeName)}
-                            className="px-3 py-1.5 rounded border border-[#2B2B3B] text-gray-900 hover:border-[#D4AF37]"
+                            className="px-3 py-1.5 rounded border border-[#2B2B3B] text-[#E8E8ED] hover:border-[#D4AF37]"
                           >
                             Invoice
                           </button>
@@ -4747,7 +4743,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
               {adminSubTab === 'tenants' && (
                 <div className="rounded-xl border border-[#20202D] bg-[#0D0D13] overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-white text-[#8E8EA2] text-left">
+                    <thead className="bg-[#0A0A0F] text-[#8E8EA2] text-left">
                       <tr>
                         <th className="py-2.5 px-4">Business</th>
                         <th className="py-2.5 px-4">Category</th>
@@ -4876,7 +4872,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
               {adminSubTab === 'users' && (
                 <div className="rounded-xl border border-[#20202D] bg-[#0D0D13] overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-white text-[#8E8EA2] text-left">
+                    <thead className="bg-[#0A0A0F] text-[#8E8EA2] text-left">
                       <tr>
                         <th className="py-2.5 px-4">User</th>
                         <th className="py-2.5 px-4">Email</th>

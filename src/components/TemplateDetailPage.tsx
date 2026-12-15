@@ -3,6 +3,7 @@ import { ArrowRight, Check, Eye, Sparkles } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { TEMPLATES_DATA } from '../lib/templatesData';
 import { getTemplateVisual } from '../lib/templateVisuals';
+import heroStudioImg from '../assets/images/hero_vijay_studio_1795055804014.jpg';
 import { apiFetch } from '../lib/api';
 
 interface TemplateDetailPageProps {
@@ -21,14 +22,14 @@ export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onN
 
   if (!template) {
     return (
-      <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col items-center justify-center py-20">
+      <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20">
         <h1 className="text-white font-bold text-xl">Template Not Found</h1>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
+    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
           <button
@@ -49,7 +50,7 @@ export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onN
           <div className="lg:col-span-7">
             <div className="relative h-80 rounded-xl overflow-hidden border border-[#242433] bg-[#151522]">
               <img
-                src={visual?.hero || '/assets/images/hero_vijay_studio_1795055804014.jpg'}
+                src={visual?.hero || heroStudioImg}
                 alt={`${template.name} preview`}
                 width={1200}
                 height={800}
@@ -66,7 +67,7 @@ export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onN
             <p className="mt-4 text-sm text-[#B8B8C8] leading-relaxed">{template.description}</p>
             <div className="mt-6 flex flex-wrap gap-2">
               {template.features.map((f, i) => (
-                <span key={i} className="px-2.5 py-1 rounded border border-[#242433] bg-white text-xs text-[#B8B8C8]">
+                <span key={i} className="px-2.5 py-1 rounded border border-[#242433] bg-[#0A0A0F] text-xs text-[#B8B8C8]">
                   {f}
                 </span>
               ))}
@@ -74,7 +75,7 @@ export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onN
           </div>
 
           <div className="lg:col-span-5">
-            <div className="rounded-xl border border-[#242433] bg-white p-6 sticky top-24">
+            <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sticky top-24">
               <div className="mb-6">
                 <p className="text-xs text-[#8E8EA2] leading-relaxed">
                   Template activation is requested through the Owner review flow. No template price
@@ -110,7 +111,7 @@ export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onN
                 </ul>
               </div>
 
-              <div className="mt-6 rounded-md border border-[#242433] bg-white/50 p-4">
+              <div className="mt-6 rounded-md border border-[#242433] bg-[#0A0A0F]/50 p-4">
                 <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3">Owner Review</h4>
                 <p className="text-xs text-[#8E8EA2] leading-relaxed">
                   Template entitlement is activated only after Owner review and package approval.

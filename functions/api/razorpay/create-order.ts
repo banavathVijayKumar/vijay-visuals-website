@@ -9,7 +9,9 @@ import { requireVerifiedEmail, requireWebsiteAccess } from '../_auth';
 import { getPlatformGstConfig } from '../_gst';
 import {
   AUTHORIZED_WEBSITE_PACKAGE_CODES,
+  getRazorpayTestPackage,
   isAuthorizedWebsitePackageCode,
+  isRazorpayTestPackageCode,
   isTemplatePlanCode,
   TEMPLATE_PLAN_CODE_PREFIX,
   CINEBHARAT_PLAN_CODE,
@@ -69,7 +71,7 @@ function razorpayCreateOrderErrorResponse(error: unknown, context: PagesContext)
       502
     );
   }
-  const message = error instanceof Error ? error.message : 'Unable to create Razorpay order.';
+  const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
   return errorJson(message, 502);
 }
 
@@ -104,10 +106,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const status = getRazorpayPreviewStatus(context.env);
-  if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
+  const isPreviewRequest = isRazorpayPreviewRequest(context.env, context.request);
+  const isProductionRequest = isRazorpayProductionRequest(context.env, context.request);
+
+  if (!isPreviewRequest && status.mode === 'test') {
     return json({ status: 'test_key_blocked', mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
-  if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
+  if (status.mode === 'live' && !isProductionRequest) {
     return json(
       {
         status: 'live_host_blocked',
@@ -317,7 +322,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           gateway: 'razorpay',
           mode: status.mode,
           keyIdPrefix: status.keyIdPrefix,
-          checkoutKeyId,
+          checkoutKeyId: getRazorpayCheckoutKeyId(context.env),
           order: {
             id: order.id,
             amount: order.amount,
@@ -347,18 +352,64 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   if (!planCode) {
-    return errorJson('planCode is required to create a Razorpay order.', 400);
+    return errorJson('planCode is required to create a Razorpay Test order.', 400);
   }
   let billingCycle: 'monthly' | 'yearly' | 'one_time' =
     body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';
   const purpose =
     body?.purpose && ALLOWED_PURPOSES.has(body.purpose) ? body.purpose : 'platform_subscription';
 
-  let plan = await context.env.DB.prepare(
-    'SELECT code, name, monthly_price_inr, yearly_price_inr, setup_fee_inr, gst_percent FROM subscription_plans WHERE code = ? AND is_active = 1 LIMIT 1'
-  )
-    .bind(planCode)
-    .first<PlanRow>();
+  // TEST ONLY packages (razorpay-test-01..10): server-side registry above —
+  // never D1, never public pricing. Strictly Preview + Razorpay Test Mode;
+  // the production test-mode allowance flag is deliberately NOT honored here.
+  const razorpayTestPackage = getRazorpayTestPackage(planCode);
+  if (isRazorpayTestPackageCode(planCode)) {
+    if (!razorpayTestPackage) {
+      return errorJson(`Unknown TEST ONLY packageCode "${planCode}".`, 404);
+    }
+    if (!auth.user.isOwner && !auth.user.isSuperAdmin) {
+      return errorJson('TEST ONLY packages are restricted to authorized Owner/Admin accounts.', 403);
+    }
+    if (!isPreviewRequest || status.mode !== 'test') {
+      return json(
+        {
+          status: 'test_package_preview_only',
+          error: 'TEST ONLY packages are available only on the Preview deployment in Razorpay Test Mode.',
+        },
+        403
+      );
+    }
+    if (body?.purpose && body.purpose !== 'addon') {
+      return errorJson('TEST ONLY packages must use purpose "addon".', 400);
+    }
+    const testWebsiteRef = sanitizeText(body?.websiteId || (body?.tenantId ? String(body.tenantId) : ''), 120);
+    if (testWebsiteRef) {
+      return errorJson('TEST ONLY packages cannot be attached to a website.', 400);
+    }
+  }
+
+  let plan: PlanRow | null = null;
+  if (razorpayTestPackage) {
+    const gstConfig = await getPlatformGstConfig(context.env);
+    const gstPercent = resolveEffectiveGstPercent(
+      gstConfig.registrationStatus,
+      gstConfig.taxRatePercent ?? 18
+    );
+    plan = {
+      code: razorpayTestPackage.code,
+      name: razorpayTestPackage.name,
+      monthly_price_inr: razorpayTestPackage.priceInr,
+      yearly_price_inr: razorpayTestPackage.priceInr,
+      setup_fee_inr: 0,
+      gst_percent: gstPercent,
+    } as PlanRow;
+  } else {
+    plan = await context.env.DB.prepare(
+      'SELECT code, name, monthly_price_inr, yearly_price_inr, setup_fee_inr, gst_percent FROM subscription_plans WHERE code = ? AND is_active = 1 LIMIT 1'
+    )
+      .bind(planCode)
+      .first<PlanRow>();
+  }
 
   // Per-template SKUs (tpl-*) resolve pricing from the approved package
   // mapping instead of D1 subscription_plans. All 36 tpl-* rows are seeded
@@ -449,9 +500,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 
-  const effectivePurpose = isWebsitePackage ? 'website_purchase' : purpose;
-  // Website packages and per-template SKUs are always one-time purchases.
-  if (isWebsitePackage || isTemplatePlanCode(plan.code)) {
+  const effectivePurpose = isRazorpayTestPackageCode(plan.code)
+    ? 'addon'
+    : isWebsitePackage
+      ? 'website_purchase'
+      : purpose;
+  // Website packages, per-template SKUs, and TEST ONLY packages are one-time purchases.
+  if (isWebsitePackage || isTemplatePlanCode(plan.code) || isRazorpayTestPackageCode(plan.code)) {
     billingCycle = 'one_time';
   }
   const effectiveBillingCycle = billingCycle;
@@ -481,6 +536,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     user_id: auth.user.id,
     website_id: websiteId || '',
     purpose: effectivePurpose,
+    ...(isRazorpayTestPackageCode(plan.code) ? { test_only: 'true', test_package: plan.code } : {}),
     ...(customization ? { customization } : {}),
   };
 

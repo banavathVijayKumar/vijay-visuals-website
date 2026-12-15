@@ -2086,5 +2086,759 @@
         }
       ]
     }
+  },
+  {
+    "id": "laundry-dry-cleaning",
+    "name": "Dhobi Express Laundry & Dry Cleaning",
+    "category": "Laundry & Dry Cleaning",
+    "sampleBusinessName": "SAMPLE LAUNDRY EXPRESS",
+    "hero": "/templates/laundry-dry-cleaning/hero.jpg",
+    "gallery": [
+      "/templates/laundry-dry-cleaning/gallery-1.jpg",
+      "/templates/laundry-dry-cleaning/gallery-2.jpg",
+      "/templates/laundry-dry-cleaning/gallery-3.jpg"
+    ],
+    "logo": "/templates/laundry-dry-cleaning/logo.svg",
+    "motifs": [
+      "apparel",
+      "office",
+      "apparel",
+      "gift"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Woman in Black and Gold Dress",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/4427641/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/laundry-dry-cleaning/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Woman Touching the Yellow Sari from the Mannequin",
+          "photographer": "Lara Jameson",
+          "sourceUrl": "https://www.pexels.com/photo/8886948/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/laundry-dry-cleaning/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Young Woman in a Traditional Indian Sari Standing and Posing in the City Street",
+          "photographer": "Sourabh Narwade",
+          "sourceUrl": "https://www.pexels.com/photo/27139259/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/laundry-dry-cleaning/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Traditional Attire in a Serene Outdoor Setting",
+          "photographer": "ornob Sadi",
+          "sourceUrl": "https://www.pexels.com/photo/37442997/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/laundry-dry-cleaning/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "pet-grooming",
+    "name": "Paws & Tails Pet Grooming Studio",
+    "category": "Pet Grooming",
+    "sampleBusinessName": "SAMPLE PET GROOMING",
+    "hero": "/templates/pet-grooming/hero.jpg",
+    "gallery": [
+      "/templates/pet-grooming/gallery-1.jpg",
+      "/templates/pet-grooming/gallery-2.jpg",
+      "/templates/pet-grooming/gallery-3.jpg"
+    ],
+    "logo": "/templates/pet-grooming/logo.svg",
+    "motifs": [
+      "pet",
+      "spa",
+      "pet",
+      "salon"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "A Dog in a Pet Salon",
+          "photographer": "Goochie Poochie Grooming",
+          "sourceUrl": "https://www.pexels.com/photo/19145874/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-grooming/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Small Dog on Table in Busy Shop Environment",
+          "photographer": "NEOSiAM 18+",
+          "sourceUrl": "https://www.pexels.com/photo/39283097/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-grooming/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "British Shorthair Cat in a Pet Store in Hong Kong",
+          "photographer": "Andreas Klug",
+          "sourceUrl": "https://www.pexels.com/photo/39611722/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-grooming/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Female Veterinarian Grooming a Dog",
+          "photographer": "Gustavo Fring",
+          "sourceUrl": "https://www.pexels.com/photo/6816849/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/pet-grooming/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "car-wash-detailing",
+    "name": "Shine Auto Car Wash & Detailing",
+    "category": "Car Wash & Detailing",
+    "sampleBusinessName": "SAMPLE AUTO DETAIL",
+    "hero": "/templates/car-wash-detailing/hero.jpg",
+    "gallery": [
+      "/templates/car-wash-detailing/gallery-1.jpg",
+      "/templates/car-wash-detailing/gallery-2.jpg",
+      "/templates/car-wash-detailing/gallery-3.jpg"
+    ],
+    "logo": "/templates/car-wash-detailing/logo.svg",
+    "motifs": [
+      "auto",
+      "bike",
+      "auto",
+      "hardware"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Modern Expensive Cars in the Garage",
+          "photographer": "Dextar Studio ™",
+          "sourceUrl": "https://www.pexels.com/photo/18108314/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/car-wash-detailing/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Happy Couple Shopping for a New Car at Dealership",
+          "photographer": "Vitaly Gariev",
+          "sourceUrl": "https://www.pexels.com/photo/36729871/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/car-wash-detailing/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Luxury Sports Cars in Showroom Display",
+          "photographer": "Borta",
+          "sourceUrl": "https://www.pexels.com/photo/30905269/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/car-wash-detailing/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Vintage Red Cars in Modern Indoor Showroom",
+          "photographer": "Valentina Sergi",
+          "sourceUrl": "https://www.pexels.com/photo/36546530/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/car-wash-detailing/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "interior-design-studio",
+    "name": "Sylvan Spaces Interior Design Studio",
+    "category": "Interior Design Studio",
+    "sampleBusinessName": "SAMPLE INTERIOR STUDIO",
+    "hero": "/templates/interior-design-studio/hero.jpg",
+    "gallery": [
+      "/templates/interior-design-studio/gallery-1.jpg",
+      "/templates/interior-design-studio/gallery-2.jpg",
+      "/templates/interior-design-studio/gallery-3.jpg"
+    ],
+    "logo": "/templates/interior-design-studio/logo.svg",
+    "motifs": [
+      "interior",
+      "furniture",
+      "interior",
+      "property"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Television against sofa in modern living room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/6980724/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design-studio/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Interior Design of Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/7546648/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design-studio/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "An Interior of a Living Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/8089172/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design-studio/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Cushioned Sofa in the Modern Design Living Room",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/6920451/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/interior-design-studio/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "architecture-firm",
+    "name": "Apex Architectural Design Firm",
+    "category": "Architecture Firm",
+    "sampleBusinessName": "SAMPLE ARCHITECTS",
+    "hero": "/templates/architecture-firm/hero.jpg",
+    "gallery": [
+      "/templates/architecture-firm/gallery-1.jpg",
+      "/templates/architecture-firm/gallery-2.jpg",
+      "/templates/architecture-firm/gallery-3.jpg"
+    ],
+    "logo": "/templates/architecture-firm/logo.svg",
+    "motifs": [
+      "property",
+      "interior",
+      "office",
+      "property"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Facade of cozy residential house surrounded by green trees",
+          "photographer": "Maria Orlova",
+          "sourceUrl": "https://www.pexels.com/photo/4913326/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/architecture-firm/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Lawn and Steps in front of a Mansion",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/8143683/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/architecture-firm/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Beautiful Villa Seen from Front Yard",
+          "photographer": "Max Vakhtbovych",
+          "sourceUrl": "https://www.pexels.com/photo/8082328/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/architecture-firm/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Modern Building Against Sky",
+          "photographer": "Expect Best",
+          "sourceUrl": "https://www.pexels.com/photo/323780/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/architecture-firm/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "event-planning",
+    "name": "Royal Events Event Planning & Management",
+    "category": "Event Planning",
+    "sampleBusinessName": "SAMPLE EVENTS",
+    "hero": "/templates/event-planning/hero.jpg",
+    "gallery": [
+      "/templates/event-planning/gallery-1.jpg",
+      "/templates/event-planning/gallery-2.jpg",
+      "/templates/event-planning/gallery-3.jpg"
+    ],
+    "logo": "/templates/event-planning/logo.svg",
+    "motifs": [
+      "event",
+      "wedding",
+      "florist",
+      "gift"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Room Decorated for Wedding",
+          "photographer": "HONG SON",
+          "sourceUrl": "https://www.pexels.com/photo/6028500/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-planning/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Elegant Wedding Ceremony Stage with Floral Decor",
+          "photographer": "Cưới Hỏi Hồng Biên",
+          "sourceUrl": "https://www.pexels.com/photo/39204572/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-planning/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Outdoor Wedding Ceremony with Floral Decorations",
+          "photographer": "Galang Abdian",
+          "sourceUrl": "https://www.pexels.com/photo/38605704/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-planning/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Elegant Wedding Stage with Floral Decor",
+          "photographer": "The Visionary Vows",
+          "sourceUrl": "https://www.pexels.com/photo/33485972/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/event-planning/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "catering-service",
+    "name": "SpiceTrail Catering Service",
+    "category": "Catering Service",
+    "sampleBusinessName": "SAMPLE CATERERS",
+    "hero": "/templates/catering-service/hero.jpg",
+    "gallery": [
+      "/templates/catering-service/gallery-1.jpg",
+      "/templates/catering-service/gallery-2.jpg",
+      "/templates/catering-service/gallery-3.jpg"
+    ],
+    "logo": "/templates/catering-service/logo.svg",
+    "motifs": [
+      "food",
+      "kitchen",
+      "bakery",
+      "event"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Cook Working in Mask",
+          "photographer": "Luis Becerra Fotógrafo",
+          "sourceUrl": "https://www.pexels.com/photo/15671373/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/catering-service/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Round White Ceramic Plates",
+          "photographer": "Rene Terp",
+          "sourceUrl": "https://www.pexels.com/photo/2977515/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/catering-service/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Professional Chefs Working in a Busy Kitchen",
+          "photographer": "Prateek Lall",
+          "sourceUrl": "https://www.pexels.com/photo/38539265/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/catering-service/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Chef Pouring Saucepan in Industrial Kitchen",
+          "photographer": "DΛVΞ GΛRCIΛ",
+          "sourceUrl": "https://www.pexels.com/photo/36242473/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/catering-service/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "food-truck",
+    "name": "StreetBite Food Truck & Mobile Eats",
+    "category": "Food Truck",
+    "sampleBusinessName": "SAMPLE FOOD TRUCK",
+    "hero": "/templates/food-truck/hero.jpg",
+    "gallery": [
+      "/templates/food-truck/gallery-1.jpg",
+      "/templates/food-truck/gallery-2.jpg",
+      "/templates/food-truck/gallery-3.jpg"
+    ],
+    "logo": "/templates/food-truck/logo.svg",
+    "motifs": [
+      "food",
+      "kitchen",
+      "food",
+      "bakery"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Delicious Biryani and Manchurian Dish Close-Up",
+          "photographer": "Arto Suraj",
+          "sourceUrl": "https://www.pexels.com/photo/28909537/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/food-truck/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Delicious Variety of Indian Cuisine on Table",
+          "photographer": "Valeria Boltneva",
+          "sourceUrl": "https://www.pexels.com/photo/32083370/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/food-truck/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Delicious Indian Chicken Biryani with Spicy Curry",
+          "photographer": "Kunal Lakhotia",
+          "sourceUrl": "https://www.pexels.com/photo/28674660/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/food-truck/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Biryani on the Plate",
+          "photographer": "Alberta Studios",
+          "sourceUrl": "https://www.pexels.com/photo/9743517/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/food-truck/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "ice-cream-parlour",
+    "name": "Frosty Spoon Ice Cream Parlour",
+    "category": "Ice Cream Parlour",
+    "sampleBusinessName": "SAMPLE CREAMERY",
+    "hero": "/templates/ice-cream-parlour/hero.jpg",
+    "gallery": [
+      "/templates/ice-cream-parlour/gallery-1.jpg",
+      "/templates/ice-cream-parlour/gallery-2.jpg",
+      "/templates/ice-cream-parlour/gallery-3.jpg"
+    ],
+    "logo": "/templates/ice-cream-parlour/logo.svg",
+    "motifs": [
+      "bakery",
+      "dairy",
+      "food",
+      "gift"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Bread and Cakes in a Bakery",
+          "photographer": "Boys in Bristol Photography",
+          "sourceUrl": "https://www.pexels.com/photo/17593891/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/ice-cream-parlour/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Artisanal Bread and Pastries Baking in Oven",
+          "photographer": "Yasin Onuş",
+          "sourceUrl": "https://www.pexels.com/photo/36445141/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/ice-cream-parlour/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Delicious Variety of Artisan Bakery Pastries",
+          "photographer": "Faheem Ahamad",
+          "sourceUrl": "https://www.pexels.com/photo/40408086/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/ice-cream-parlour/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Display of Freshly Baked Breads and Pastries",
+          "photographer": "rao qingwei",
+          "sourceUrl": "https://www.pexels.com/photo/31484077/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/ice-cream-parlour/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "sweet-shop",
+    "name": "Mishti Hub Sweet Shop & Mithai",
+    "category": "Sweet Shop",
+    "sampleBusinessName": "SAMPLE MITHAI HOUSE",
+    "hero": "/templates/sweet-shop/hero.jpg",
+    "gallery": [
+      "/templates/sweet-shop/gallery-1.jpg",
+      "/templates/sweet-shop/gallery-2.jpg",
+      "/templates/sweet-shop/gallery-3.jpg"
+    ],
+    "logo": "/templates/sweet-shop/logo.svg",
+    "motifs": [
+      "bakery",
+      "gift",
+      "dairy",
+      "food"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Bread and Cakes in a Bakery",
+          "photographer": "Boys in Bristol Photography",
+          "sourceUrl": "https://www.pexels.com/photo/17593891/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/sweet-shop/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Artisanal Bread and Pastries Baking in Oven",
+          "photographer": "Yasin Onuş",
+          "sourceUrl": "https://www.pexels.com/photo/36445141/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/sweet-shop/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Delicious Variety of Artisan Bakery Pastries",
+          "photographer": "Faheem Ahamad",
+          "sourceUrl": "https://www.pexels.com/photo/40408086/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/sweet-shop/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Display of Freshly Baked Breads and Pastries",
+          "photographer": "rao qingwei",
+          "sourceUrl": "https://www.pexels.com/photo/31484077/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/sweet-shop/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "tea-stall",
+    "name": "Chai Point Tea Stall & Snacks",
+    "category": "Tea Stall",
+    "sampleBusinessName": "SAMPLE CHAI BAR",
+    "hero": "/templates/tea-stall/hero.jpg",
+    "gallery": [
+      "/templates/tea-stall/gallery-1.jpg",
+      "/templates/tea-stall/gallery-2.jpg",
+      "/templates/tea-stall/gallery-3.jpg"
+    ],
+    "logo": "/templates/tea-stall/logo.svg",
+    "motifs": [
+      "bakery",
+      "food",
+      "dairy",
+      "kitchen"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Cow Farm",
+          "photographer": "Mark Stebnicki",
+          "sourceUrl": "https://www.pexels.com/photo/11357087/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/tea-stall/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Group of Cows in Rustic Farm Setting",
+          "photographer": "Jhostin Peraza",
+          "sourceUrl": "https://www.pexels.com/photo/30010790/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/tea-stall/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Cows in a Dairy Farm",
+          "photographer": "Mark Stebnicki",
+          "sourceUrl": "https://www.pexels.com/photo/11679513/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/tea-stall/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Black and White Cow on Green Grass Field Near Green Trees",
+          "photographer": "cottonbro studio",
+          "sourceUrl": "https://www.pexels.com/photo/4909803/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/tea-stall/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "juice-bar",
+    "name": "Fresh Squeeze Juice Bar & Smoothies",
+    "category": "Juice Bar",
+    "sampleBusinessName": "SAMPLE JUICE BAR",
+    "hero": "/templates/juice-bar/hero.jpg",
+    "gallery": [
+      "/templates/juice-bar/gallery-1.jpg",
+      "/templates/juice-bar/gallery-2.jpg",
+      "/templates/juice-bar/gallery-3.jpg"
+    ],
+    "logo": "/templates/juice-bar/logo.svg",
+    "motifs": [
+      "farm",
+      "groceryBasket",
+      "food",
+      "dairy"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Person Harvesting Onions",
+          "photographer": "Alexandra Kollstrem",
+          "sourceUrl": "https://www.pexels.com/photo/9117894/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/juice-bar/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Person Washing Vegetables",
+          "photographer": "Taryn Elliott",
+          "sourceUrl": "https://www.pexels.com/photo/3889959/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/juice-bar/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Colorful Fresh Produce at an Outdoor Market",
+          "photographer": "Kazys Photography",
+          "sourceUrl": "https://www.pexels.com/photo/31834232/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/juice-bar/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Fresh Vegetables in Wicker Basket on Display",
+          "photographer": "Surya Travel",
+          "sourceUrl": "https://www.pexels.com/photo/38384708/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/juice-bar/gallery-3.jpg"
+        }
+      ]
+    }
+  },
+  {
+    "id": "coffee-shop",
+    "name": "Bean & Brew Coffee Shop & Cafe",
+    "category": "Coffee Shop",
+    "sampleBusinessName": "SAMPLE COFFEE ROASTERS",
+    "hero": "/templates/coffee-shop/hero.jpg",
+    "gallery": [
+      "/templates/coffee-shop/gallery-1.jpg",
+      "/templates/coffee-shop/gallery-2.jpg",
+      "/templates/coffee-shop/gallery-3.jpg"
+    ],
+    "logo": "/templates/coffee-shop/logo.svg",
+    "motifs": [
+      "bakery",
+      "kitchen",
+      "food",
+      "office"
+    ],
+    "photography": {
+      "provider": "Pexels",
+      "license": "Pexels License",
+      "licenseUrl": "https://www.pexels.com/license/",
+      "credits": [
+        {
+          "role": "hero",
+          "title": "Delicious Biryani and Manchurian Dish Close-Up",
+          "photographer": "Arto Suraj",
+          "sourceUrl": "https://www.pexels.com/photo/28909537/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/coffee-shop/hero.jpg"
+        },
+        {
+          "role": "gallery-1",
+          "title": "Delicious Variety of Indian Cuisine on Table",
+          "photographer": "Valeria Boltneva",
+          "sourceUrl": "https://www.pexels.com/photo/32083370/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/coffee-shop/gallery-1.jpg"
+        },
+        {
+          "role": "gallery-2",
+          "title": "Delicious Indian Chicken Biryani with Spicy Curry",
+          "photographer": "Kunal Lakhotia",
+          "sourceUrl": "https://www.pexels.com/photo/28674660/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/coffee-shop/gallery-2.jpg"
+        },
+        {
+          "role": "gallery-3",
+          "title": "Biryani on the Plate",
+          "photographer": "Alberta Studios",
+          "sourceUrl": "https://www.pexels.com/photo/9743517/",
+          "licenseUrl": "https://www.pexels.com/license/",
+          "localPath": "/templates/coffee-shop/gallery-3.jpg"
+        }
+      ]
+    }
   }
 ]

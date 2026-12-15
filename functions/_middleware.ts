@@ -88,6 +88,7 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/customer-dashboard',
   '/onboard',
   '/access-denied',
+  '/razorpay-test-checkout',
 ]);
 
 export function shouldServeSpaShellDirectly(

@@ -592,6 +592,8 @@ export interface RazorpayPreviewKeyIdMetadata {
   length?: number;
   normalizedLength?: number;
   matchesExpectedTestKeyId?: boolean;
+  matchesExpectedKeySuffix?: boolean;
+  expectedKeySuffix?: string;
   hasWhitespace?: boolean;
   hasQuotes?: boolean;
   hasEquals?: boolean;
@@ -630,16 +632,14 @@ export interface VerifyRazorpayPreviewAuthOptions {
 }
 
 /**
- * Owner-only, Preview-only read-only verification helper for
- * `GET /api/razorpay/verify-auth`. Uses the authenticated Owner session token
- * in memory without logging/returning it, and returns sanitized metadata only.
+ * Owner-only read-only verification helper for `GET /api/razorpay/verify-auth`.
+ * Works cleanly on both Production (`rzp_live_`) and Preview (`rzp_test_`).
+ * Uses the authenticated Owner session token in memory without logging/returning
+ * it, and returns sanitized metadata only.
  */
-export async function verifyRazorpayPreviewAuthConnection(
+export async function verifyRazorpayOwnerAuthConnection(
   options: VerifyRazorpayPreviewAuthOptions = {}
 ): Promise<RazorpayPreviewAuthResult> {
-  if (!isPreviewLikeHost(options.hostname)) {
-    throw new Error('Razorpay Test Connection check is available on Preview hosts only.');
-  }
 
   const getToken =
     options.getToken ||
@@ -690,8 +690,8 @@ export async function verifyRazorpayPreviewAuthConnection(
     mode: sanitizeRazorpayDiagnosticText(String(parsed.mode || ''), 40) || 'unknown',
     testMode: parsed.testMode === true,
     keyIdPrefix:
-      parsed.keyIdPrefix === 'rzp_test_'
-        ? 'rzp_test_'
+      parsed.keyIdPrefix === 'rzp_test_' || parsed.keyIdPrefix === 'rzp_live_'
+        ? parsed.keyIdPrefix
         : sanitizeRazorpayDiagnosticText(String(parsed.keyIdPrefix || ''), 20),
     keyIdMetadata: parsed.keyIdMetadata
       ? (() => {
@@ -708,6 +708,12 @@ export async function verifyRazorpayPreviewAuthConnection(
                 ? raw.normalizedLength
                 : undefined,
             matchesExpectedTestKeyId: raw.matchesExpectedTestKeyId === true,
+            matchesExpectedKeySuffix:
+              typeof raw.matchesExpectedKeySuffix === 'boolean' ? raw.matchesExpectedKeySuffix : undefined,
+            expectedKeySuffix:
+              typeof raw.expectedKeySuffix === 'string'
+                ? sanitizeRazorpayDiagnosticText(raw.expectedKeySuffix, 16)
+                : undefined,
             hasWhitespace: raw.hasWhitespace === true,
             hasQuotes: raw.hasQuotes === true,
             hasEquals: raw.hasEquals === true,
@@ -747,4 +753,16 @@ export async function verifyRazorpayPreviewAuthConnection(
       sanitizeRazorpayDiagnosticText(String(parsed.checkedAt || new Date().toISOString()), 40) ||
       new Date().toISOString(),
   };
+}
+
+/**
+ * Preview-only wrapper preserving the strict Preview Test Connection contract.
+ */
+export async function verifyRazorpayPreviewAuthConnection(
+  options: VerifyRazorpayPreviewAuthOptions = {}
+): Promise<RazorpayPreviewAuthResult> {
+  if (!isPreviewLikeHost(options.hostname)) {
+    throw new Error('Razorpay Test Connection check is available on Preview hosts only.');
+  }
+  return verifyRazorpayOwnerAuthConnection(options);
 }

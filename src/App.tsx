@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { apiFetch } from './lib/api';
@@ -52,6 +52,7 @@ import { AccessDenied } from './components/security/AccessDenied';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PackageComparisonPage, PackageDetailPage, MiniPackageCard } from './components/packages/PackageComparisonPage';
 import { CineBharatSalesPage } from './components/cinebharat/CineBharatSalesPage';
+import { RazorpayTestPackagesPage } from './components/RazorpayTestPackagesPage';
 import { CineBharatPortalView } from './components/cinebharat/CineBharatPortalView';
 import { NotFoundView } from './components/NotFoundView';
 import { PolicyView, type PolicyPageKey } from './components/PolicyView';
@@ -145,6 +146,7 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (normalizedPath === '/contact') return { view: 'contact', slug: null };
   if (normalizedPath === '/login') return { view: 'login', slug: null };
   if (normalizedPath === '/my-orders') return { view: 'my-orders', slug: null };
+  if (normalizedPath === '/razorpay-test-checkout') return { view: 'razorpay-test-checkout', slug: null };
   if (normalizedPath === '/owner/banners') return { view: 'owner-banners', slug: null };
   if (normalizedPath === '/owner/banner-studio') return { view: 'owner-banner-studio', slug: null };
   if (normalizedPath === '/owner/customers') return { view: 'owner-customers', slug: null };
@@ -406,6 +408,8 @@ function PlatformShell() {
                                   ? '/login'
                                   : view === 'my-orders'
                                     ? '/my-orders'
+                                    : view === 'razorpay-test-checkout'
+                                      ? '/razorpay-test-checkout'
                                     : view === 'owner-banners'
                                       ? '/owner/banners'
                                       : view === 'owner-customers'
@@ -510,7 +514,7 @@ function PlatformShell() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 flex flex-col overflow-x-hidden w-full">
+    <div className="min-h-screen bg-[#08080A] text-[#E8E8ED] flex flex-col overflow-x-hidden w-full">
       {mapsQuotaExceeded && !isPublicTenantHost && (
         <div
           role="alert"
@@ -618,7 +622,7 @@ function PlatformShell() {
               plans={plans}
               lang={lang}
               onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
-              onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+              onOpenStorefront={(slug) => navigateTo('demo', slug)}
               onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
               onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
               onCustomizeCineBharat={() => setShowCineBharatCustomizer(true)}
@@ -630,12 +634,12 @@ function PlatformShell() {
 
         {activeView === 'templates' && (
           <ErrorBoundary sectionName="All Templates">
-            <div className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
+            <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
               <TemplateMarketplace
                 plans={plans}
                 lang={lang}
                 onUseTemplate={(templateId) => startTemplateHandoff({ source: 'marketplace', templateId })}
-                onOpenStorefront={(slug) => navigateTo('storefront', slug)}
+                onOpenStorefront={(slug) => navigateTo('demo', slug)}
                 onOpenCineBharat={() => navigateTo('cinebharat-sales', 'cinebharat-premium')}
                 onOpenCineBharatDemo={() => navigateTo('cinebharat-demo', 'cinebharat-premium')}
                 onCustomizeCineBharat={() => setShowCineBharatCustomizer(true)}
@@ -728,6 +732,12 @@ function PlatformShell() {
         {activeView === 'my-orders' && (
           <ErrorBoundary sectionName="Orders & Payments">
             <CustomerOrdersPage lang={lang} onNavigate={(v: string) => navigateTo(v as AppView)} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'razorpay-test-checkout' && (
+          <ErrorBoundary sectionName="Razorpay Test Packages">
+            <RazorpayTestPackagesPage />
           </ErrorBoundary>
         )}
 
@@ -997,11 +1007,10 @@ function PlatformShell() {
         initialMode={authModalMode}
         onClose={closeAuthModal}
         onSuccess={async (sbUser) => {
-          const authStatus = await handleSupabaseAuthSuccess(sbUser);
-          const effectiveRole = authStatus.isPlatformOwner ? 'platform_owner' : sbUser.role;
-          showToast(`Signed in securely as ${sbUser.full_name} (${effectiveRole}).`);
+          await handleSupabaseAuthSuccess(sbUser);
+          showToast(`Signed in securely as ${sbUser.full_name} (${sbUser.role}).`);
           if (activeView === 'studio' || activeView === 'login') {
-            navigateTo(authStatus.isPlatformOwner || sbUser.role === 'platform_owner' ? 'owner-dashboard' : 'customer-dashboard');
+            navigateTo(sbUser.role === 'platform_owner' ? 'owner-dashboard' : 'customer-dashboard');
           }
         }}
       />

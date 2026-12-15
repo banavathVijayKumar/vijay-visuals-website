@@ -375,8 +375,8 @@ test('FAQ JSON-LD matches visible FAQ source and uses Razorpay wording', () => {
 
 test('category and template count claims match source data', () => {
   assert.equal(CORE_BUSINESS_CATEGORY_COUNT, 16);
-  assert.equal(TEMPLATE_COUNT, 36);
-  assert.equal(TEMPLATE_CATEGORY_COUNT, 36);
+  assert.equal(TEMPLATE_COUNT, 49);
+  assert.equal(TEMPLATE_CATEGORY_COUNT, 49);
 
   const planSource = read('functions/api/plans.ts');
   const seedSource = read('src/db/seed.ts');

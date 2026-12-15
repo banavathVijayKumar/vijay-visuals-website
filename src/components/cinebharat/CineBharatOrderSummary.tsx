@@ -69,19 +69,24 @@ export const CineBharatOrderSummary: React.FC<CineBharatOrderSummaryProps> = ({
   if (!open) return null;
 
   const breakdown = order?.invoiceBreakdown;
-  const fallbackTotals = computeConfiguredPriceTotals(
+  const configuredTotals = computeConfiguredPriceTotals(
     CINEBHARAT_BASE_PRICE_INR,
     gst.effectiveGstPercent
   );
   const gstPercent = breakdown
-    ? Number(breakdown.gstPercent ?? gst.effectiveGstPercent)
-    : gst.effectiveGstPercent;
+    ? Number(breakdown.gstPercent ?? 0)
+    : configuredTotals.gstPercent;
   const gstAmount = breakdown
     ? Number(breakdown.gstAmountInr || 0)
-    : fallbackTotals.gstAmountInr;
+    : configuredTotals.gstAmountInr;
   const finalAmount = breakdown
     ? Number((breakdown.baseAmountInr || 0) + (breakdown.gstAmountInr || 0))
-    : fallbackTotals.finalPayableInr;
+    : configuredTotals.finalPayableInr;
+  const gstRowLabel = breakdown
+    ? gstPercent > 0
+      ? `Applicable GST (${gstPercent}%)`
+      : 'GST 0% (Not charged)'
+    : formatConfiguredGstLabel(gstPercent, gst.loading);
 
   return (
     <div
@@ -149,13 +154,20 @@ export const CineBharatOrderSummary: React.FC<CineBharatOrderSummaryProps> = ({
               <dd className="text-right font-bold text-[#ECC86A]">₹8,999</dd>
             </div>
             <div className="flex justify-between gap-3 border-b border-[#1E1E2C] pb-1">
-              <dt className="text-[#8E8EA2]">{formatConfiguredGstLabel(gstPercent, !breakdown && gst.loading)}</dt>
-              <dd className="text-right font-mono-tabular text-white">{formatInr(gstAmount)}</dd>
+              <dt className="text-[#8E8EA2]">{gstRowLabel}</dt>
+              <dd className="text-right font-mono-tabular text-white">
+                {gst.loading && !breakdown ? '—' : formatInr(gstAmount)}
+              </dd>
             </div>
             <div className="flex justify-between gap-3 pt-1.5 text-sm font-bold text-[#ECC86A]">
               <dt>Final payable amount</dt>
-              <dd className="font-mono-tabular">{formatInr(finalAmount)}</dd>
+              <dd className="font-mono-tabular">
+                {gst.loading && !breakdown ? 'Confirming…' : formatInr(finalAmount)}
+              </dd>
             </div>
+            {gst.error && !breakdown && (
+              <p className="text-[10px] text-amber-300">{gst.error}</p>
+            )}
             <p className="mt-2 text-[9px] text-[#858599]">
               GST is calculated using the server's authoritative tax configuration. Final payable is confirmed by the Razorpay server order before checkout.
             </p>

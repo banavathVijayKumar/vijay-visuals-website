@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { BannerSlider, type PromoBanner } from './BannerSlider';
+import heroStudioImg from '../assets/images/hero_vijay_studio_1795055804014.jpg';
 import { SecurityTrustSlider } from './SecurityTrustSlider';
 import { FeatureExplanation } from './FeatureExplanation';
 import {
@@ -88,6 +89,9 @@ export function PremiumHomepage({
   const featuredTemplates = useMemo(() => {
     return TEMPLATES_DATA.filter((t) => FEATURED_TEMPLATE_IDS.includes(t.id));
   }, []);
+
+  const freeTemplateCount = TEMPLATES_DATA.filter((t) => t.badge === 'Free').length;
+  const premiumTemplateCount = TEMPLATES_DATA.length - freeTemplateCount;
 
   const categoryFilter = useMemo(() => {
     if (!searchQuery) return BUSINESS_CATEGORIES;
@@ -156,7 +160,7 @@ export function PremiumHomepage({
   }, [loadReadiness]);
 
   return (
-    <main className="min-h-screen bg-[#060609] text-gray-900 flex flex-col">
+    <main className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
       {/* 1. Premium Header + Navigation */}
       <header className="sticky top-0 z-50 border-b border-[#14141e]/60 bg-[#060609]/90 backdrop-blur-md w-full">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4">
@@ -238,7 +242,7 @@ export function PremiumHomepage({
       <section id="hero" className="relative h-[70vh] sm:h-[80vh] lg:h-[90vh] flex items-center justify-center overflow-hidden bg-[#050507]">
         <div className="absolute inset-0 w-full h-full">
           <img
-            src="/assets/images/hero_vijay_studio_1795055804014.jpg"
+            src={heroStudioImg}
             alt="Vijay Visuals premium website marketplace"
             width={1920}
             height={1080}
@@ -249,7 +253,7 @@ export function PremiumHomepage({
           <div className="absolute inset-0 bg-gradient-to-b from-[#060609]/40 via-[#060609] to-[#040406]" />
         </div>
         <div className="relative z-10 max-w-4xl mx-auto px-6 sm:px-8 text-center">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#D4AF37]/30 bg-white/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-6">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#D4AF37]/30 bg-[#0A0A0F]/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-6">
             <Sparkles className="w-3 h-3" /> Premium Website Marketplace
           </span>
           <p className="text-xl sm:text-2xl text-[#ECC86A] font-serif font-bold mb-6 max-w-2xl mx-auto leading-tight">
@@ -265,8 +269,8 @@ export function PremiumHomepage({
           ) : (
             <div className="text-center pt-2">
               <p className="text-lg sm:text-xl text-[#B8B8C8] mb-6 max-w-2xl mx-auto leading-relaxed">
-                Choose from 36 industry-approved templates across 16 business categories. Transparent package pricing.
-                Secure checkout with server-side verification.
+                Choose from {TEMPLATES_DATA.length} templates ({freeTemplateCount} Free + {premiumTemplateCount} Premium)
+                across 16 business categories. Transparent package pricing. Secure checkout with server-side verification.
               </p>
             </div>
           )}
@@ -281,7 +285,7 @@ export function PremiumHomepage({
             <button
               type="button"
               onClick={() => { document.getElementById('packages')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-8 py-3.5 rounded-lg border border-[#2A2A38] bg-white text-gray-900 font-semibold text-sm sm:text-base hover:border-[#D4AF37]/60 transition-colors"
+              className="px-8 py-3.5 rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] font-semibold text-sm sm:text-base hover:border-[#D4AF37]/60 transition-colors"
             >
               View Packages
             </button>
@@ -295,7 +299,7 @@ export function PremiumHomepage({
       </section>
 
       {/* 4. Promotional Banner Slider */}
-      <section id="offers" className="py-16 sm:py-24 bg-white">
+      <section id="offers" className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <BannerSlider lang={lang as 'en' | 'te'} banners={promoBanners} fetchFromApi={false} />
         </div>
@@ -313,7 +317,7 @@ export function PremiumHomepage({
                 placeholder="Search templates…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full sm:w-64 rounded-lg border border-[#242433] bg-white px-4 py-2.5 text-sm text-gray-900 focus:border-[#D4AF37] focus:outline-none"
+                className="w-full sm:w-64 rounded-lg border border-[#242433] bg-[#0A0A0F] px-4 py-2.5 text-sm text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none"
               />
               <button
                 type="button"
@@ -332,7 +336,7 @@ export function PremiumHomepage({
                 <article
                   key={template.id}
                   id={`template-${template.id}`}
-                  className="group flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors"
+                  className="group flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
                 >
                   <div className="relative h-48 overflow-hidden bg-[#151522]">
                     <img
@@ -360,7 +364,7 @@ export function PremiumHomepage({
                             } catch {}
                             onNavigate('marketplace');
                           }}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2A2A38] bg-white text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-gray-900 transition-colors"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#B8B8C8] hover:bg-[#1A1A26] hover:text-white transition-colors"
                           aria-label={`Preview ${template.name}`}
                         >
                           <Eye className="w-4 h-4" />
@@ -384,7 +388,7 @@ export function PremiumHomepage({
       </section>
 
       {/* 5. Business Categories Preview */}
-      <section id="categories" className="py-16 sm:py-24 bg-white">
+      <section id="categories" className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
             <div>
@@ -400,7 +404,7 @@ export function PremiumHomepage({
                   key={cat.id}
                   type="button"
                   onClick={() => handleCategoryClick(cat.id)}
-                  className="group relative h-32 sm:h-40 rounded-xl overflow-hidden border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
+                  className="group relative h-32 sm:h-40 rounded-xl overflow-hidden border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors cursor-pointer"
                 >
                   <div className="absolute inset-0 w-full h-full">
                     <img
@@ -448,7 +452,7 @@ export function PremiumHomepage({
               return (
                 <article
                   key={code}
-                  className="flex flex-col rounded-xl border border-[#242433] bg-white hover:border-[#D4AF37]/50 transition-colors"
+                  className="flex flex-col rounded-xl border border-[#242433] bg-[#0A0A0F] hover:border-[#D4AF37]/50 transition-colors"
                 >
                   <div className="p-6">
                     <div className="flex items-start justify-between gap-3 mb-2">
@@ -484,7 +488,7 @@ export function PremiumHomepage({
                     <button
                       type="button"
                       onClick={() => handleBuyPackage(code)}
-                      className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-white text-gray-900 hover:border-[#D4AF37]/60 transition-colors"
+                      className="w-full py-3 rounded-lg text-sm font-semibold border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] hover:border-[#D4AF37]/60 transition-colors"
                     >
                       View {displayName} Package
                     </button>
@@ -497,19 +501,19 @@ export function PremiumHomepage({
       </section>
 
       {/* 7. How It Works */}
-      <section className="py-16 sm:py-24 bg-white">
+      <section className="py-16 sm:py-24 bg-[#0A0A0F]">
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-12 text-center">How It Works</h2>
           <div className="grid gap-8 sm:grid-cols-3 lg:grid-cols-4">
             {[
               { step: 1, title: 'Browse', desc: 'Explore templates, categories and packages on our marketplace.', icon: <Globe className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 2, title: 'Preview', desc: 'Open any template to see its design, features and exact price.', icon: <Eye className="w-5 h-5 text-[#D4AF37]" /> },
-              { step: 3, title: 'Register', desc: 'Sign up with email OTP and SMS OTP verification.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
+              { step: 3, title: 'Register', desc: 'Sign up and verify your account with email OTP.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 4, title: 'Purchase', desc: 'Pay securely through the configured payment flow. Every payment is verified server-side.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
               { step: 5, title: 'Publish', desc: 'Activate your entitlement, edit features, preview and publish.', icon: <Rocket className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item) => (
               <div key={item.step} className="flex flex-col items-center gap-4 text-center">
-                <div className="w-10 h-10 rounded-full border border-[#D4AF37]/40 bg-white flex items-center justify-center text-[#D4AF37] font-bold text-sm">
+                <div className="w-10 h-10 rounded-full border border-[#D4AF37]/40 bg-[#0A0A0F] flex items-center justify-center text-[#D4AF37] font-bold text-sm">
                   {item.step}
                 </div>
                 {item.icon}
@@ -531,11 +535,11 @@ export function PremiumHomepage({
               { title: 'Transparent Pricing', desc: 'Every package price is shown upfront. No hidden fees.', icon: <Zap className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Server-Verified Payments', desc: 'Every payment is verified server-side before entitlement is activated.', icon: <ShieldCheck className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Secure Payment Gateway', desc: 'Razorpay is the only platform payment gateway for secure checkout.', icon: <CreditCard className="w-5 h-5 text-[#D4AF37]" /> },
-              { title: '36 Industry Templates', desc: 'Across 16 business categories with real preview images.', icon: <Building2 className="w-5 h-5 text-[#D4AF37]" /> },
+              { title: `${TEMPLATES_DATA.length} Industry Templates — ${freeTemplateCount} Free + ${premiumTemplateCount} Premium`, desc: 'Across 16 business categories with real preview images.', icon: <Building2 className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Customer Dashboard', desc: 'Manage your purchased package, edit features and preview before publishing.', icon: <LayoutDashboard className="w-5 h-5 text-[#D4AF37]" /> },
               { title: 'Edit Before Publish', desc: 'Changes are never auto-published. You control when your site goes live.', icon: <Play className="w-5 h-5 text-[#D4AF37]" /> },
             ].map((item, i) => (
-              <div key={i} className="rounded-xl border border-[#242433] bg-white p-6 hover:border-[#D4AF37]/50 transition-colors">
+              <div key={i} className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 hover:border-[#D4AF37]/50 transition-colors">
                 <div className="w-10 h-10 rounded-lg bg-[#1A1A26] flex items-center justify-center mb-4">{item.icon}</div>
                 <h3 className="text-sm font-bold text-white mb-2">{item.title}</h3>
                 <p className="text-xs text-[#8E8EA2] leading-relaxed">{item.desc}</p>
@@ -550,7 +554,7 @@ export function PremiumHomepage({
         <FeatureExplanation lang={lang as 'en' | 'te'} />
       </section>
 {/* 9. Founder Section */}
-      <section id="founder" className="py-8 sm:py-12 bg-white">
+      <section id="founder" className="py-8 sm:py-12 bg-[#0A0A0F]">
         <div className="max-w-4xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-12">
             <div className="flex-shrink-0 sm:w-1/2">
@@ -636,7 +640,7 @@ export function PremiumHomepage({
               <h4 className="text-white font-semibold text-sm mb-4">Customer</h4>
               <ul className="space-y-2 text-xs text-[#B8B8C8]">
                 <li><a href="/my-account" className="hover:text-[#ECC86A] transition-colors">My Account</a></li>
-                <li><a href="/customer-dashboard" className="hover:text-[#ECC86A] transition-colors">Customer Dashboard</a></li>
+                <li><a href="#" className="hover:text-[#ECC86A] transition-colors">Customer Dashboard</a></li>
                 <li><a href="#" className="hover:text-[#ECC86A] transition-colors">Support</a></li>
               </ul>
             </div>

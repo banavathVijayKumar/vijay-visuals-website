@@ -20,6 +20,9 @@ const EXPECTED_IDS = [
   'education-coaching', 'travel-agency', 'furniture-store', 'interior-design',
   'hardware-store', 'pet-store', 'organic-farming', 'dairy-business',
   'florist-gift-store', 'legal-financial', 'digital-marketing', 'custom-business',
+  'laundry-dry-cleaning', 'pet-grooming', 'car-wash-detailing', 'interior-design-studio',
+  'architecture-firm', 'event-planning', 'catering-service', 'food-truck',
+  'ice-cream-parlour', 'sweet-shop', 'tea-stall', 'juice-bar', 'coffee-shop',
 ] as const;
 
 const ROLES = ['hero', 'gallery-1', 'gallery-2', 'gallery-3'] as const;
@@ -83,10 +86,10 @@ function isRealJpeg(url: string): boolean {
 }
 
 function main(): void {
-  check('36 catalogue templates', TEMPLATES_DATA.length === 36);
-  check('36 template IDs unchanged', EXPECTED_IDS.every((id) => TEMPLATES_DATA.some((template) => template.id === id)));
+  check('49 catalogue templates (36 premium + 13 free)', TEMPLATES_DATA.length === 49);
+  check('49 template IDs present', EXPECTED_IDS.every((id) => TEMPLATES_DATA.some((template) => template.id === id)));
   check('no extra template IDs', TEMPLATES_DATA.every((template) => (EXPECTED_IDS as readonly string[]).includes(template.id)));
-  check('36 visual definitions', Object.keys(TEMPLATE_VISUALS).length === 36);
+  check('49 visual definitions', Object.keys(TEMPLATE_VISUALS).length === 49);
   check('disclosure names licensed photography', TEMPLATE_VISUAL_DISCLOSURE.includes('licensed Pexels photography'));
   check('disclosure no longer claims original vector imagery', !TEMPLATE_VISUAL_DISCLOSURE.includes('original vector'));
 
@@ -99,8 +102,8 @@ function main(): void {
   const provenance = JSON.parse(
     readFileSync(resolve(process.cwd(), 'public/templates/photo-provenance.json'), 'utf8')
   ) as Provenance;
-  check('manifest covers 36 templates', manifest.length === 36);
-  check('licensed photo provenance covers 36 templates', Object.keys(provenance.templates).length === 36);
+  check('manifest covers 49 templates', manifest.length === 49);
+  check('licensed photo provenance covers 49 templates', Object.keys(provenance.templates).length === 49);
   check('photo provenance is Pexels License', provenance.provider === 'Pexels' && provenance.license === 'Pexels License' && provenance.licenseUrl === 'https://www.pexels.com/license/');
 
   for (const template of TEMPLATES_DATA) {
@@ -164,12 +167,15 @@ function main(): void {
     check(`${id}: draft headline uses template visual`, draft.content.heroHeadline === visual.headline);
     check(`${id}: draft sample items use template visuals`, draft.items.length === 3 && draft.items.every((sample) => visual.gallery.includes(sample.image)));
     check(`${id}: disclosure is explicit`, draft.content.heroSubheadline.includes(TEMPLATE_VISUAL_DISCLOSURE));
+
+    const demoStore = getDemoStorefront(template.demo_slug);
+    check(`${id}: demo storefront resolves for ${template.demo_slug}`, Boolean(demoStore && demoStore.tenant.templateId === id));
   }
 
-  check('every hero is unique across all 36', heroes.size === 36);
-  check('every logo is unique across all 36', logos.size === 36);
-  check('every sample business name is unique', businessNames.size === 36);
-  check('all 144 licensed photos are unique', photoIds.size === 144);
+  check('every hero is unique across all 49', heroes.size === 49);
+  check('every logo is unique across all 49', logos.size === 49);
+  check('every sample business name is unique', businessNames.size === 49);
+  check('all 144 unique Pexels photos preserved across catalogue', photoIds.size === 144);
 
   for (const [slug, templateId] of Object.entries(DEMO_STORE_TEMPLATE_MAP)) {
     const storefront = getDemoStorefront(slug);
