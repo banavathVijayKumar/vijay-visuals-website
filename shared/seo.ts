@@ -19,6 +19,14 @@ import {
 export const OFFICIAL_SITE_URL = 'https://vijay-visuals-site.pages.dev';
 export const STOREFRONT_ROUTE_PREFIX = '/site/';
 export const LEGACY_STOREFRONT_ROUTE_PREFIX = '/sites/';
+export const LEGACY_PLATFORM_REDIRECTS: Readonly<Record<string, string>> = Object.freeze({
+  '/explore': '/#templates',
+  '/policy/privacy': '/privacy',
+  '/policy/terms': '/terms',
+  '/policy/refund': '/refund',
+  '/policy/delivery': '/shipping',
+  '/dashboard': '/customer-dashboard',
+});
 export const SEO_HREFLANG_CODES = SEO_READY_LANGUAGES;
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -227,6 +235,27 @@ export function getStorefrontSlug(rawPathname: string): string | null {
 
 export function isLegacyStorefrontRoute(rawPathname: string): boolean {
   return normalizePathname(rawPathname).startsWith(LEGACY_STOREFRONT_ROUTE_PREFIX);
+}
+
+/**
+ * Resolves deprecated platform paths to their canonical destination URL while
+ * handling trailing slashes, preserving query parameters, and avoiding loops.
+ */
+export function resolveLegacyPlatformRedirect(
+  rawPathname: string,
+  search = '',
+  origin = OFFICIAL_SITE_URL
+): string | null {
+  const pathname = normalizePathname(rawPathname);
+  const destination = LEGACY_PLATFORM_REDIRECTS[pathname];
+  if (!destination) return null;
+
+  const cleanOrigin = String(origin || OFFICIAL_SITE_URL).replace(/\/$/, '');
+  const target = new URL(destination, cleanOrigin);
+  if (search) {
+    target.search = search.startsWith('?') ? search : `?${search}`;
+  }
+  return target.toString();
 }
 
 export function isKnownPlatformHtmlRoute(rawPathname: string): boolean {

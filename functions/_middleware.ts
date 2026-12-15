@@ -25,6 +25,7 @@ import {
   renderPlatformHeadInjection,
   renderTenantHeadInjection,
   replaceHeadMetadata,
+  resolveLegacyPlatformRedirect,
   resolveTenantCanonicalUrl,
   setHtmlLangDir,
 } from '../shared/seo';
@@ -495,6 +496,12 @@ export async function onRequest(context: PagesContext): Promise<Response> {
       );
       // Malformed/unpublished slugs stay on the unchanged platform shell.
       return rewritten || next();
+    }
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const legacyRedirectUrl = resolveLegacyPlatformRedirect(url.pathname, url.search, url.origin);
+      if (legacyRedirectUrl) {
+        return Response.redirect(legacyRedirectUrl, 301);
+      }
     }
     if (!isKnownPlatformHtmlRoute(pathname)) return notFoundHtmlResponse();
     // Official hosts and deploy previews own their platform head metadata; do
