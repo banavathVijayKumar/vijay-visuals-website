@@ -29,7 +29,11 @@ import {
   describeBusinessPackagePrice,
   formatInr,
 } from '../lib/customerPricing';
-import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  fetchPaymentReadiness,
+  isCheckoutEnabledForHost,
+  DEFAULT_READINESS,
+} from '../lib/paymentReadiness';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
   PACKAGE_CHECKOUT_BLOCKED_NOTICE,
@@ -143,6 +147,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [submissionNotice, setSubmissionNotice] = useState('');
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
 
   useEffect(() => {
     if (preferredTemplateId && TEMPLATES_DATA.some((item) => item.id === preferredTemplateId)) {
@@ -327,7 +332,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
               <p className="mt-3 rounded-md border border-amber-500/25 bg-amber-950/10 px-3 py-2 text-[10px] leading-relaxed text-[#D8C99A]">
                 {DOMAIN_AND_HOSTING_NOTE}
               </p>
-              {!paymentReadiness.testReady && (
+              {!checkoutEnabled && (
                 <div
                   role="status"
                   className="mt-3 rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
@@ -338,9 +343,9 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
               )}
               <button
                 type="button"
-                disabled={!paymentReadiness.testReady}
+                disabled={!checkoutEnabled}
                 onClick={() => {
-                  if (!paymentReadiness.testReady) {
+                  if (!checkoutEnabled) {
                     onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
                     return;
                   }
@@ -348,7 +353,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                 }}
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md bg-gold-gradient px-4 py-3 text-xs font-bold text-[#08080A] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {paymentReadiness.testReady
+                {checkoutEnabled
                   ? 'Choose This Template & Continue'
                   : PACKAGE_CHECKOUT_BLOCKED_LABEL}
                 <ArrowRight className="h-3.5 w-3.5" />

@@ -53,7 +53,11 @@ import {
   GST_NO_INPUT_TAX_CREDIT_NOTE,
   parseGstSnapshot,
 } from '../lib/gstConfig';
-import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  fetchPaymentReadiness,
+  isCheckoutEnabledForHost,
+  DEFAULT_READINESS,
+} from '../lib/paymentReadiness';
 import { initiatePlatformCheckout } from '../lib/razorpayClient';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
@@ -399,6 +403,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   } = useAuth();
   const [roleTab, setRoleTab] = useState<RoleTab>('owner');
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
 
   // Tabs are derived from server-verified auth state, not from client state.
   const ownerWorkspaceTenants = useMemo(
@@ -1404,7 +1409,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
   // wired to any new-purchase UI.
   const handleRenewPackage = async (selectedPlanCode?: string, selectedPlanName?: string) => {
     if (!profile) return;
-    if (!paymentReadiness.testReady) {
+    if (!checkoutEnabled) {
       onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
       return;
     }
@@ -3636,7 +3641,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                   <div className="rounded-lg border border-[#1E1E2C] bg-[#08080C] p-6 text-center space-y-3">
                     <p className="text-xs text-[#9E9EB2]">
                       You have not created a business website yet.{' '}
-                      {paymentReadiness.testReady
+                      {checkoutEnabled
                         ? 'Purchase an eligible Business Website Package to get full management access to your custom website.'
                         : PACKAGE_CHECKOUT_BLOCKED_NOTICE}
                     </p>
@@ -3737,13 +3742,13 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                     </p>
                   </div>
                   <div role="status" className="max-w-xl rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-1.5 text-[10px] leading-relaxed text-[#D8C7A5]">
-                    {!paymentReadiness.testReady ? (
+                    {!checkoutEnabled ? (
                       <>
                         <p className="font-semibold text-amber-300">{PACKAGE_CHECKOUT_BLOCKED_LABEL}</p>
                         <p className="mt-0.5">{PACKAGE_CHECKOUT_BLOCKED_NOTICE}</p>
                       </>
                     ) : (
-                      <p>Platform online payments use Razorpay Test Mode only. Live payments require provider approval.</p>
+                      <p>Platform online payments use official Razorpay Checkout. Entitlement activation requires the verified server webhook.</p>
                     )}
                   </div>
                 </div>
@@ -3854,15 +3859,15 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                             websiteId={packageStatus?.websiteId || undefined}
                             disabled={
                               buyingPackage ||
-                              !paymentReadiness.testReady ||
+                              !checkoutEnabled ||
                               !option.priceInr
                             }
                             disabledReason={
-                              !paymentReadiness.testReady
+                              !checkoutEnabled
                                 ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                                 : !option.priceInr
-                                  ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                                  : 'Razorpay Test checkout is unavailable in this state.'
+                                  ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
+                                  : 'Razorpay checkout is unavailable in this state.'
                             }
                             onVerified={() =>
                               onNotify(

@@ -8,9 +8,13 @@
 // ============================================================================
 
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { CloudflareEnv } from '../functions/api/_shared';
 import {
+  envValue,
   getRazorpayPreviewStatus,
   isRazorpayPreviewRequest,
   isRazorpayProductionRequest,
@@ -18,8 +22,13 @@ import {
   RAZORPAY_PREVIEW_BRANCH,
   RAZORPAY_PREVIEW_HOST,
 } from '../functions/api/razorpay/_shared';
+import { getPaymentReadiness } from '../functions/api/payments/_readiness';
+import { onRequestGet as getPaymentsReadiness } from '../functions/api/payments/readiness';
 import { getEdgeRazorpayStatus } from '../functions/api/payments/_razorpay';
 import { onRequestGet as paymentsConfig } from '../functions/api/payments/config';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
 
 let passed = 0;
 let failed = 0;
@@ -141,10 +150,66 @@ check('host classifiers separate Preview from Production', () => {
   assert.equal(isRazorpayProductionRequest(productionEnv, request(PRODUCTION_URL)), true);
   assert.equal(isRazorpayProductionRequest(previewEnv, request(PREVIEW_URL)), false);
   // A Preview-tagged request replayed against the Production hostname must not
-  // be treated as Production.
+  // be treated as Production, even if a legacy override variable is supplied.
+  const spoofedOverrideEnv = env({ RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true' });
   assert.equal(isRazorpayProductionRequest(previewEnv, request(PRODUCTION_URL)), false);
+  assert.equal(isRazorpayPreviewRequest(spoofedOverrideEnv, request(PRODUCTION_URL)), false);
+  assert.equal(isRazorpayRequest(spoofedOverrideEnv, request(PRODUCTION_URL)), false);
   assert.equal(isRazorpayRequest(previewEnv, request(PREVIEW_URL)), true);
   assert.equal(isRazorpayRequest(productionEnv, request(PRODUCTION_URL)), true);
+});
+
+check('Whitespace and matching outer quotes normalize cleanly for keys', () => {
+  const quoted = env({
+    RAZORPAY_KEY_ID: ` "${TEST_KEY}" `,
+    RAZORPAY_KEY_SECRET: ` '${KEY_SECRET}' `,
+  });
+  assert.equal(envValue(quoted, 'RAZORPAY_KEY_ID'), TEST_KEY);
+  assert.equal(envValue(quoted, 'RAZORPAY_KEY_SECRET'), KEY_SECRET);
+  const status = getRazorpayPreviewStatus(quoted);
+  assert.equal(status.mode, 'test');
+  assert.equal(status.configured, true);
+  assert.equal(status.keyIdPrefix, 'rzp_test_');
+});
+
+check('Live readiness stays false if Test keys or missing webhook secret accompany approval flags', () => {
+  const withTestKey = getPaymentReadiness({
+    RAZORPAY_KEY_ID: TEST_KEY,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    PAYMENT_REFUND_POLICY_APPROVED: 'true',
+    RAZORPAY_TEST_MODE_VERIFIED: 'true',
+    RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+  } as CloudflareEnv);
+  assert.equal(withTestKey.readyForLivePayments, false);
+
+  const withoutWebhook = getPaymentReadiness({
+    RAZORPAY_KEY_ID: LIVE_KEY,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    PAYMENT_REFUND_POLICY_APPROVED: 'true',
+    RAZORPAY_TEST_MODE_VERIFIED: 'true',
+    RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+  } as CloudflareEnv);
+  assert.equal(withoutWebhook.readyForLivePayments, false);
+});
+
+check('Live readiness turns true only when all 3 approvals, rzp_live_ key, secret, and webhook secret are set', () => {
+  const ready = getPaymentReadiness({
+    RAZORPAY_KEY_ID: LIVE_KEY,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    PAYMENT_REFUND_POLICY_APPROVED: 'true',
+    RAZORPAY_TEST_MODE_VERIFIED: 'true',
+    RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+  } as CloudflareEnv);
+  assert.equal(ready.readyForLivePayments, true);
+  assert.equal(ready.readyForTestPayments, false);
+});
+
+check('public/_headers CSP permits official Razorpay Checkout and API origins', () => {
+  const headers = fs.readFileSync(path.join(root, 'public/_headers'), 'utf8');
+  assert.ok(headers.includes('https://checkout.razorpay.com'));
+  assert.ok(headers.includes('https://api.razorpay.com'));
 });
 
 async function main(): Promise<void> {
@@ -189,10 +254,10 @@ async function main(): Promise<void> {
     assert.equal(body.razorpay.keyIdPrefix, 'rzp_live_');
   });
 
-  await checkAsync('Production config reports Test Mode as blocked', async () => {
+  await checkAsync('Production config reports Test Mode as blocked even with legacy override variable', async () => {
     const response = await paymentsConfig({
       request: request(PRODUCTION_URL),
-      env: env({ CF_PAGES_BRANCH: 'master' }),
+      env: env({ CF_PAGES_BRANCH: 'master', RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true' }),
     } as any);
     const body = (await response.json()) as any;
     assert.equal(body.hostEnvironment, 'production');
@@ -200,6 +265,33 @@ async function main(): Promise<void> {
     assert.equal(body.razorpay.mode, 'test_blocked');
     assert.equal(body.razorpay.configured, false);
     assert.equal(body.razorpay.routeEnabled, false);
+  });
+
+  await checkAsync('Payments readiness endpoint isolates testReady to Preview and liveReady to Production', async () => {
+    const liveEnv = {
+      RAZORPAY_KEY_ID: LIVE_KEY,
+      RAZORPAY_KEY_SECRET: KEY_SECRET,
+      RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      PAYMENT_REFUND_POLICY_APPROVED: 'true',
+      RAZORPAY_TEST_MODE_VERIFIED: 'true',
+      RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+    } as CloudflareEnv;
+
+    const prodRes = await getPaymentsReadiness({
+      request: new Request(`${PRODUCTION_URL}/api/payments/readiness`),
+      env: liveEnv,
+    } as any);
+    const prodBody: any = await prodRes.json();
+    assert.equal(prodBody.testReady, false);
+    assert.equal(prodBody.liveReady, true);
+
+    const previewLeakRes = await getPaymentsReadiness({
+      request: new Request(`${PREVIEW_URL}/api/payments/readiness`),
+      env: { ...liveEnv, CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH } as CloudflareEnv,
+    } as any);
+    const previewLeakBody: any = await previewLeakRes.json();
+    assert.equal(previewLeakBody.liveReady, false);
+    assert.equal(previewLeakBody.testReady, false);
   });
 
   console.log('--------------------------------------------------------------------');

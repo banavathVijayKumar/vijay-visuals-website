@@ -7,19 +7,24 @@
 // ============================================================================
 
 import { PagesContext, json } from '../_shared';
+import { isRazorpayProductionRequest } from '../razorpay/_shared';
 import { getPaymentReadiness } from './_readiness';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const readiness = getPaymentReadiness(context.env);
+  const productionHost = isRazorpayProductionRequest(context.env, context.request);
+  const testReady = !productionHost && readiness.readyForTestPayments;
+  const liveReady = productionHost && readiness.readyForLivePayments;
 
   return json({
     gateway: 'Razorpay Payments',
+    hostEnvironment: productionHost ? 'production' : 'non_production',
     refundPolicyApproved: readiness.refundPolicyApproved,
-    testReady: readiness.readyForTestPayments,
-    liveReady: readiness.readyForLivePayments,
+    testReady,
+    liveReady,
     merchantApprovalVerified: readiness.merchantApprovalVerified,
     livePaymentAuthorizationVerified: readiness.livePaymentAuthorizationVerified,
-    readyForLivePayments: readiness.readyForLivePayments,
+    readyForLivePayments: liveReady,
     message: readiness.message,
   });
 }

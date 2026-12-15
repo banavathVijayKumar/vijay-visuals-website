@@ -49,10 +49,13 @@ export function getPaymentReadiness(env: CloudflareEnv | undefined): PaymentRead
 
   // Test Mode readiness: Razorpay test keys configured (rzp_test_ prefix).
   // Does NOT require refund policy approval — Test Mode is sandbox-only.
-  const testModeKeyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const testModeKeySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
-  const readyForTestPayments =
-    Boolean(testModeKeyId && testModeKeySecret && testModeKeyId.startsWith('rzp_test_'));
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const webhookSecret = envValue(env, 'RAZORPAY_WEBHOOK_SECRET');
+  const readyForTestPayments = Boolean(keyId && keySecret && keyId.startsWith('rzp_test_'));
+  const liveKeysConfigured = Boolean(
+    keyId && keySecret && webhookSecret && keyId.startsWith('rzp_live_')
+  );
 
   return {
     refundPolicyApproved,
@@ -60,7 +63,10 @@ export function getPaymentReadiness(env: CloudflareEnv | undefined): PaymentRead
     livePaymentAuthorizationVerified,
     readyForTestPayments,
     readyForLivePayments:
-      refundPolicyApproved && merchantApprovalVerified && livePaymentAuthorizationVerified,
+      refundPolicyApproved &&
+      merchantApprovalVerified &&
+      livePaymentAuthorizationVerified &&
+      liveKeysConfigured,
     message:
       'Live payments are blocked until an Owner-approved refund policy, Razorpay test-mode verification, and explicit Live payment authorization are all verified. No payment was created or marked paid.',
   };

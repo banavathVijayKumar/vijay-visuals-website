@@ -5,9 +5,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, CreditCard, Loader2 } from 'lucide-react';
 import { formatInr } from '../lib/customerPricing';
 import {
-  fetchRazorpayPreviewConfig,
-  isPreviewLikeHost,
-  prepareRazorpayTestCheckout,
+  fetchRazorpayCheckoutConfig,
+  getRazorpayCheckoutHostEnvironment,
+  prepareRazorpayCheckout,
   RazorpayCheckoutDismissedError,
   type PreparedRazorpayTestCheckout,
   type RazorPayPreviewConfig,
@@ -66,6 +66,9 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   const [error, setError] = useState('');
   const generationRef = useRef(0);
 
+  const hostEnv = getRazorpayCheckoutHostEnvironment();
+  const isLiveCheckout = hostEnv === 'production' && (availability?.mode || order?.mode) === 'live';
+
   useEffect(() => {
     let active = true;
     const generation = ++generationRef.current;
@@ -80,7 +83,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         active = false;
       };
     }
-    if (!isPreviewLikeHost()) {
+    if (hostEnv === 'unsupported') {
       setAvailability(null);
       setStatus('unavailable');
       return () => {
@@ -89,7 +92,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     }
 
     setStatus('checking');
-    fetchRazorpayPreviewConfig()
+    fetchRazorpayCheckoutConfig()
       .then((config) => {
         if (!active) return;
         setAvailability(config);
@@ -105,17 +108,17 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     return () => {
       active = false;
     };
-  }, [disabled, disabledReason, planCode, websiteId]);
+  }, [disabled, disabledReason, planCode, websiteId, hostEnv]);
 
   const handlePrepare = async () => {
     // Defense in depth: the server also refuses the order while blocked.
-    if (disabled) return;
+    if (disabled || hostEnv === 'unsupported') return;
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
     setStatus('preparing');
     try {
-      const next = await prepareRazorpayTestCheckout({
+      const next = await prepareRazorpayCheckout({
         planCode,
         itemName,
         billingCycle,
@@ -123,6 +126,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         websiteId,
         prefill,
         customization,
+        hostname: typeof window === 'undefined' ? undefined : window.location.hostname,
         onDismiss: () => {
           if (isCurrent()) setStatus('dismissed');
         },
@@ -191,10 +195,12 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[#D4AF37]">
-            Preview-only · Razorpay Test Mode
+            {isLiveCheckout ? 'Production · Razorpay Live Mode' : 'Preview-only · Razorpay Test Mode'}
           </p>
           <p className="mt-0.5 text-[11px] text-[#C5C5D6]">
-            No real money is charged. Entitlement is activated only by the verified server webhook.
+            {isLiveCheckout
+              ? 'Official Razorpay Checkout. Entitlement is activated only by the verified server webhook.'
+              : 'No real money is charged. Entitlement is activated only by the verified server webhook.'}
           </p>
         </div>
         <CreditCard className="h-4 w-4 shrink-0 text-[#D4AF37]" aria-hidden="true" />
@@ -234,7 +240,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           className="flex w-full items-center justify-center gap-2 rounded-md border border-[#D4AF37]/60 px-3 py-2.5 text-xs font-semibold text-[#ECC86A] hover:bg-[#D4AF37]/10 disabled:opacity-60"
         >
           <CreditCard className="h-3.5 w-3.5" />
-          Review Razorpay Test order
+          {isLiveCheckout ? 'Review Razorpay order' : 'Review Razorpay Test order'}
         </button>
       )}
 
@@ -246,7 +252,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           className="flex w-full items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-3 py-2.5 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-60"
         >
           <CreditCard className="h-3.5 w-3.5" />
-          Continue to Razorpay Test checkout
+          {isLiveCheckout ? 'Continue to Razorpay Checkout' : 'Continue to Razorpay Test checkout'}
         </button>
       )}
 
