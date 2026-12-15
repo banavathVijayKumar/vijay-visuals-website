@@ -13,7 +13,11 @@ import {
   Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  fetchPaymentReadiness,
+  isCheckoutEnabledForHost,
+  DEFAULT_READINESS,
+} from '../lib/paymentReadiness';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
   PACKAGE_CHECKOUT_BLOCKED_NOTICE,
@@ -62,6 +66,7 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
   const [loading, setLoading] = useState(false);
   const [sectionError, setSectionError] = useState<string | null>(null);
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
 
   // Payments & Settlements State
   const [gatewayStatus, setGatewayStatus] = useState<{
@@ -344,13 +349,13 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                 <span>System A · Vijay Visuals Platform Upgrades</span>
               </h3>
               <p className="text-[11px] text-[#8E8EA2] mt-1">
-                {!paymentReadiness.testReady ? (
+                {!checkoutEnabled ? (
                   <>
                     <span className="font-semibold text-amber-300">{PACKAGE_CHECKOUT_BLOCKED_LABEL}. </span>
                     {PACKAGE_CHECKOUT_BLOCKED_NOTICE}
                   </>
                 ) : (
-                  'Preview platform checkout uses Razorpay Test Mode only. Licenses, PWA add-ons & AI credits remain pending until the verified server webhook.'
+                  'Platform checkout uses official Razorpay Checkout. Licenses, PWA add-ons & AI credits remain pending until the verified server webhook.'
                 )}
               </p>
             </div>
@@ -373,13 +378,13 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
                       itemName={p.name}
                       billingCycle={p.billingCycle === 'yearly' ? 'yearly' : 'monthly'}
                       purpose="platform_subscription"
-                      disabled={!paymentReadiness.testReady || !p.priceInr}
+                      disabled={!checkoutEnabled || !p.priceInr}
                       disabledReason={
-                        !paymentReadiness.testReady
+                        !checkoutEnabled
                           ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                           : !p.priceInr
-                            ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                            : 'Razorpay Test checkout is unavailable in this state.'
+                            ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
+                            : 'Razorpay checkout is unavailable in this state.'
                       }
                       onVerified={() =>
                         onNotify(

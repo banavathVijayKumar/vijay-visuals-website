@@ -48,7 +48,11 @@ import {
 import { apiFetch } from '../lib/api';
 import { formatInr, describePlanCheckoutPrice } from '../lib/customerPricing';
 import { initiatePlatformCheckout } from '../lib/razorpayClient';
-import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  fetchPaymentReadiness,
+  isCheckoutEnabledForHost,
+  DEFAULT_READINESS,
+} from '../lib/paymentReadiness';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
   PACKAGE_CHECKOUT_BLOCKED_NOTICE,
@@ -174,13 +178,14 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
   const [buyingPlan, setBuyingPlan] = useState<PlatformPlanRecord | null>(null);
   const [purchasing, setPurchasing] = useState(false);
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
   const checkoutPrice = useMemo(
     () => (buyingPlan ? describePlanCheckoutPrice(buyingPlan) : null),
     [buyingPlan]
   );
 
   const handleOpenBuyNow = (plan: PlatformPlanRecord) => {
-    if (!paymentReadiness.testReady) {
+    if (!checkoutEnabled) {
       onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
       return;
     }
@@ -192,12 +197,12 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
     setBuyingPlan(plan);
   };
 
-  // Retained for historical/webhook compatibility only. Preview platform
-  // checkout offers Razorpay Test Mode exclusively; this handler is not wired
+  // Retained for historical/webhook compatibility only. Platform checkout
+  // routes through RazorpayTestCheckout; this handler is not wired
   // to any new-purchase UI.
   const handleConfirmPurchase = async () => {
     if (!buyingPlan) return;
-    if (!paymentReadiness.testReady) {
+    if (!checkoutEnabled) {
       onNotify(PACKAGE_CHECKOUT_BLOCKED_NOTICE);
       return;
     }
@@ -859,7 +864,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             <p className="text-sm text-[#A0A0B2] mt-2">{t.pricingSubtitle}</p>
           </div>
 
-          {!paymentReadiness.testReady && (
+          {!checkoutEnabled && (
             <div
               role="status"
               className="mb-8 rounded-lg border border-amber-500/40 bg-amber-950/20 p-4 text-xs leading-relaxed text-[#D8C7A5]"
@@ -915,17 +920,17 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenBuyNow(plan)}
-                        disabled={!paymentReadiness.testReady}
-                        aria-disabled={!paymentReadiness.testReady}
+                        disabled={!checkoutEnabled}
+                        aria-disabled={!checkoutEnabled}
                         className={`w-full py-2.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-opacity ${
-                          paymentReadiness.testReady
+                          checkoutEnabled
                             ? 'bg-gold-gradient text-[#08080A] hover:opacity-95 shadow-sm'
                             : 'cursor-not-allowed border border-[#3A3A4B] bg-[#12121B] text-[#8E8EA2]'
                         }`}
                       >
                         <CreditCard className="w-3.5 h-3.5" />
                         <span>
-                          {paymentReadiness.testReady
+                          {checkoutEnabled
                             ? `${t.buyNowPrefix} · ${formatInr(plan.priceInr)}`
                             : checkoutBlockedLabel}
                         </span>
@@ -1029,7 +1034,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
             <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-[#20202E] pt-6 lg:pt-0 lg:pl-8 space-y-4 text-xs">
               <div>
                 <p className="text-[#ECC86A] font-semibold mb-2">{t.cartSummaryTitle}</p>
-          {!paymentReadiness.testReady && (
+          {!checkoutEnabled && (
                   <p
                     role="status"
                     className="mb-3 rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
@@ -1100,17 +1105,17 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenBuyNow(primaryPlan)}
-                        disabled={!paymentReadiness.testReady}
-                        aria-disabled={!paymentReadiness.testReady}
+                        disabled={!checkoutEnabled}
+                        aria-disabled={!checkoutEnabled}
                         className={`w-full mt-3 py-2.5 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-opacity ${
-                          paymentReadiness.testReady
+                          checkoutEnabled
                             ? 'bg-gold-gradient text-[#08080A] hover:opacity-95 shadow-sm'
                             : 'cursor-not-allowed border border-[#3A3A4B] bg-[#12121B] text-[#8E8EA2]'
                         }`}
                       >
                         <CreditCard className="w-3.5 h-3.5" />
                         <span>
-                          {paymentReadiness.testReady
+                          {checkoutEnabled
                             ? `${t.buyNowPrefix} ${primaryPlan.name} (${formatInr(primaryPlan.priceInr)})`
                             : checkoutBlockedLabel}
                         </span>
@@ -1856,7 +1861,7 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
               <p className="text-[10px] leading-relaxed text-[#8E8EA2]">
                 {checkoutPrice?.taxNote || t.checkoutTaxUnavailable}
               </p>
-                {!paymentReadiness.testReady && (
+                {!checkoutEnabled && (
                 <p
                   role="status"
                   className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5]"
@@ -1930,29 +1935,29 @@ export const StudioLanding: React.FC<StudioLandingProps> = ({
                 contact: profile?.phone || '',
               }}
               disabled={
-                purchasing || !paymentReadiness.testReady || !checkoutPrice
+                purchasing || !checkoutEnabled || !checkoutPrice
               }
               disabledReason={
-                !paymentReadiness.testReady
+                !checkoutEnabled
                   ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                   : !checkoutPrice
-                    ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                    : 'Razorpay Test checkout is unavailable in this state.'
+                    ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
+                    : 'Razorpay checkout is unavailable in this state.'
               }
               onVerified={() =>
                 onNotify(
-                  'Razorpay Test signature verified. Entitlement remains pending until the verified server webhook; do not pay again.'
+                  'Razorpay payment signature verified. Entitlement remains pending until the verified server webhook; do not pay again.'
                 )
               }
             />
 
-            {/* Modal Actions — Razorpay Test is the only platform checkout option */}
+            {/* Modal Actions — Razorpay is the sole platform checkout option */}
             <div className="space-y-2">
               <div
                 role="status"
                 className="w-full py-3 rounded-md border border-[#2B2B3C] text-[#B8B8C8] text-xs font-semibold flex items-center justify-center gap-2"
               >
-                {!paymentReadiness.testReady ? (
+                {!checkoutEnabled ? (
                   <>
                     <ShieldCheck className="w-4 h-4" />
                     <span>{checkoutBlockedLabel}</span>

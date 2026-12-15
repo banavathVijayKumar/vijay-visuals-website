@@ -35,7 +35,12 @@ import {
   describePlanCheckoutPrice,
   type PackagePriceBreakdown,
 } from '../lib/customerPricing';
-import { fetchPaymentReadiness, DEFAULT_READINESS } from '../lib/paymentReadiness';
+import {
+  fetchPaymentReadiness,
+  isCheckoutEnabledForHost,
+  DEFAULT_READINESS,
+} from '../lib/paymentReadiness';
+import { isProductionCheckoutHost } from '../lib/razorpayPreviewClient';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import {
   PACKAGE_CHECKOUT_BLOCKED_LABEL,
@@ -267,6 +272,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   const [purchaseModalWebsiteId, setPurchaseModalWebsiteId] = useState('');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
 
   // Core business identity
   const [name, setName] = useState('Sri Lakshmi Silks & Boutique');
@@ -1203,7 +1209,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
           setPurchaseModalWebsiteId(savedWebsiteId);
           setPublishModalOpen(true);
           setFormError(
-            paymentReadiness.testReady
+            checkoutEnabled
               ? 'Business Website Package (₹7,999) required to publish live. Complete payment below to activate.'
               : PACKAGE_CHECKOUT_BLOCKED_NOTICE
           );
@@ -2775,7 +2781,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 </div>
               );
             })()}
-            {!paymentReadiness.testReady && (
+            {!checkoutEnabled && (
               <div
                 role="status"
                 className="rounded-md border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-[#D8C7A5] mb-4"
@@ -2801,7 +2807,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 role="status"
                 className="w-full py-3 rounded-md border border-[#2B2B3C] text-[#B8B8C8] text-xs font-semibold flex items-center justify-center gap-2"
               >
-                {!paymentReadiness.testReady ? (
+                {!checkoutEnabled ? (
                   <>
                     <ShieldCheck className="w-4 h-4" />
                     <span>{PACKAGE_CHECKOUT_BLOCKED_LABEL}</span>
@@ -2809,22 +2815,26 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>Use Razorpay Test Mode above — the only Preview platform checkout option.</span>
+                    <span>
+                      {isProductionCheckoutHost()
+                        ? 'Use Razorpay checkout below — verified by the server webhook.'
+                        : 'Use Razorpay Test Mode above — the only Preview platform checkout option.'}
+                    </span>
                   </>
                 )}
               </div>
-              {paymentReadiness.testReady && checkoutPrice && checkoutPrice.finalPayableInr > 0 && (
+              {checkoutEnabled && checkoutPrice && checkoutPrice.finalPayableInr > 0 && (
                 <RazorpayTestCheckout
                   planCode={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).code}
                   itemName={(PLAN_TIER_CONFIG[planTier] || PLAN_TIER_CONFIG.website_only).name}
                   purpose="website_purchase"
-                  disabled={checkoutBusy || !paymentReadiness.testReady || !checkoutPrice}
+                  disabled={checkoutBusy || !checkoutEnabled || !checkoutPrice}
                   disabledReason={
-                    !paymentReadiness.testReady
+                    !checkoutEnabled
                       ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
                       : !checkoutPrice
-                        ? 'Server-authoritative price is unavailable. Razorpay Test checkout is blocked.'
-                        : 'Razorpay Test checkout is unavailable in this state.'
+                        ? 'Server-authoritative price is unavailable. Razorpay checkout is blocked.'
+                        : 'Razorpay checkout is unavailable in this state.'
                   }
                   prefill={{
                     name: profile?.name || '',

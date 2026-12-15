@@ -98,6 +98,9 @@ class MockD1 {
         if (normalized.includes('from platform_payments') && normalized.includes('razorpay_order_id')) {
           return self.payments.find((row) => row.razorpay_order_id === params[0]) || null;
         }
+        if (normalized.includes('from platform_payments') && normalized.includes('razorpay_payment_id')) {
+          return self.payments.find((row) => row.razorpay_payment_id === params[0]) || null;
+        }
         if (normalized.includes('from payment_webhook_events') && normalized.includes('event_id')) {
           return self.events.find((row) => row.event_id === params[0]) || null;
         }
@@ -187,7 +190,9 @@ class MockD1 {
           return { meta: { changes: 0 } };
         }
         if (normalized.includes("set status = 'refunded'")) {
-          const row = self.payments.find((item) => item.razorpay_order_id === params[0]);
+          const row = normalized.includes('razorpay_payment_id = ?')
+            ? self.payments.find((item) => item.razorpay_payment_id === params[0])
+            : self.payments.find((item) => item.razorpay_order_id === params[0]);
           if (row && row.status === 'paid') {
             row.status = 'refunded';
             self.ledgerUpdates += 1;
@@ -722,6 +727,131 @@ async function main(): Promise<void> {
       razorpayFetchCalls.length === fetchCountBeforeProdOrder,
       'Production order creation makes no Razorpay API call'
     );
+
+    // 12b. Production rejects Test keys even on master branch and even if legacy override flag is true.
+    const prodMasterOrder = await razorpayCreateOrder(
+      context(
+        new Request('https://vijay-visuals-site.pages.dev/api/razorpay/create-order', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            Authorization: 'Bearer local_mock_session',
+          },
+          body: JSON.stringify({ planCode: 'starter-website' }),
+        }),
+        previewEnv(new MockD1(), {
+          CF_PAGES_BRANCH: 'master',
+          RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true',
+        })
+      )
+    );
+    assert(
+      prodMasterOrder.status === 410,
+      'Production master order creation rejects Test keys unconditionally with HTTP 410'
+    );
+    const prodOverrideConfig = await razorpayConfig(
+      context(
+        new Request('https://vijay-visuals-site.pages.dev/api/razorpay/config'),
+        previewEnv(new MockD1(), {
+          CF_PAGES_BRANCH: 'master',
+          RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true',
+        })
+      )
+    );
+    assert(
+      prodOverrideConfig.status === 410,
+      'Production config rejects Test keys even when legacy override variable is true'
+    );
+    assert(
+      razorpayFetchCalls.length === fetchCountBeforeProdOrder,
+      'Production order creation with legacy override makes no Razorpay API call'
+    );
+
+    // 13. refund.processed without order_id falls back cleanly to razorpay_payment_id.
+    const refundDb = new MockD1();
+    refundDb.payments.push({
+      id: 1,
+      owner_id: MOCK_SUPABASE_UID,
+      purpose: 'platform_subscription',
+      plan_code: 'starter-website',
+      status: 'paid',
+      razorpay_order_id: MOCK_ORDER_ID,
+      razorpay_payment_id: MOCK_PAYMENT_ID,
+      amount_inr: 1180,
+      notes_json: '{}',
+    });
+    const refundRaw = JSON.stringify({
+      event: 'refund.processed',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_mock_1',
+            payment_id: MOCK_PAYMENT_ID,
+            amount: 118000,
+            currency: 'INR',
+            status: 'processed',
+          },
+        },
+      },
+    });
+    const refundResponse = await razorpayWebhook(
+      context(
+        new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, refundRaw),
+            'x-razorpay-event-id': 'evt_mock_refund_by_payment',
+          },
+          body: refundRaw,
+        }),
+        previewEnv(refundDb)
+      )
+    );
+    assert(refundResponse.status === 200, 'Refund webhook without order_id returns HTTP 200');
+    assert(refundDb.payments[0]?.status === 'refunded', 'Refund webhook updates paid row via razorpay_payment_id fallback');
+
+    // 14. Upstream HTTP 401 returns secret-free structured diagnostic metadata.
+    const currentFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : (input as Request).url;
+      if (url === 'https://api.razorpay.com/v1/orders') {
+        return jsonResponse({ error: { code: 'BAD_REQUEST_ERROR' } }, 401);
+      }
+      return currentFetch(input, init);
+    }) as typeof fetch;
+    try {
+      const authFailDb = new MockD1();
+      const authFailOrder = await razorpayCreateOrder(
+        context(
+          previewRequest(
+            '/api/razorpay/create-order',
+            'POST',
+            {
+              planCode: 'starter-website',
+              billingCycle: 'monthly',
+              websiteId: MOCK_WEBSITE_ID,
+            },
+            { Authorization: 'Bearer local_mock_session' }
+          ),
+          previewEnv(authFailDb, { PAYMENT_REFUND_POLICY_APPROVED: 'true' })
+        )
+      );
+      const authFailBody = (await authFailOrder.json()) as Record<string, any>;
+      assert(authFailOrder.status === 502, 'Upstream HTTP 401 maps to HTTP 502 diagnostic response');
+      assert(authFailBody.code === 'razorpay_gateway_auth_failed', 'Upstream 401 exposes auth failure code');
+      assert(authFailBody.upstreamStatus === 401, 'Upstream 401 reports upstreamStatus=401');
+      assert(authFailBody.secretConfigured === true, 'Diagnostic reports secretConfigured=true');
+      assert(!JSON.stringify(authFailBody).includes(TEST_KEY_SECRET), 'Upstream 401 diagnostic never leaks secret');
+      assert(authFailDb.payments.length === 0, 'Upstream 401 writes no ledger row');
+    } finally {
+      globalThis.fetch = currentFetch;
+    }
   } finally {
     restoreFetch();
   }
