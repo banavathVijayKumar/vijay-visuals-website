@@ -6,6 +6,11 @@
 import React, { useCallback, useState } from 'react';
 import { X, CheckCircle2, Loader2, AlertCircle, CreditCard, ArrowRight, Film } from 'lucide-react';
 import { formatInr } from '../../lib/customerPricing';
+import {
+  computeConfiguredPriceTotals,
+  formatConfiguredGstLabel,
+  useAuthoritativeGst,
+} from '../../lib/platformGstClient';
 import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 import type { RazorpayServerOrder, RazorpayVerifyResult } from '../../lib/razorpayPreviewClient';
 
@@ -38,6 +43,7 @@ export const CineBharatOrderSummary: React.FC<CineBharatOrderSummaryProps> = ({
   const [status, setStatus] = useState<'idle' | 'preparing' | 'verified' | 'failed'>('idle');
   const [order, setOrder] = useState<RazorpayServerOrder | null>(null);
   const [error, setError] = useState('');
+  const gst = useAuthoritativeGst();
 
   const handleVerified = useCallback(
     (result: RazorpayVerifyResult, serverOrder: RazorpayServerOrder) => {
@@ -63,8 +69,19 @@ export const CineBharatOrderSummary: React.FC<CineBharatOrderSummaryProps> = ({
   if (!open) return null;
 
   const breakdown = order?.invoiceBreakdown;
-  const gstAmount = breakdown ? Number(breakdown.gstAmountInr || 0) : null;
-  const finalAmount = breakdown ? Number((breakdown.baseAmountInr || 0) + (breakdown.gstAmountInr || 0)) : null;
+  const fallbackTotals = computeConfiguredPriceTotals(
+    CINEBHARAT_BASE_PRICE_INR,
+    gst.effectiveGstPercent
+  );
+  const gstPercent = breakdown
+    ? Number(breakdown.gstPercent ?? gst.effectiveGstPercent)
+    : gst.effectiveGstPercent;
+  const gstAmount = breakdown
+    ? Number(breakdown.gstAmountInr || 0)
+    : fallbackTotals.gstAmountInr;
+  const finalAmount = breakdown
+    ? Number((breakdown.baseAmountInr || 0) + (breakdown.gstAmountInr || 0))
+    : fallbackTotals.finalPayableInr;
 
   return (
     <div
@@ -131,23 +148,14 @@ export const CineBharatOrderSummary: React.FC<CineBharatOrderSummaryProps> = ({
               <dt className="text-[#8E8EA2]">Template price</dt>
               <dd className="text-right font-bold text-[#ECC86A]">₹8,999</dd>
             </div>
-            {gstAmount !== null && finalAmount !== null ? (
-              <>
-                <div className="flex justify-between gap-3 border-b border-[#1E1E2C] pb-1">
-                  <dt className="text-[#8E8EA2]">Applicable GST (18%)</dt>
-                  <dd className="text-right font-mono-tabular text-white">{formatInr(gstAmount)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 pt-1.5 text-sm font-bold text-[#ECC86A]">
-                  <dt>Final payable amount</dt>
-                  <dd className="font-mono-tabular">{formatInr(finalAmount)}</dd>
-                </div>
-              </>
-            ) : (
-              <div className="flex justify-between gap-3 pt-1.5 text-sm font-bold text-[#ECC86A]">
-                <dt>Final payable amount</dt>
-                <dd className="font-mono-tabular text-[#8E8EA2]">Confirming…</dd>
-              </div>
-            )}
+            <div className="flex justify-between gap-3 border-b border-[#1E1E2C] pb-1">
+              <dt className="text-[#8E8EA2]">{formatConfiguredGstLabel(gstPercent, !breakdown && gst.loading)}</dt>
+              <dd className="text-right font-mono-tabular text-white">{formatInr(gstAmount)}</dd>
+            </div>
+            <div className="flex justify-between gap-3 pt-1.5 text-sm font-bold text-[#ECC86A]">
+              <dt>Final payable amount</dt>
+              <dd className="font-mono-tabular">{formatInr(finalAmount)}</dd>
+            </div>
             <p className="mt-2 text-[9px] text-[#858599]">
               GST is calculated using the server's authoritative tax configuration. Final payable is confirmed by the Razorpay server order before checkout.
             </p>

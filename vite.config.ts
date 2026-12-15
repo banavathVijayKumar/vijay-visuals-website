@@ -4,19 +4,20 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
-import {VERIFIED_PREVIEW_SUPABASE_URL} from './shared/previewAuthConfig';
+import {isPreviewPagesBuildBranch, VERIFIED_PREVIEW_SUPABASE_URL} from './shared/previewAuthConfig';
 
 /** Build-time value from the broken Preview environment. Never used as an auth target. */
 const KNOWN_STALE_PREVIEW_REF = 'nflqxcrgwxoqvqvbvejsa';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  // Cloudflare Pages injects CF_PAGES_BRANCH at build time. All non-main
+  // Cloudflare Pages injects CF_PAGES_BRANCH at build time. Non-production
   // branches are Preview and must use the independently verified Preview
   // Supabase project, regardless of a stale dashboard VITE_SUPABASE_URL.
-  const pagesBranch = String(process.env.CF_PAGES_BRANCH || '').trim();
-  const isPreviewPagesBuild =
-    process.env.CF_PAGES === '1' && pagesBranch.length > 0 && pagesBranch !== 'main';
+  const isPreviewPagesBuild = isPreviewPagesBuildBranch(
+    process.env.CF_PAGES,
+    process.env.CF_PAGES_BRANCH
+  );
   const configuredBuildSupabaseUrl = (
     process.env.VITE_SUPABASE_URL ||
     env.VITE_SUPABASE_URL ||

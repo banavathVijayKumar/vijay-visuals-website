@@ -32,6 +32,8 @@ import { getPaymentReadiness } from '../payments/_readiness';
 import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
 import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
 import {
+  RazorpayGatewayError,
+  buildRazorpayCredentialMetadata,
   createRazorpayOrder,
   envValue,
   getRazorpayCheckoutKeyId,
@@ -40,6 +42,36 @@ import {
   isRazorpayRequest,
   isRazorpayPreviewRequest,
 } from './_shared';
+
+function razorpayCreateOrderErrorResponse(error: unknown, context: PagesContext): Response {
+  if (error instanceof RazorpayGatewayError) {
+    const status = getRazorpayPreviewStatus(context.env);
+    const { keyIdMetadata, secretMetadata } = buildRazorpayCredentialMetadata(context.env);
+    let deploymentHost = '';
+    try {
+      deploymentHost = new URL(context.request.url).hostname.toLowerCase();
+    } catch {
+      deploymentHost = '';
+    }
+    return json(
+      {
+        error: error.message,
+        code: error.code,
+        upstreamStatus: error.upstreamStatus,
+        mode: status.mode,
+        keyIdPrefix: status.keyIdPrefix,
+        maskedKeyId: keyIdMetadata.maskedKeyId,
+        secretConfigured: secretMetadata.configured,
+        secretStartsWithRzpPrefix: secretMetadata.startsWithRzpPrefix,
+        deploymentHost,
+        cfPagesBranch: envValue(context.env, 'CF_PAGES_BRANCH') || 'unset',
+      },
+      502
+    );
+  }
+  const message = error instanceof Error ? error.message : 'Unable to create Razorpay order.';
+  return errorJson(message, 502);
+}
 
 interface PlanRow {
   code: string;
@@ -72,16 +104,10 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const status = getRazorpayPreviewStatus(context.env);
-  const isPreviewRequest = isRazorpayPreviewRequest(context.env, context.request);
-  const isProductionRequest = isRazorpayProductionRequest(context.env, context.request);
-  const allowTestOnProduction = String(envValue(context.env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
-  const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
-  const testModeAllowedOnProduction = trueValues.has(allowTestOnProduction);
-
-  if (!isPreviewRequest && status.mode === 'test' && !testModeAllowedOnProduction) {
+  if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ status: 'test_key_blocked', mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
-  if (status.mode === 'live' && !isProductionRequest) {
+  if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
     return json(
       {
         status: 'live_host_blocked',
@@ -132,11 +158,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 
-  // Checkout.js needs the publishable key ID. It is test-prefixed and is never
-  // returned by the config endpoint, and no secret is included here.
+  // Checkout.js needs the publishable key ID. Its prefix must match the active
+  // runtime mode (rzp_test_ in Preview, rzp_live_ in Production) and no secret
+  // is ever returned.
   const checkoutKeyId = getRazorpayCheckoutKeyId(context.env);
-  if (!checkoutKeyId) {
-    return errorJson('Razorpay Test checkout key is unavailable.', 503);
+  const expectedKeyPrefix = status.mode === 'live' ? 'rzp_live_' : 'rzp_test_';
+  if (!checkoutKeyId || !checkoutKeyId.startsWith(expectedKeyPrefix)) {
+    return errorJson(
+      status.mode === 'live'
+        ? 'Razorpay Live checkout key is unavailable.'
+        : 'Razorpay Test checkout key is unavailable.',
+      503
+    );
   }
 
   const auth = await requireVerifiedEmail(context.request, context.env);
@@ -284,7 +317,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           gateway: 'razorpay',
           mode: status.mode,
           keyIdPrefix: status.keyIdPrefix,
-          checkoutKeyId: getRazorpayCheckoutKeyId(context.env),
+          checkoutKeyId,
           order: {
             id: order.id,
             amount: order.amount,
@@ -309,13 +342,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         201
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
-      return errorJson(message, 502);
+      return razorpayCreateOrderErrorResponse(error, context);
     }
   }
 
   if (!planCode) {
-    return errorJson('planCode is required to create a Razorpay Test order.', 400);
+    return errorJson('planCode is required to create a Razorpay order.', 400);
   }
   let billingCycle: 'monthly' | 'yearly' | 'one_time' =
     body?.billingCycle === 'yearly' ? 'yearly' : 'monthly';
@@ -523,7 +555,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       201
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to create Razorpay Test order.';
-    return errorJson(message, 502);
+    return razorpayCreateOrderErrorResponse(error, context);
   }
 }

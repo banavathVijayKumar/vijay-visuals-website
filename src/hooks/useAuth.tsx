@@ -7,7 +7,7 @@ import {
   isSupabaseConfigured as initialSupabaseConfigured,
   UserProfile as SupabaseUserProfile,
 } from '../lib/supabase';
-import { apiFetch } from '../lib/api';
+import { ApiError, apiFetch } from '../lib/api';
 import {
   PASSWORD_RECOVERY_INVALID_MESSAGE,
   isRecoverySession,
@@ -71,9 +71,9 @@ interface AuthContextValue {
   closeAuthModal: () => void;
   /** Opens the Supabase Auth modal (kept under signInWithGoogle name for UI component compatibility) */
   signInWithGoogle: () => Promise<void>;
-  handleSupabaseAuthSuccess: (sbProfile: SupabaseUserProfile) => Promise<void>;
+  handleSupabaseAuthSuccess: (sbProfile: SupabaseUserProfile) => Promise<{ isPlatformOwner: boolean }>;
   logout: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: () => Promise<{ isPlatformOwner: boolean }>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -93,9 +93,9 @@ const AuthContext = createContext<AuthContextValue>({
   openAuthModal: () => {},
   closeAuthModal: () => {},
   signInWithGoogle: async () => {},
-  handleSupabaseAuthSuccess: async () => {},
+  handleSupabaseAuthSuccess: async () => ({ isPlatformOwner: false }),
   logout: async () => {},
-  refreshProfile: async () => {},
+  refreshProfile: async () => ({ isPlatformOwner: false }),
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -122,7 +122,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'register' | 'forgot' | 'reset_password'>('signin');
 
-  const syncUserFromSession = useCallback(async (activeSession: Session | null) => {
+  const syncUserFromSession = useCallback(async (activeSession: Session | null): Promise<{ isPlatformOwner: boolean }> => {
     setSession(activeSession);
     setSupabaseUser(activeSession?.user || null);
 
@@ -134,7 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
-      return;
+      return { isPlatformOwner: false };
     }
 
     const sbUser = activeSession.user;
@@ -164,14 +164,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deliveryEligible?: boolean;
         isPlatformOwner?: boolean;
       }>('/api/me');
+      const verifiedOwner = data.isPlatformOwner === true;
       setProfile(data.user || mappedProfile);
       setOwnedTenants(data.ownedTenants || []);
       setOwnerWorkspaceTenantIds(data.ownerWorkspaceTenantIds || []);
       setDeliveryProfiles(data.deliveryProfiles || []);
       setDeliveryEligible(data.deliveryEligible === true);
-      setIsPlatformOwner(data.isPlatformOwner === true);
+      setIsPlatformOwner(verifiedOwner);
       setAuthError(null);
-    } catch {
+      return { isPlatformOwner: verifiedOwner };
+    } catch (err) {
+      const status =
+        err instanceof ApiError
+          ? err.status
+          : typeof (err as { status?: unknown })?.status === 'number'
+            ? (err as { status: number }).status
+            : null;
+      if (status === 401 || status === 403) {
+        // Never leave a client-side fallback profile active when /api/me explicitly rejects
+        // the session or account; checkout would otherwise misreport the visitor as signed in.
+        setProfile(null);
+        setOwnedTenants([]);
+        setOwnerWorkspaceTenantIds([]);
+        setDeliveryProfiles([]);
+        setDeliveryEligible(false);
+        setIsPlatformOwner(false);
+        authService.logout();
+        setAuthError(err instanceof Error ? err.message : 'Your session has expired. Please sign in again.');
+        if (status === 401) {
+          setSession(null);
+          setSupabaseUser(null);
+          client.auth.signOut().catch(() => {});
+        }
+        return { isPlatformOwner: false };
+      }
+
       // Even if /api/me is unreachable in local static preview, keep verified Supabase profile active.
       // Delivery access stays closed because eligibility is server-verified.
       setProfile(mappedProfile);
@@ -180,10 +207,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
+      return { isPlatformOwner: false };
     }
   }, []);
 
-  const refreshProfile = useCallback(async () => {
+  const refreshProfile = useCallback(async (): Promise<{ isPlatformOwner: boolean }> => {
     const client = getSupabaseClient() || (await initSupabaseClient());
     if (!client) {
       setProfile(null);
@@ -192,11 +220,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
-      return;
+      return { isPlatformOwner: false };
     }
     setSupabaseReady(true);
     const { data } = await client.auth.getSession();
-    await syncUserFromSession(data.session);
+    return syncUserFromSession(data.session);
   }, [syncUserFromSession]);
 
   useEffect(() => {
@@ -251,14 +279,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const { data } = await client.auth.getSession();
           if (mounted) {
             await syncUserFromSession(data.session);
-            // If the initial session is a password recovery session, open the reset password modal
-            if (data.session && isRecoverySession(data.session)) {
+            // Only open the reset password modal when the page was actually reached
+            // through a recovery link. A normal signed-in visitor has a valid session
+            // too, so a session alone must never be treated as a recovery session.
+            if (data.session && recoveryHashDetected && isRecoverySession(data.session)) {
               setAuthError(null);
               setAuthModalMode('reset_password');
               setAuthModalOpen(true);
-            } else if (recoveryHashDetected) {
-              // Hash indicates recovery but session not ready yet - wait for listener
-              // handleRecoveryHash will be called after listener attaches
             }
           }
         } catch {
@@ -276,19 +303,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const hashIndicatesRecovery = typeof window !== 'undefined' &&
             window.location.hash.includes('type=recovery');
 
-          const isRecovery = isRecoverySession(nextSession) &&
-            (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION' || hashIndicatesRecovery);
+          // Only treat the session as a recovery session when Supabase explicitly
+          // signals PASSWORD_RECOVERY or the recovery hash is present in the URL,
+          // AND a usable session actually exists. A normal INITIAL_SESSION for an
+          // already signed-in visitor must never open the "Set New Password" modal
+          // or sign the visitor out.
+          const passwordRecoveryEvent = event === 'PASSWORD_RECOVERY';
+          const isRecovery =
+            isRecoverySession(nextSession) && (passwordRecoveryEvent || hashIndicatesRecovery);
 
           if (isRecovery) {
             setAuthError(null);
             setAuthModalMode('reset_password');
             setAuthModalOpen(true);
-          } else if (event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION') {
-            // Non-recovery INITIAL_SESSION/PASSWORD_RECOVERY event - treat as invalid recovery attempt
+          } else if (passwordRecoveryEvent) {
+            // Supabase reported a recovery event without a usable session.
             setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
             setAuthModalMode('signin');
             setAuthModalOpen(false);
-            await syncUserFromSession(null);
           }
 
           await syncUserFromSession(nextSession);
@@ -324,7 +356,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const handleSupabaseAuthSuccess = useCallback(
-    async (sbProfile: SupabaseUserProfile) => {
+    async (sbProfile: SupabaseUserProfile): Promise<{ isPlatformOwner: boolean }> => {
       setProfile({
         id: 1,
         uid: sbProfile.id,
@@ -338,7 +370,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       setAuthModalOpen(false);
       setAuthModalMode('signin');
-      await refreshProfile();
+      return refreshProfile();
     },
     [refreshProfile]
   );

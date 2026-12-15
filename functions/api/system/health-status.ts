@@ -197,7 +197,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     let status: SubsystemHealth['status'] = 'healthy';
     let detail = 'Supabase Auth configured';
     try {
-      const bootstrap = resolveSupabaseBootstrap(env);
+      const bootstrap = resolveSupabaseBootstrap(env, request);
       if (!bootstrap.url || !bootstrap.anonKey) {
         throw new Error('Supabase URL or anon key not configured');
       }

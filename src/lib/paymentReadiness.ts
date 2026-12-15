@@ -6,6 +6,8 @@
 // Live Mode readiness requires full approval (refund policy + test-mode verification + live authorization).
 // ============================================================================
 
+import { getRazorpayCheckoutHostEnvironment } from './razorpayPreviewClient';
+
 export interface PaymentReadinessStatus {
   refundPolicyApproved: boolean;
   testReady: boolean;
@@ -56,6 +58,21 @@ export async function fetchPaymentReadiness(): Promise<PaymentReadinessStatus> {
   })();
 
   return readinessPromise;
+}
+
+/**
+ * Returns whether server-confirmed online checkout is enabled for the active
+ * host environment: `testReady` on Preview hosts, `liveReady` on Production,
+ * and `false` anywhere else.
+ */
+export function isCheckoutEnabledForHost(
+  readiness: PaymentReadinessStatus,
+  hostname?: string
+): boolean {
+  const env = getRazorpayCheckoutHostEnvironment(hostname);
+  if (env === 'production') return readiness.liveReady;
+  if (env === 'preview') return readiness.testReady;
+  return false;
 }
 
 export { DEFAULT_READINESS };

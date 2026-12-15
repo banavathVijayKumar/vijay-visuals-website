@@ -182,7 +182,10 @@ it('Test Mode checkout readiness is fetched from server; not hardcoded', () => {
   assert.ok(pricingLib.includes('merchantApprovalVerified: false'));
   assert.ok(pricingLib.includes('livePaymentAuthorizationVerified: false'));
   for (const surface of [packageGuide, studio, builder]) {
-    assert.ok(surface.includes('paymentReadiness.testReady'), 'Missing test-readiness guard');
+    assert.ok(
+      surface.includes('isCheckoutEnabledForHost(paymentReadiness)'),
+      'Missing host-aware checkout readiness guard'
+    );
   }
   for (const surface of [packageGuide, studio, builder]) {
     assert.ok(surface.includes('PACKAGE_CHECKOUT_BLOCKED_LABEL'), 'Missing shared blocked checkout label');

@@ -964,18 +964,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       throw new Error('Account service is unavailable. Please try again later.');
     }
 
-    const { error: signInError } = await client.auth.signInWithPassword({
+    const { data: signInData, error: signInError } = await client.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
     if (signInError) {
-      throw new Error('Your secure session could not be created. Please sign in again.');
+      throw signInError;
     }
 
-    const { data: sessionData } = await client.auth.getSession();
-    const activeSession = sessionData.session;
+    const activeSession =
+      signInData?.session ?? (await client.auth.getSession()).data.session ?? null;
     if (!activeSession?.user?.id) {
-      throw new Error('Your secure session could not be created. Please sign in again.');
+      throw new Error('Sign-in could not be completed in this browser. Please refresh the page and try again.');
     }
     const supabaseUserId = activeSession.user.id;
 

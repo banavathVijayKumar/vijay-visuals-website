@@ -28,6 +28,7 @@ export interface AuthenticatedUser {
   authSubject: string;
   email: string;
   fullName: string;
+  phone?: string;
   supabaseRole: string;
   platformRole: PlatformRole;
   /** True only from the verified singleton D1 platform_owner row. */
@@ -69,8 +70,11 @@ export interface WebsiteAccessSuccess {
 
 export type WebsiteAccessResult = WebsiteAccessSuccess | AuthFailure;
 
-export function getSupabaseConfig(env: CloudflareEnv): { url: string; anonKey: string } | null {
-  const bootstrap = resolveSupabaseBootstrap(env);
+export function getSupabaseConfig(
+  env: CloudflareEnv,
+  requestOrHost?: Request | string
+): { url: string; anonKey: string } | null {
+  const bootstrap = resolveSupabaseBootstrap(env, requestOrHost);
   const rawUrl = bootstrap.url.trim();
   let url = rawUrl.replace(/\/+$/, '');
   try {
@@ -112,7 +116,7 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
     };
   }
 
-  const supa = getSupabaseConfig(env);
+  const supa = getSupabaseConfig(env, request);
   if (!supa) {
     return {
       ok: false,
@@ -128,7 +132,7 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
     id?: string;
     email?: string;
     email_confirmed_at?: string | null;
-    user_metadata?: { full_name?: string; name?: string };
+    user_metadata?: { full_name?: string; name?: string; phone?: string };
   };
   try {
     const userRes = await fetch(`${supa.url}/auth/v1/user`, {
@@ -331,6 +335,7 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
       authSubject: supaUser.id,
       email: supaUser.email || '',
       fullName: fullName || supaUser.email || 'User',
+      phone: String(supaUser.user_metadata?.phone || ''),
       supabaseRole: profileRole,
       platformRole: finalPlatformRole,
       isOwner: finalPlatformRole === 'platform_owner',

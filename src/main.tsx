@@ -24,7 +24,17 @@ function ensureDiagnosticBox(): HTMLDivElement | null {
   return box;
 }
 
+function isVisualBootDebugEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('vv_debug') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function showDiagnostic(msg: string, type: 'info' | 'error' = 'info'): void {
+  if (type === 'info' && !isVisualBootDebugEnabled()) return;
   const box = ensureDiagnosticBox();
   if (!box) return;
   const line = document.createElement('div');

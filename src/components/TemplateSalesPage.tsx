@@ -47,6 +47,11 @@ import {
 import { planCodeForTemplate, CINEBHARAT_PLAN_CODE } from '@/functions/api/_planTiers';
 import { apiFetch, getAuthAccessToken } from '../lib/api';
 import { calculatePriceWithConfiguredTax, formatInr } from '../lib/customerPricing';
+import {
+  formatConfiguredGstLabel,
+  resolveAuthoritativeGstSnapshot,
+  useAuthoritativeGst,
+} from '../lib/platformGstClient';
 import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { CongratulationsScreen } from '../components/customer/CongratulationsScreen';
@@ -82,6 +87,7 @@ export function TemplateSalesPage({
   onNotify,
 }: TemplateSalesPageProps) {
   const t = getI18n(lang);
+  const authoritativeGst = useAuthoritativeGst();
 
   // Server-fetched template pricing (authoritative). Falls back to package
   // price only while the server request is in flight.
@@ -131,10 +137,15 @@ export function TemplateSalesPage({
   const finalPayable = basePrice + gstAmount;
 
   // Authoritative template pricing from the server (D1 subscription_plans).
-  // Falls back to the approved package price while the server request is in flight.
+  // Falls back to 0% GST until the server pricing response settles.
   const displayPrice = templatePrice !== null ? templatePrice : basePrice;
   const displayGstPercent = templateGstPercent !== null ? templateGstPercent : 0;
-  const displayGstAmount = templateGstAmount !== null ? templateGstAmount : gstAmount;
+  const displayGstAmount =
+    templateGstAmount !== null
+      ? templateGstAmount
+      : templateGstPercent !== null
+        ? calculatePriceWithConfiguredTax({ basePriceInr: basePrice, gstPercent: templateGstPercent }).gstAmountInr
+        : gstAmount;
   const displayTotal = templateTotal !== null ? templateTotal : finalPayable;
 
   // Fetch authoritative template pricing from the server (D1 subscription_plans).
@@ -154,12 +165,19 @@ export function TemplateSalesPage({
     }>('/api/platform/pricing/packages')
       .then((data) => {
         if (!active) return;
+        const resolvedGst = resolveAuthoritativeGstSnapshot(data.gst);
         const pkg = data.packages.find((p) => p.code === (isCineBharat ? CINEBHARAT_PLAN_CODE : planCodeForTemplate(templateId)));
         if (pkg) {
           setTemplatePrice(pkg.priceInr);
-          setTemplateGstPercent(pkg.gstPercent);
-          setTemplateGstAmount(pkg.gstAmountInr);
-          setTemplateTotal(pkg.totalInr);
+          setTemplateGstPercent(resolvedGst.effectiveGstPercent);
+          const recomputed = calculatePriceWithConfiguredTax({
+            basePriceInr: pkg.priceInr,
+            gstPercent: resolvedGst.effectiveGstPercent,
+          });
+          setTemplateGstAmount(recomputed.gstAmountInr);
+          setTemplateTotal(recomputed.finalPayableInr);
+        } else {
+          setTemplateGstPercent(resolvedGst.effectiveGstPercent);
         }
         setPricingLoaded(true);
       })
@@ -796,7 +814,7 @@ export function TemplateSalesPage({
                     : translate(
                         lang,
                         'GST not applicable (platform not GST-registered). Final payable shown below.',
-                        'GST الليకు లేదు (ప్లాట్‌ఫామ్ GST-రిజిస్టर्ड కాదు). క్రింది చివరి చెల్లింపు చూపబడుతుంది.'
+                        'GST వర్తించదు (ప్లాట్‌ఫామ్ GST-రిజిస్టर्ड కాదు). క్రింది చివరి చెల్లింపు చూపబడుతుంది.'
                       )}
                 </p>
               </div>
@@ -806,7 +824,7 @@ export function TemplateSalesPage({
                   <span className="text-[#C5C5D6] font-mono">{formatMoney(displayPrice)}</span>
                 </div>
                 <div className="flex justify-between text-sm mb-1">
-                  <span className="text-[#A3A3B5]">GST {displayGstPercent}%</span>
+                  <span className="text-[#A3A3B5]">{formatConfiguredGstLabel(displayGstPercent, !pricingLoaded && authoritativeGst.loading)}</span>
                   <span className="text-[#C5C5D6] font-mono">{formatMoney(displayGstAmount)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-white pt-1 border-t border-[#242433]">

@@ -96,6 +96,7 @@ export interface RazorpayJsOptions {
 
 interface RazorpayJsInstance {
   open: () => void;
+  on?: (event: 'payment.failed', handler: (payload: unknown) => void) => void;
 }
 
 export type RazorpayCheckoutConstructor = new (
@@ -109,12 +110,94 @@ export type JsonRequest = <T>(
   options?: { method?: string; body?: string; headers?: Record<string, string> }
 ) => Promise<T>;
 
+/** Sanitized payment-failure taxonomy fields only. Deliberately has no
+ * description text and no Razorpay metadata (order/payment IDs). */
+export interface RazorpayPaymentFailedDiagnostic {
+  code?: string;
+  step?: string;
+  reason?: string;
+  source?: string;
+}
+
+export function sanitizeRazorpayDiagnosticText(raw: unknown, maxLength = 180): string {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  return String(raw)
+    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
+    // Redact emails, UPI VPAs, phone numbers, JWT/Bearer tokens, Razorpay IDs/keys, and card/numeric sequences.
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+(?:\.[A-Z]{2,})?/gi, '[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+\b/gi, '[token]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[token]')
+    .replace(/\b(?:rzp_(?:test|live)_[A-Za-z0-9]+|order_[A-Za-z0-9]+|pay_[A-Za-z0-9]+|rfnd_[A-Za-z0-9]+|tok_[A-Za-z0-9]+|cust_[A-Za-z0-9]+)\b/gi, '[redacted]')
+    .replace(/(?:\+?\d[\d\s-]{7,}\d)/g, '[redacted]')
+    .replace(/\b(?:cvv|cvc|pin|otp|secret|password|token)\s*[:=]\s*\S+/gi, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
+
+const RAZORPAY_FAILURE_FIELD_PATTERN = /^[A-Za-z0-9_:-]{1,60}$/;
+
+function asDiagnosticRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+}
+
+/**
+ * Extracts only the 4 allowlisted diagnostic fields (code, step, reason,
+ * source) from a Razorpay `payment.failed` event. Description text,
+ * metadata, card/contact details, IDs, and raw payloads are deliberately
+ * never read; values failing the strict field allowlist are dropped.
+ */
+export function extractRazorpayPaymentFailedDiagnostic(
+  payload: unknown
+): RazorpayPaymentFailedDiagnostic {
+  const root = asDiagnosticRecord(payload);
+  const errorObj = asDiagnosticRecord(root?.error) || root;
+  if (!errorObj) return {};
+
+  const diagnostic: RazorpayPaymentFailedDiagnostic = {};
+  for (const key of ['code', 'step', 'reason', 'source'] as const) {
+    const safe = sanitizeRazorpayDiagnosticText(errorObj[key], 60);
+    if (safe && RAZORPAY_FAILURE_FIELD_PATTERN.test(safe)) diagnostic[key] = safe;
+  }
+  return diagnostic;
+}
+
+export function formatRazorpayPaymentFailedMessage(
+  diagnostic: RazorpayPaymentFailedDiagnostic | null | undefined
+): string {
+  if (!diagnostic) {
+    return 'Razorpay Checkout failed. No payment was confirmed and entitlement remains unchanged.';
+  }
+  const meta: string[] = [];
+  if (diagnostic.code) meta.push(`code: ${diagnostic.code}`);
+  if (diagnostic.step) meta.push(`step: ${diagnostic.step}`);
+  if (diagnostic.reason) meta.push(`reason: ${diagnostic.reason}`);
+  if (diagnostic.source) meta.push(`source: ${diagnostic.source}`);
+
+  const header = meta.length > 0
+    ? `Razorpay Checkout failed (${meta.join(' · ')})`
+    : 'Razorpay Checkout failed';
+  return `${header}. No payment was confirmed and entitlement remains unchanged.`;
+}
+
+export class RazorpayPaymentFailedError extends Error {
+  readonly diagnostic: RazorpayPaymentFailedDiagnostic;
+
+  constructor(diagnostic: RazorpayPaymentFailedDiagnostic) {
+    super(formatRazorpayPaymentFailedMessage(diagnostic));
+    this.name = 'RazorpayPaymentFailedError';
+    this.diagnostic = diagnostic;
+  }
+}
+
 export class RazorpayCheckoutDismissedError extends Error {
   constructor() {
     super('Razorpay Test checkout was closed before completion.');
     this.name = 'RazorpayCheckoutDismissedError';
   }
 }
+
+export type RazorpayCheckoutHostEnvironment = 'preview' | 'production' | 'unsupported';
 
 /** Client-side convenience gate only; the server always re-checks branch and host. */
 export function isPreviewLikeHost(
@@ -130,6 +213,20 @@ export function isPreviewLikeHost(
   );
 }
 
+export function isProductionCheckoutHost(
+  hostname: string = typeof window === 'undefined' ? '' : window.location.hostname
+): boolean {
+  return String(hostname || '').trim().toLowerCase() === PRODUCTION_HOST;
+}
+
+export function getRazorpayCheckoutHostEnvironment(
+  hostname: string = typeof window === 'undefined' ? '' : window.location.hostname
+): RazorpayCheckoutHostEnvironment {
+  if (isProductionCheckoutHost(hostname)) return 'production';
+  if (isPreviewLikeHost(hostname)) return 'preview';
+  return 'unsupported';
+}
+
 export function isPreviewTestConfig(config: RazorPayPreviewConfig | null | undefined): boolean {
   return Boolean(
     config &&
@@ -140,6 +237,26 @@ export function isPreviewTestConfig(config: RazorPayPreviewConfig | null | undef
   );
 }
 
+export function isValidRazorpayRuntimeConfig(
+  config: RazorPayPreviewConfig | null | undefined,
+  hostEnv: RazorpayCheckoutHostEnvironment = getRazorpayCheckoutHostEnvironment()
+): boolean {
+  if (hostEnv === 'preview') {
+    return isPreviewTestConfig(config);
+  }
+  if (hostEnv === 'production') {
+    return Boolean(
+      config &&
+        config.available === true &&
+        config.mode === 'live' &&
+        config.keyIdPrefix === 'rzp_live_' &&
+        config.webhookConfigured === true &&
+        config.productionBlocked !== true
+    );
+  }
+  return false;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
@@ -148,17 +265,35 @@ function positiveInt(value: unknown): boolean {
   return Number.isFinite(Number(value)) && Number(value) > 0 && Math.round(Number(value)) === Number(value);
 }
 
+function resolveEffectiveHostEnvironment(hostname?: string): RazorpayCheckoutHostEnvironment {
+  if (typeof hostname === 'string') {
+    return getRazorpayCheckoutHostEnvironment(hostname);
+  }
+  if (typeof window === 'undefined') {
+    return 'preview';
+  }
+  return getRazorpayCheckoutHostEnvironment(window.location.hostname);
+}
+
 /** Rejects any response that does not agree with the server-created order. */
-export function isUsableRazorpayServerOrder(value: unknown): value is RazorpayServerOrder {
+export function isUsableRazorpayServerOrder(
+  value: unknown,
+  hostEnv: RazorpayCheckoutHostEnvironment = 'preview'
+): value is RazorpayServerOrder {
   const order = asRecord(value);
   if (!order) return false;
   const nested = asRecord(order.order);
   const breakdown = asRecord(order.invoiceBreakdown);
 
+  const expectedMode = hostEnv === 'production' ? 'live' : hostEnv === 'preview' ? 'test' : '';
+  const expectedPrefix =
+    hostEnv === 'production' ? 'rzp_live_' : hostEnv === 'preview' ? RAZORPAY_EXPECTED_KEY_PREFIX : '';
+  if (!expectedMode || !expectedPrefix) return false;
+
   if (!nested || !breakdown) return false;
-  if (order.gateway !== 'razorpay' || order.mode !== 'test') return false;
+  if (order.gateway !== 'razorpay' || order.mode !== expectedMode) return false;
   if (typeof order.checkoutKeyId !== 'string') return false;
-  if (!order.checkoutKeyId.startsWith(RAZORPAY_EXPECTED_KEY_PREFIX)) return false;
+  if (!order.checkoutKeyId.startsWith(expectedPrefix)) return false;
   if (typeof nested.id !== 'string' || nested.id.length === 0) return false;
   if (!positiveInt(nested.amount) || !positiveInt(order.amountInr)) return false;
   if (Number(nested.amount) !== Math.round(Number(order.amountInr) * 100)) return false;
@@ -172,20 +307,28 @@ export function isUsableRazorpayServerOrder(value: unknown): value is RazorpaySe
   return true;
 }
 
-export async function fetchRazorpayPreviewConfig(
-  request?: JsonRequest
+export async function fetchRazorpayCheckoutConfig(
+  request?: JsonRequest,
+  hostname?: string
 ): Promise<RazorPayPreviewConfig> {
   const send = request || defaultJsonRequest;
+  const hostEnv = resolveEffectiveHostEnvironment(hostname);
   const config = await send<RazorPayPreviewConfig>('/api/razorpay/config', {
     method: 'GET',
   });
-  if (!isPreviewTestConfig(config)) {
-    throw new Error(config?.message || 'Razorpay Test Mode is unavailable in this environment.');
+  if (!isValidRazorpayRuntimeConfig(config, hostEnv)) {
+    throw new Error(config?.message || 'Razorpay checkout is unavailable in this environment.');
   }
   return config;
 }
 
-export async function createRazorpayTestOrder(
+export async function fetchRazorpayPreviewConfig(
+  request?: JsonRequest
+): Promise<RazorPayPreviewConfig> {
+  return fetchRazorpayCheckoutConfig(request, PREVIEW_HOST);
+}
+
+export async function createRazorpayCheckoutOrder(
   input: {
     planCode: string;
     billingCycle?: 'monthly' | 'yearly';
@@ -193,10 +336,12 @@ export async function createRazorpayTestOrder(
     websiteId?: string;
     /** Optional customer customization JSON string, stored server-side with the payment record. */
     customization?: string;
+    hostname?: string;
   },
   request?: JsonRequest
 ): Promise<RazorpayServerOrder> {
   const send = request || defaultJsonRequest;
+  const hostEnv = resolveEffectiveHostEnvironment(input.hostname);
   const planCode = String(input.planCode || '').trim().toLowerCase();
   if (!planCode) {
     throw new Error('A server catalogue plan code is required.');
@@ -217,10 +362,24 @@ export async function createRazorpayTestOrder(
     body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json' },
   });
-  if (!isUsableRazorpayServerOrder(order)) {
-    throw new Error('The server returned an invalid Razorpay Test order. No payment was opened.');
+  if (!isUsableRazorpayServerOrder(order, hostEnv)) {
+    throw new Error('The server returned an invalid Razorpay order. No payment was opened.');
   }
   return order;
+}
+
+export async function createRazorpayTestOrder(
+  input: {
+    planCode: string;
+    billingCycle?: 'monthly' | 'yearly';
+    purpose?: RazorpayPurpose;
+    websiteId?: string;
+    /** Optional customer customization JSON string, stored server-side with the payment record. */
+    customization?: string;
+  },
+  request?: JsonRequest
+): Promise<RazorpayServerOrder> {
+  return createRazorpayCheckoutOrder({ ...input, hostname: PREVIEW_HOST }, request);
 }
 
 export async function verifyRazorpayTestPayment(
@@ -306,29 +465,33 @@ export interface PrepareRazorpayTestCheckoutOptions {
   prefill?: { name?: string; email?: string; contact?: string };
   /** Optional customer customization JSON string, stored server-side with the payment record. */
   customization?: string;
+  hostname?: string;
   request?: JsonRequest;
   loadCheckout?: () => Promise<void>;
   getCheckout?: () => RazorpayCheckoutConstructor | undefined;
   onDismiss?: () => void;
   onSignatureSubmitted?: () => void;
+  onPaymentFailed?: (diagnostic: RazorpayPaymentFailedDiagnostic) => void;
 }
 
 /**
- * Creates the authoritative server order first and loads Checkout.js before the
- * caller displays the final payable amount and the explicit continue button.
+ * Environment-aware Razorpay checkout orchestrator: creates the authoritative
+ * server order, verifies mode & key prefix against the host environment, and
+ * loads official Checkout.js before the explicit continue button is clicked.
  */
-export async function prepareRazorpayTestCheckout(
+export async function prepareRazorpayCheckout(
   options: PrepareRazorpayTestCheckoutOptions
 ): Promise<PreparedRazorpayTestCheckout> {
   const request = options.request || defaultJsonRequest;
-  const config = await fetchRazorpayPreviewConfig(request);
-  const order = await createRazorpayTestOrder(
+  const config = await fetchRazorpayCheckoutConfig(request, options.hostname);
+  const order = await createRazorpayCheckoutOrder(
     {
       planCode: options.planCode,
       billingCycle: options.billingCycle,
       purpose: options.purpose,
       websiteId: options.websiteId,
       customization: options.customization,
+      hostname: options.hostname,
     },
     request
   );
@@ -344,6 +507,7 @@ export async function prepareRazorpayTestCheckout(
   const open = (): Promise<RazorpayVerifyResult> =>
     new Promise<RazorpayVerifyResult>((resolve, reject) => {
       let settled = false;
+      let lastPaymentFailure: RazorpayPaymentFailedDiagnostic | null = null;
       const fail = (error: Error) => {
         if (settled) return;
         settled = true;
@@ -360,7 +524,7 @@ export async function prepareRazorpayTestCheckout(
           order_id: String(order.order?.id),
           prefill: options.prefill,
           notes: {
-            gateway: 'razorpay_test_preview',
+            gateway: order.mode === 'live' ? 'razorpay_live_production' : 'razorpay_test_preview',
             plan_code: String(order.invoiceBreakdown?.planCode || options.planCode),
             plan_name: String(order.invoiceBreakdown?.planName || options.itemName),
             purpose: String(options.purpose || 'platform_subscription'),
@@ -371,6 +535,10 @@ export async function prepareRazorpayTestCheckout(
             ondismiss: () => {
               if (settled) return;
               settled = true;
+              if (lastPaymentFailure) {
+                reject(new RazorpayPaymentFailedError(lastPaymentFailure));
+                return;
+              }
               options.onDismiss?.();
               reject(new RazorpayCheckoutDismissedError());
             },
@@ -394,9 +562,15 @@ export async function prepareRazorpayTestCheckout(
             }
           },
         });
+        instance.on?.('payment.failed', (payload: unknown) => {
+          if (settled) return;
+          const diagnostic = extractRazorpayPaymentFailedDiagnostic(payload);
+          lastPaymentFailure = diagnostic;
+          options.onPaymentFailed?.(diagnostic);
+        });
         instance.open();
       } catch (error) {
-        fail(error instanceof Error ? error : new Error('Unable to open Razorpay Test checkout.'));
+        fail(error instanceof Error ? error : new Error('Unable to open Razorpay checkout.'));
       }
     });
 
@@ -404,22 +578,12 @@ export async function prepareRazorpayTestCheckout(
 }
 
 /**
- * Sanitizes Razorpay diagnostic text for safe display: strips control chars,
- * redacts emails, tokens, Razorpay IDs/keys, phone numbers, and secrets.
+ * Preview-only wrapper preserving the strict Preview Test checkout contract.
  */
-export function sanitizeRazorpayDiagnosticText(raw: unknown, maxLength = 180): string {
-  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
-  return String(raw)
-    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+(?:\.[A-Z]{2,})?/gi, '[redacted]')
-    .replace(/\bBearer\s+[A-Za-z0-9._-]+\b/gi, '[token]')
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[token]')
-    .replace(/\b(?:rzp_(?:test|live)_[A-Za-z0-9]+|order_[A-Za-z0-9]+|pay_[A-Za-z0-9]+|rfnd_[A-Za-z0-9]+|tok_[A-Za-z0-9]+|cust_[A-Za-z0-9]+)\b/gi, '[redacted]')
-    .replace(/(?:\+?\d[\d\s-]{7,}\d)/g, '[redacted]')
-    .replace(/\b(?:cvv|cvc|pin|otp|secret|password|token)\s*[:=]\s*\S+/gi, '[redacted]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLength);
+export async function prepareRazorpayTestCheckout(
+  options: PrepareRazorpayTestCheckoutOptions
+): Promise<PreparedRazorpayTestCheckout> {
+  return prepareRazorpayCheckout({ ...options, hostname: options.hostname ?? PREVIEW_HOST });
 }
 
 export interface RazorpayPreviewKeyIdMetadata {

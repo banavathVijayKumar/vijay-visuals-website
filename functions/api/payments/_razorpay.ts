@@ -9,6 +9,7 @@
 // ============================================================================
 
 import type { CloudflareEnv } from '../_shared';
+import { envValue } from '../razorpay/_shared';
 import { getPaymentReadiness } from './_readiness';
 
 export interface EdgeRazorpayLiveReadiness {
@@ -25,10 +26,6 @@ export interface EdgeRazorpayStatus {
   routeEnabled: boolean;
   readiness: EdgeRazorpayLiveReadiness;
   message: string;
-}
-
-function envValue(env: CloudflareEnv | undefined | null, key: string): string {
-  return String((env as unknown as Record<string, unknown> | undefined | null)?.[key] ?? '').trim();
 }
 
 export function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): EdgeRazorpayStatus {

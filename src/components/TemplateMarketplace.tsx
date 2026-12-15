@@ -33,6 +33,12 @@ import {
 } from '../lib/templatePricing';
 import { getTemplatePackage, APPROVED_PACKAGE_CODES, TEMPLATE_PACKAGE_ASSIGNMENTS } from '../lib/templatePackageMapping';
 import { formatInr } from '../lib/customerPricing';
+import { useAuth } from '../hooks/useAuth';
+import {
+  computeConfiguredPriceTotals,
+  formatConfiguredGstLabel,
+  useAuthoritativeGst,
+} from '../lib/platformGstClient';
 import type { PlatformPlanRecord } from '../types/platform';
 
 interface FreeTemplate {
@@ -106,12 +112,11 @@ function getPackagePrice(templateId: string): string {
   return formatInr(APPROVED_PACKAGE_CODES[assignment.packageCode].price);
 }
 
-function getFinalPrice(templateId: string): string {
+function getFinalPrice(templateId: string, effectiveGstPercent: number): string {
   const assignment = TEMPLATE_PACKAGE_ASSIGNMENTS.find((a) => a.templateId === templateId);
   if (!assignment) return '—';
   const base = APPROVED_PACKAGE_CODES[assignment.packageCode].price;
-  const gst = Math.round((base * 18) / 100);
-  return formatInr(base + gst);
+  return formatInr(computeConfiguredPriceTotals(base, effectiveGstPercent).finalPayableInr);
 }
 
 function navigateToTemplateSales(templateId: string): void {
@@ -275,13 +280,14 @@ const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
   setDetailTemplateId,
   setPurchaseTemplateId,
 }) => {
+  const gst = useAuthoritativeGst();
   const visual = getTemplateVisual(template.templateId);
   const demoSlug = DEMO_BY_TEMPLATE.get(template.templateId);
   const planCode = template.id;
   const isOwned = ownedTemplatePlanCodes.has(planCode);
   const packageName = getPackageName(template.templateId);
   const packagePrice = getPackagePrice(template.templateId);
-  const finalPrice = getFinalPrice(template.templateId);
+  const finalPrice = getFinalPrice(template.templateId, gst.effectiveGstPercent);
 
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-[#242433] bg-[#0D0D14] shadow-[0_16px_40px_rgba(0,0,0,0.25)]">
@@ -358,7 +364,9 @@ const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
                 Price (one-time)
               </span>
               <span className="text-sm font-bold text-[#D4AF37]">{packagePrice}</span>
-              <span className="text-[9px] text-[#8E8EA2] ml-1">+ GST 18%</span>
+              <span className="text-[9px] text-[#8E8EA2] ml-1">
+                + {formatConfiguredGstLabel(gst.effectiveGstPercent, gst.loading)}
+              </span>
             </div>
             <div className="flex items-baseline justify-between gap-2 text-[9px] text-[#8E8EA2]">
               <span>Final payable</span>
@@ -430,6 +438,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   onNotify,
 }) => {
   const t = getI18n(lang);
+  const { supabaseUser } = useAuth();
+  const gst = useAuthoritativeGst();
+  const cineBharatTotals = computeConfiguredPriceTotals(8999, gst.effectiveGstPercent);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState<SortMode>('featured');
@@ -461,6 +472,13 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
     } catch {}
     // Only signed-in customers can own template purchases. Skip the call for
     // anonymous visitors so the public marketplace does not emit a 401.
+    if (!supabaseUser) {
+      setOwnedTemplatePlanCodes(new Set());
+      setOwnedTemplatesLoaded(true);
+      return () => {
+        active = false;
+      };
+    }
     getAuthAccessToken()
       .then((token) => {
         if (!active || !token) {
@@ -486,7 +504,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [supabaseUser]);
 
   // Fetch free and premium templates from APIs
   useEffect(() => {
@@ -741,7 +759,10 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 </div>
                 <div className="flex justify-between gap-3 text-[10px] text-[#8E8EA2]">
                   <dt>Applicable GST</dt>
-                  <dd className="text-right">Calculated at checkout (18%) · Final ₹10,619</dd>
+                  <dd className="text-right">
+                    {formatConfiguredGstLabel(gst.effectiveGstPercent, gst.loading)} · Final{' '}
+                    {formatInr(cineBharatTotals.finalPayableInr)}
+                  </dd>
                 </div>
                 <div className="mt-2 text-[10px] text-[#858599]">
                   Standalone template purchase — does not include a website package, domain, hosting or ongoing maintenance.

@@ -8,18 +8,28 @@
 // ============================================================================
 
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { CloudflareEnv } from '../functions/api/_shared';
 import {
+  envValue,
   getRazorpayPreviewStatus,
   isRazorpayPreviewRequest,
   isRazorpayProductionRequest,
   isRazorpayRequest,
   RAZORPAY_PREVIEW_BRANCH,
   RAZORPAY_PREVIEW_HOST,
+  verifyRazorpayAuth,
 } from '../functions/api/razorpay/_shared';
+import { getPaymentReadiness } from '../functions/api/payments/_readiness';
+import { onRequestGet as getPaymentsReadiness } from '../functions/api/payments/readiness';
 import { getEdgeRazorpayStatus } from '../functions/api/payments/_razorpay';
 import { onRequestGet as paymentsConfig } from '../functions/api/payments/config';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
 
 let passed = 0;
 let failed = 0;
@@ -141,10 +151,66 @@ check('host classifiers separate Preview from Production', () => {
   assert.equal(isRazorpayProductionRequest(productionEnv, request(PRODUCTION_URL)), true);
   assert.equal(isRazorpayProductionRequest(previewEnv, request(PREVIEW_URL)), false);
   // A Preview-tagged request replayed against the Production hostname must not
-  // be treated as Production.
+  // be treated as Production, even if a legacy override variable is supplied.
+  const spoofedOverrideEnv = env({ RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true' });
   assert.equal(isRazorpayProductionRequest(previewEnv, request(PRODUCTION_URL)), false);
+  assert.equal(isRazorpayPreviewRequest(spoofedOverrideEnv, request(PRODUCTION_URL)), false);
+  assert.equal(isRazorpayRequest(spoofedOverrideEnv, request(PRODUCTION_URL)), false);
   assert.equal(isRazorpayRequest(previewEnv, request(PREVIEW_URL)), true);
   assert.equal(isRazorpayRequest(productionEnv, request(PRODUCTION_URL)), true);
+});
+
+check('Whitespace and matching outer quotes normalize cleanly for keys', () => {
+  const quoted = env({
+    RAZORPAY_KEY_ID: ` "${TEST_KEY}" `,
+    RAZORPAY_KEY_SECRET: ` '${KEY_SECRET}' `,
+  });
+  assert.equal(envValue(quoted, 'RAZORPAY_KEY_ID'), TEST_KEY);
+  assert.equal(envValue(quoted, 'RAZORPAY_KEY_SECRET'), KEY_SECRET);
+  const status = getRazorpayPreviewStatus(quoted);
+  assert.equal(status.mode, 'test');
+  assert.equal(status.configured, true);
+  assert.equal(status.keyIdPrefix, 'rzp_test_');
+});
+
+check('Live readiness stays false if Test keys or missing webhook secret accompany approval flags', () => {
+  const withTestKey = getPaymentReadiness({
+    RAZORPAY_KEY_ID: TEST_KEY,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    PAYMENT_REFUND_POLICY_APPROVED: 'true',
+    RAZORPAY_TEST_MODE_VERIFIED: 'true',
+    RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+  } as CloudflareEnv);
+  assert.equal(withTestKey.readyForLivePayments, false);
+
+  const withoutWebhook = getPaymentReadiness({
+    RAZORPAY_KEY_ID: LIVE_KEY,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    PAYMENT_REFUND_POLICY_APPROVED: 'true',
+    RAZORPAY_TEST_MODE_VERIFIED: 'true',
+    RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+  } as CloudflareEnv);
+  assert.equal(withoutWebhook.readyForLivePayments, false);
+});
+
+check('Live readiness turns true only when all 3 approvals, rzp_live_ key, secret, and webhook secret are set', () => {
+  const ready = getPaymentReadiness({
+    RAZORPAY_KEY_ID: LIVE_KEY,
+    RAZORPAY_KEY_SECRET: KEY_SECRET,
+    RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    PAYMENT_REFUND_POLICY_APPROVED: 'true',
+    RAZORPAY_TEST_MODE_VERIFIED: 'true',
+    RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+  } as CloudflareEnv);
+  assert.equal(ready.readyForLivePayments, true);
+  assert.equal(ready.readyForTestPayments, false);
+});
+
+check('public/_headers CSP permits official Razorpay Checkout and API origins', () => {
+  const headers = fs.readFileSync(path.join(root, 'public/_headers'), 'utf8');
+  assert.ok(headers.includes('https://checkout.razorpay.com'));
+  assert.ok(headers.includes('https://api.razorpay.com'));
 });
 
 async function main(): Promise<void> {
@@ -189,10 +255,10 @@ async function main(): Promise<void> {
     assert.equal(body.razorpay.keyIdPrefix, 'rzp_live_');
   });
 
-  await checkAsync('Production config reports Test Mode as blocked', async () => {
+  await checkAsync('Production config reports Test Mode as blocked even with legacy override variable', async () => {
     const response = await paymentsConfig({
       request: request(PRODUCTION_URL),
-      env: env({ CF_PAGES_BRANCH: 'master' }),
+      env: env({ CF_PAGES_BRANCH: 'master', RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true' }),
     } as any);
     const body = (await response.json()) as any;
     assert.equal(body.hostEnvironment, 'production');
@@ -200,6 +266,126 @@ async function main(): Promise<void> {
     assert.equal(body.razorpay.mode, 'test_blocked');
     assert.equal(body.razorpay.configured, false);
     assert.equal(body.razorpay.routeEnabled, false);
+  });
+
+  await checkAsync('Payments readiness endpoint isolates testReady to Preview and liveReady to Production', async () => {
+    const liveEnv = {
+      RAZORPAY_KEY_ID: LIVE_KEY,
+      RAZORPAY_KEY_SECRET: KEY_SECRET,
+      RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      PAYMENT_REFUND_POLICY_APPROVED: 'true',
+      RAZORPAY_TEST_MODE_VERIFIED: 'true',
+      RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+    } as CloudflareEnv;
+
+    const prodRes = await getPaymentsReadiness({
+      request: new Request(`${PRODUCTION_URL}/api/payments/readiness`),
+      env: liveEnv,
+    } as any);
+    const prodBody: any = await prodRes.json();
+    assert.equal(prodBody.testReady, false);
+    assert.equal(prodBody.liveReady, true);
+
+    const previewLeakRes = await getPaymentsReadiness({
+      request: new Request(`${PREVIEW_URL}/api/payments/readiness`),
+      env: { ...liveEnv, CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH } as CloudflareEnv,
+    } as any);
+    const previewLeakBody: any = await previewLeakRes.json();
+    assert.equal(previewLeakBody.liveReady, false);
+    assert.equal(previewLeakBody.testReady, false);
+  });
+
+  await checkAsync('verifyRazorpayAuth enforces Preview/Production host isolation and safe HTTP status mapping', async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      const fetchRequests: Array<{ url: string; method: string; auth: string }> = [];
+      let upstreamStatus = 200;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        const headers = new Headers(init?.headers);
+        fetchRequests.push({
+          url,
+          method: String(init?.method || 'GET'),
+          auth: headers.get('Authorization') || '',
+        });
+        return new Response(JSON.stringify({ items: [] }), { status: upstreamStatus });
+      }) as typeof fetch;
+
+      // 1. Preview Test Mode read-only auth -> 200
+      const previewAuth = await verifyRazorpayAuth(
+        env(),
+        new Request(`${PREVIEW_URL}/api/razorpay/verify-auth`)
+      );
+      assert.equal(previewAuth.httpCode, 200);
+      assert.equal(previewAuth.result.status, 'PASS');
+      assert.equal(previewAuth.result.mode, 'test');
+      assert.equal(previewAuth.result.liveCheckoutReady, false);
+      assert.equal(previewAuth.result.code, 'razorpay_test_auth_verified');
+      assert.equal(fetchRequests[0]?.method, 'GET');
+      assert.equal(fetchRequests[0]?.url, 'https://api.razorpay.com/v1/orders?count=1');
+      assert.ok(fetchRequests[0]?.auth.startsWith('Basic '));
+
+      // 2. Production Live credentials before approvals -> 200 read-only auth, mode stays live_locked
+      const prodLockedEnv = env({ RAZORPAY_KEY_ID: LIVE_KEY, CF_PAGES_BRANCH: 'master' });
+      const prodLockedAuth = await verifyRazorpayAuth(
+        prodLockedEnv,
+        new Request(`${PRODUCTION_URL}/api/razorpay/verify-auth`)
+      );
+      assert.equal(prodLockedAuth.httpCode, 200);
+      assert.equal(prodLockedAuth.result.status, 'PASS');
+      assert.equal(prodLockedAuth.result.mode, 'live_locked');
+      assert.equal(prodLockedAuth.result.liveCheckoutReady, false);
+      assert.equal(prodLockedAuth.result.code, 'razorpay_live_auth_verified');
+
+      // 3. Production Live credentials with all approvals -> 200, liveCheckoutReady=true
+      const prodLiveEnv = env({
+        RAZORPAY_KEY_ID: LIVE_KEY,
+        CF_PAGES_BRANCH: 'master',
+        PAYMENT_REFUND_POLICY_APPROVED: 'true',
+        RAZORPAY_TEST_MODE_VERIFIED: 'true',
+        RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+      });
+      const prodLiveAuth = await verifyRazorpayAuth(
+        prodLiveEnv,
+        new Request(`${PRODUCTION_URL}/api/razorpay/verify-auth`)
+      );
+      assert.equal(prodLiveAuth.httpCode, 200);
+      assert.equal(prodLiveAuth.result.mode, 'live');
+      assert.equal(prodLiveAuth.result.liveCheckoutReady, true);
+
+      // 4. Production rejecting rzp_test_ -> 410 without upstream fetch
+      const countBeforeReject = fetchRequests.length;
+      const prodTestReject = await verifyRazorpayAuth(
+        env({ CF_PAGES_BRANCH: 'master' }),
+        new Request(`${PRODUCTION_URL}/api/razorpay/verify-auth`)
+      );
+      assert.equal(prodTestReject.httpCode, 410);
+      assert.equal(prodTestReject.result.code, 'test_key_blocked_in_production');
+      assert.equal(fetchRequests.length, countBeforeReject);
+
+      // 5. Preview rejecting rzp_live_ -> 403 without upstream fetch
+      const previewLiveReject = await verifyRazorpayAuth(
+        env({ RAZORPAY_KEY_ID: LIVE_KEY }),
+        new Request(`${PREVIEW_URL}/api/razorpay/verify-auth`)
+      );
+      assert.equal(previewLiveReject.httpCode, 403);
+      assert.equal(previewLiveReject.result.code, 'live_key_blocked_in_preview');
+      assert.equal(fetchRequests.length, countBeforeReject);
+
+      // 6. Upstream HTTP 401 -> 502 with secret-free diagnostics
+      upstreamStatus = 401;
+      const prodAuthFail = await verifyRazorpayAuth(
+        prodLockedEnv,
+        new Request(`${PRODUCTION_URL}/api/razorpay/verify-auth`)
+      );
+      assert.equal(prodAuthFail.httpCode, 502);
+      assert.equal(prodAuthFail.result.status, 'FAIL');
+      assert.equal(prodAuthFail.result.httpStatus, 401);
+      assert.equal(prodAuthFail.result.code, 'razorpay_gateway_auth_failed');
+      assert.ok(!JSON.stringify(prodAuthFail.result).includes(KEY_SECRET));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 
   console.log('--------------------------------------------------------------------');

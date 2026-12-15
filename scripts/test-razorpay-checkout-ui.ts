@@ -11,17 +11,26 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  extractRazorpayPaymentFailedDiagnostic,
+  formatRazorpayPaymentFailedMessage,
+  getRazorpayCheckoutHostEnvironment,
   isPreviewLikeHost,
   isPreviewTestConfig,
+  isProductionCheckoutHost,
   isUsableRazorpayServerOrder,
+  isValidRazorpayRuntimeConfig,
+  prepareRazorpayCheckout,
   prepareRazorpayTestCheckout,
   RAZORPAY_CHECKOUT_SCRIPT_URL,
   RazorpayCheckoutDismissedError,
+  RazorpayPaymentFailedError,
   type JsonRequest,
+  type RazorpayPaymentFailedDiagnostic,
   type RazorPayPreviewConfig,
   type RazorpayJsOptions,
   type RazorpayServerOrder,
 } from '../src/lib/razorpayPreviewClient';
+import { DEFAULT_READINESS, isCheckoutEnabledForHost } from '../src/lib/paymentReadiness';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -120,18 +129,31 @@ function makeRequest(overrides: Partial<{
 class MockCheckout {
   static options: RazorpayJsOptions | null = null;
   static openCount = 0;
+  static listeners: Record<string, Array<(payload: unknown) => void>> = {};
 
   constructor(options: RazorpayJsOptions) {
     MockCheckout.options = options;
+  }
+
+  on(event: 'payment.failed', handler: (payload: unknown) => void): void {
+    if (!MockCheckout.listeners[event]) MockCheckout.listeners[event] = [];
+    MockCheckout.listeners[event].push(handler);
   }
 
   open(): void {
     MockCheckout.openCount += 1;
   }
 
+  static emit(event: 'payment.failed', payload: unknown): void {
+    for (const handler of MockCheckout.listeners[event] || []) {
+      handler(payload);
+    }
+  }
+
   static reset(): void {
     MockCheckout.options = null;
     MockCheckout.openCount = 0;
+    MockCheckout.listeners = {};
   }
 }
 
@@ -178,6 +200,111 @@ async function main(): Promise<void> {
     assert.equal(isPreviewLikeHost('vijay-visuals-site.pages.dev'), false);
     assert.equal(isPreviewLikeHost('master.vijay-visuals-site.pages.dev'), false);
     assert.equal(isPreviewLikeHost('example.com'), false);
+    assert.equal(getRazorpayCheckoutHostEnvironment('preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev'), 'preview');
+    assert.equal(getRazorpayCheckoutHostEnvironment('vijay-visuals-site.pages.dev'), 'production');
+    assert.equal(getRazorpayCheckoutHostEnvironment('example.com'), 'unsupported');
+    assert.equal(isProductionCheckoutHost('vijay-visuals-site.pages.dev'), true);
+    assert.equal(isProductionCheckoutHost('preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev'), false);
+  });
+
+  await it('environment-aware runtime config & order validators isolate Preview Test vs Production Live', () => {
+    const LIVE_CONFIG: RazorPayPreviewConfig = {
+      gateway: 'Razorpay',
+      mode: 'live',
+      keyIdPrefix: 'rzp_live_',
+      webhookConfigured: true,
+      available: true,
+      productionBlocked: false,
+    };
+    const LIVE_ORDER: RazorpayServerOrder = {
+      ...SERVER_ORDER,
+      mode: 'live',
+      keyIdPrefix: 'rzp_live_',
+      checkoutKeyId: 'rzp_live_mocklive000000',
+    };
+
+    assert.equal(isValidRazorpayRuntimeConfig(CONFIG, 'preview'), true);
+    assert.equal(isValidRazorpayRuntimeConfig(LIVE_CONFIG, 'preview'), false);
+    assert.equal(isValidRazorpayRuntimeConfig(LIVE_CONFIG, 'production'), true);
+    assert.equal(isValidRazorpayRuntimeConfig(CONFIG, 'production'), false);
+    assert.equal(isValidRazorpayRuntimeConfig({ ...LIVE_CONFIG, productionBlocked: true }, 'production'), false);
+    assert.equal(isValidRazorpayRuntimeConfig(LIVE_CONFIG, 'unsupported'), false);
+
+    assert.equal(isUsableRazorpayServerOrder(LIVE_ORDER, 'production'), true);
+    assert.equal(isUsableRazorpayServerOrder(LIVE_ORDER, 'preview'), false);
+    assert.equal(isUsableRazorpayServerOrder(SERVER_ORDER, 'production'), false);
+
+    assert.equal(
+      isCheckoutEnabledForHost(
+        { ...DEFAULT_READINESS, testReady: true, liveReady: false },
+        'preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev'
+      ),
+      true
+    );
+    assert.equal(
+      isCheckoutEnabledForHost(
+        { ...DEFAULT_READINESS, testReady: true, liveReady: false },
+        'vijay-visuals-site.pages.dev'
+      ),
+      false
+    );
+    assert.equal(
+      isCheckoutEnabledForHost(
+        { ...DEFAULT_READINESS, testReady: false, liveReady: true },
+        'vijay-visuals-site.pages.dev'
+      ),
+      true
+    );
+    assert.equal(
+      isCheckoutEnabledForHost(
+        { ...DEFAULT_READINESS, testReady: false, liveReady: true },
+        'example.com'
+      ),
+      false
+    );
+  });
+
+  await it('prepareRazorpayCheckout runs on Production only with verified live config & rzp_live_ key', async () => {
+    const capturedOptions: RazorpayJsOptions[] = [];
+    class FakeCheckout {
+      constructor(opts: RazorpayJsOptions) {
+        capturedOptions.push(opts);
+      }
+      open(): void {}
+    }
+    const req: JsonRequest = async (url) => {
+      if (url === '/api/razorpay/config') {
+        return {
+          gateway: 'Razorpay',
+          mode: 'live',
+          keyIdPrefix: 'rzp_live_',
+          webhookConfigured: true,
+          available: true,
+          productionBlocked: false,
+        } as any;
+      }
+      if (url === '/api/razorpay/create-order') {
+        return {
+          ...SERVER_ORDER,
+          mode: 'live',
+          keyIdPrefix: 'rzp_live_',
+          checkoutKeyId: 'rzp_live_mocklive000000',
+        } as any;
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    };
+    const prepared = await prepareRazorpayCheckout({
+      planCode: 'business-website',
+      itemName: 'Business Website Package',
+      hostname: 'vijay-visuals-site.pages.dev',
+      request: req,
+      loadCheckout: async () => {},
+      getCheckout: () => FakeCheckout as any,
+    });
+    assert.equal(prepared.order.mode, 'live');
+    void prepared.open().catch(() => {});
+    assert.equal(capturedOptions[0]?.key, 'rzp_live_mocklive000000');
+    assert.equal(capturedOptions[0]?.notes?.gateway, 'razorpay_live_production');
   });
 
   await it('server order validator rejects mismatched or non-test orders', () => {
@@ -329,29 +456,34 @@ async function main(): Promise<void> {
     assert.ok(ownerSuite.includes("purpose=\"platform_subscription\""));
   });
 
-  await it('package Test Mode option inherits the existing checkout readiness gates', () => {
+  await it('package checkout option inherits host-aware checkout readiness gates', () => {
     const studioTag = studio.match(/<RazorpayTestCheckout[\s\S]*?\/>/)?.[0] || '';
     const builderTag = builder.match(/<RazorpayTestCheckout[\s\S]*?\/>/)?.[0] || '';
     assert.ok(
-      studioTag.includes('!paymentReadiness.testReady') &&
+      studio.includes('isCheckoutEnabledForHost(paymentReadiness)') &&
+        studioTag.includes('!checkoutEnabled') &&
         studioTag.includes('!checkoutPrice'),
-      'StudioLanding Razorpay option uses test-readiness gate'
+      'StudioLanding Razorpay option uses host-aware readiness gate'
     );
     assert.ok(
-      builderTag.includes('!paymentReadiness.testReady') &&
+      builder.includes('isCheckoutEnabledForHost(paymentReadiness)') &&
+        builderTag.includes('!checkoutEnabled') &&
         builderTag.includes('!checkoutPrice'),
-      'WebsiteBuilder Razorpay option uses test-readiness gate'
+      'WebsiteBuilder Razorpay option uses host-aware readiness gate'
     );
     const dashboardTag = dashboard.match(/<RazorpayTestCheckout[\s\S]*?\/>/)?.[0] || '';
     assert.ok(
-      dashboardTag.includes('!paymentReadiness.testReady') &&
+      dashboard.includes('isCheckoutEnabledForHost(paymentReadiness)') &&
+        dashboardTag.includes('!checkoutEnabled') &&
         dashboardTag.includes('!option.priceInr'),
-      'DashboardsHub renewal Razorpay option uses test-readiness gate'
+      'DashboardsHub renewal Razorpay option uses host-aware readiness gate'
     );
     const ownerTag = ownerSuite.match(/<RazorpayTestCheckout[\s\S]*?\/>/)?.[0] || '';
     assert.ok(
-      ownerTag.includes('!paymentReadiness.testReady') && ownerTag.includes('!p.priceInr'),
-      'OwnerOperationsSuite Razorpay option uses test-readiness gate'
+      ownerSuite.includes('isCheckoutEnabledForHost(paymentReadiness)') &&
+        ownerTag.includes('!checkoutEnabled') &&
+        ownerTag.includes('!p.priceInr'),
+      'OwnerOperationsSuite Razorpay option uses host-aware readiness gate'
     );
   });
 
@@ -498,11 +630,11 @@ async function main(): Promise<void> {
       assert.ok(source.includes('PACKAGE_CHECKOUT_BLOCKED_NOTICE'), `${name} uses the shared notice`);
       assert.ok(!source.includes('PAYMENT_READINESS.note'), `${name} no longer shows the generic note`);
     }
-    assert.ok(studio.includes('disabled={!paymentReadiness.testReady}'));
-    assert.ok(builder.includes('!paymentReadiness.testReady'));
-    assert.ok(dashboard.includes('!paymentReadiness.testReady'));
-    assert.ok(ownerSuite.includes('!paymentReadiness.testReady'));
-    assert.ok(packageGuide.includes('disabled={!paymentReadiness.testReady}'));
+    assert.ok(studio.includes('disabled={!checkoutEnabled}'));
+    assert.ok(builder.includes('!checkoutEnabled'));
+    assert.ok(dashboard.includes('!checkoutEnabled'));
+    assert.ok(ownerSuite.includes('!checkoutEnabled'));
+    assert.ok(packageGuide.includes('disabled={!checkoutEnabled}'));
   });
 
   await it('server order creators refuse blocked package checkout before contacting a gateway', () => {
@@ -510,6 +642,136 @@ async function main(): Promise<void> {
     assert.ok(createOrderApi.includes('readyForTestPayments'), 'Test Mode uses readyForTestPayments');
     assert.ok(createOrderApi.includes('checkout_blocked_test_mode'), 'Blocked test mode returns test_mode status');
     assert.ok(createOrderApi.includes('readyForLivePayments'), 'Live Mode uses readyForLivePayments');
+  });
+
+  await it('payment.failed diagnostic captures only 4 allowlisted fields and redacts PII/secrets/IDs', () => {
+    assert.deepEqual(extractRazorpayPaymentFailedDiagnostic(undefined), {});
+    assert.deepEqual(extractRazorpayPaymentFailedDiagnostic({ error: {} }), {});
+    assert.equal(
+      formatRazorpayPaymentFailedMessage({}),
+      'Razorpay Checkout failed. No payment was confirmed and entitlement remains unchanged.'
+    );
+
+    const extracted = extractRazorpayPaymentFailedDiagnostic({
+      error: {
+        code: 'BAD_REQUEST_ERROR',
+        description:
+          'Auth failed for buyer.test@example.com phone +91 98765 43210 on order_U8Q794GwsS7Kby pay_ABC123456 card 4111111111111111 cvv=123 Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig',
+        step: 'payment_authentication',
+        reason: 'login_failed',
+        source: 'customer',
+        metadata: {
+          order_id: 'order_SecretMeta123',
+          payment_id: 'pay_SecretMeta456',
+          phone: '9876543210',
+        },
+        secret: 'should_never_appear',
+      },
+    });
+
+    assert.deepEqual(Object.keys(extracted).sort(), ['code', 'reason', 'source', 'step']);
+    assert.equal('description' in extracted, false, 'failure diagnostic must never capture description text');
+    assert.equal(extracted.code, 'BAD_REQUEST_ERROR');
+    assert.equal(extracted.step, 'payment_authentication');
+    assert.equal(extracted.reason, 'login_failed');
+    assert.equal(extracted.source, 'customer');
+
+    const rendered = formatRazorpayPaymentFailedMessage(extracted);
+    for (const sensitive of [
+      'buyer.test@example.com',
+      '98765',
+      '43210',
+      'order_U8Q794GwsS7Kby',
+      'pay_ABC123456',
+      '4111111111111111',
+      'cvv=123',
+      'eyJhbGciOiJIUzI1NiJ9',
+      'order_SecretMeta123',
+      'pay_SecretMeta456',
+      'should_never_appear',
+    ]) {
+      assert.equal(rendered.includes(sensitive), false, `Diagnostic leaked sensitive token: ${sensitive}`);
+    }
+    assert.ok(rendered.includes('code: BAD_REQUEST_ERROR'));
+    assert.ok(rendered.includes('step: payment_authentication'));
+    assert.ok(rendered.includes('reason: login_failed'));
+    assert.ok(rendered.includes('source: customer'));
+    assert.ok(rendered.endsWith('No payment was confirmed and entitlement remains unchanged.'));
+
+    const polluted = extractRazorpayPaymentFailedDiagnostic({
+      error: { code: 'BAD REQUEST someone@example.invalid', step: 'payment_authentication' },
+    });
+    assert.equal('code' in polluted, false);
+    assert.equal(polluted.step, 'payment_authentication');
+  });
+
+  await it('payment.failed event updates diagnostic callback, surfaces on close, and still allows in-modal retry', async () => {
+    MockCheckout.reset();
+    const { request, calls } = makeRequest();
+    const seen: RazorpayPaymentFailedDiagnostic[] = [];
+
+    const prepared = await prepareRazorpayTestCheckout({
+      planCode: 'business-website',
+      itemName: 'Business Website Package',
+      request,
+      loadCheckout: noopLoad,
+      getCheckout: mockCheckout(),
+      onPaymentFailed: (diagnostic) => seen.push(diagnostic),
+    });
+
+    const pendingFail = prepared.open();
+    MockCheckout.emit('payment.failed', {
+      error: {
+        code: 'GATEWAY_ERROR',
+        description: 'Login failed for user@example.com',
+        step: 'payment_initiation',
+        reason: 'login_failed',
+        source: 'bank',
+        metadata: { order_id: 'order_leak_999' },
+      },
+    });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].code, 'GATEWAY_ERROR');
+    assert.equal('description' in seen[0], false, 'failure diagnostic must never capture description text');
+    assert.ok(!JSON.stringify(seen[0]).includes('user@example.com'));
+    assert.deepEqual(Object.keys(seen[0]).sort(), ['code', 'reason', 'source', 'step']);
+    MockCheckout.options?.modal?.ondismiss?.();
+    await assert.rejects(
+      pendingFail,
+      (err: unknown) =>
+        err instanceof RazorpayPaymentFailedError &&
+        err.message.includes('GATEWAY_ERROR') &&
+        err.message.includes('payment_initiation') &&
+        !err.message.includes('user@example.com') &&
+        !err.message.includes('order_leak_999')
+    );
+    assert.equal(calls.some((c) => c.url === '/api/razorpay/verify'), false);
+
+    MockCheckout.reset();
+    const preparedRetry = await prepareRazorpayTestCheckout({
+      planCode: 'business-website',
+      itemName: 'Business Website Package',
+      request,
+      loadCheckout: noopLoad,
+      getCheckout: mockCheckout(),
+    });
+    const pendingRetry = preparedRetry.open();
+    MockCheckout.emit('payment.failed', {
+      error: { code: 'BAD_REQUEST_ERROR', step: 'payment_authentication', reason: 'otp_expired', source: 'customer' },
+    });
+    await MockCheckout.options?.handler({
+      razorpay_order_id: 'order_mock_checkout_1',
+      razorpay_payment_id: 'pay_mock_retry_1',
+      razorpay_signature: 'local_mock_signature',
+    });
+    const verified = await pendingRetry;
+    assert.equal(verified.verified, true);
+    assert.equal(verified.entitlement, 'unchanged');
+
+    assert.ok(!clientSource.includes('console.log'));
+    assert.ok(!componentSource.includes('console.log'));
+    assert.ok(componentSource.includes('onPaymentFailed'));
+    assert.ok(componentSource.includes('formatRazorpayPaymentFailedMessage'));
   });
 
   await it('local validation script is registered', () => {

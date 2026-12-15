@@ -117,9 +117,8 @@ check('RV1-08 UI gates activation state and never claims payment alone is succes
   const storefront = source('src/components/StorefrontView.tsx');
   assert.match(storefront, /Seller-owned online checkout is disabled/);
   const purchaseGuide = source('src/components/PackagePurchaseGuide.tsx');
-  // Checkout readiness is fetched from the shared readiness endpoint; the
-  // Owner-policy disclosure is centralised in packageCheckoutDisclosure.
-  assert.match(purchaseGuide, /paymentReadiness\.testReady/);
+  // Checkout readiness is fetched from the shared readiness endpoint and enforced via host-aware gate.
+  assert.match(purchaseGuide, /isCheckoutEnabledForHost\(paymentReadiness\)/);
   assert.match(purchaseGuide, /PACKAGE_CHECKOUT_BLOCKED_NOTICE/);
 });
 

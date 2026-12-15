@@ -102,12 +102,20 @@ export function classifyAuthError(err: unknown): SafeAuthError {
     return { message: 'Unable to connect. Please try again.', log: code || name || message };
   }
 
-  // Missing session after successful password auth — diagnostic, not generic
+  // Sign-in succeeded but browser session was not established/readable.
   if (
+    code === 'auth_session_missing' ||
+    name === 'authsessionmissingerror' ||
     message.includes('secure session could not be created') ||
-    message.includes('session could not be created')
+    message.includes('session could not be created') ||
+    message.includes('session_not_found') ||
+    message.includes('auth session missing') ||
+    message.includes('sign-in could not be completed')
   ) {
-    return { message: 'Your secure session could not be created. Please sign in again.', log: code || name || message };
+    return {
+      message: 'Sign-in could not be completed in this browser. Please refresh the page and try again.',
+      log: code || name || message,
+    };
   }
 
   // All other errors: safe generic message

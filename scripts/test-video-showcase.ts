@@ -108,7 +108,7 @@ await test('all 36 generated VTT files contain matching language narration and t
   for (const demo of VIDEO_DEMOS) {
     for (const language of VIDEO_LANGUAGES) {
       const relativePath = getSubtitlePath(demo, language.code).replace(/^\//, '');
-      const vtt = read(`public/${relativePath}`);
+      const vtt = read(`public/${relativePath}`).replace(/\r\n/g, '\n');
       assert.ok(vtt.startsWith('WEBVTT'), `${relativePath} missing WEBVTT header`);
       assert.match(vtt, /no voice-over track is provided/i);
       demo.narration[language.code].forEach((line, index) => {

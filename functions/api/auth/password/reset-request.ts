@@ -101,9 +101,12 @@ export function serverApprovedCallbackUrl(
   return origins.length ? `${origins[0]}/` : '';
 }
 
-export function configuredSupabase(env: PagesContext['env']): { url: string; anonKey: string } {
+export function configuredSupabase(
+  env: PagesContext['env'],
+  request?: Request
+): { url: string; anonKey: string } {
   // Same resolver as /api/auth/config and the browser runtime config endpoint.
-  const bootstrap = resolveSupabaseBootstrap(env);
+  const bootstrap = resolveSupabaseBootstrap(env, request);
   return {
     url: bootstrap.url.trim().replace(/\/+$/, ''),
     anonKey: bootstrap.anonKey.trim(),
@@ -127,7 +130,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     // Required configuration is checked BEFORE consuming a rate-limit allowance.
     const callbackUrl = serverApprovedCallbackUrl(env, request);
-    const { url, anonKey } = configuredSupabase(env);
+    const { url, anonKey } = configuredSupabase(env, request);
     if (!callbackUrl || !url || !anonKey || isStalePreviewSupabaseUrl(url)) {
       return json(
         {

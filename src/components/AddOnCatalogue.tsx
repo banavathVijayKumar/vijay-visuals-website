@@ -14,6 +14,11 @@ import {
 import { Lang, getI18n } from '../data/content';
 import { apiFetch } from '../lib/api';
 import { formatInr } from '../lib/customerPricing';
+import {
+  computeConfiguredPriceTotals,
+  formatConfiguredGstLabel,
+  useAuthoritativeGst,
+} from '../lib/platformGstClient';
 
 export interface AddOnRecord {
   code: string;
@@ -202,9 +207,14 @@ export function AddOnCatalogue({
   onAddOnSelect,
   onNotify,
   showGst = true,
-  gstPercent = 18,
+  gstPercent,
 }: AddOnCatalogueProps) {
   const t = getI18n(lang);
+  const authoritativeGst = useAuthoritativeGst();
+  const effectiveGstPercent =
+    typeof gstPercent === 'number' && Number.isFinite(gstPercent)
+      ? Math.max(0, gstPercent)
+      : authoritativeGst.effectiveGstPercent;
   const [addOns, setAddOns] = useState<AddOnRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -348,7 +358,7 @@ export function AddOnCatalogue({
                 onToggle={() => handleToggleAddOn(addon)}
                 onAddToCheckout={() => handleAddToCheckout(addon)}
                 showGst={showGst}
-                gstPercent={gstPercent}
+                gstPercent={effectiveGstPercent}
               />
             ))}
         </div>
@@ -402,7 +412,7 @@ function AddOnCard({
   onToggle,
   onAddToCheckout,
   showGst,
-  gstPercent = 18,
+  gstPercent = 0,
 }: {
   addon: AddOnRecord;
   lang: Lang;
@@ -414,8 +424,10 @@ function AddOnCard({
 }) {
   const t = getI18n(lang);
   const basePrice = addon.priceInr;
-  const gstAmount = showGst ? Math.round((basePrice * gstPercent) / 100) : 0;
-  const totalPrice = basePrice + gstAmount;
+  const effectiveGstPercent = showGst ? gstPercent : 0;
+  const totals = computeConfiguredPriceTotals(basePrice, effectiveGstPercent);
+  const gstAmount = totals.gstAmountInr;
+  const totalPrice = totals.finalPayableInr;
 
   return (
     <article
@@ -469,7 +481,7 @@ function AddOnCard({
         </div>
         {showGst && (
           <div className="flex items-baseline justify-between gap-2 text-[10px] text-[#8E8EA2] mb-2">
-            <span>GST {gstPercent}%</span>
+            <span>{formatConfiguredGstLabel(effectiveGstPercent)}</span>
             <span className="text-[#C5C5D6]">+{formatInr(gstAmount)}</span>
           </div>
         )}

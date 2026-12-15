@@ -14,14 +14,19 @@ import { type CloudflareEnv, type D1Database, type PagesContext } from '../funct
 import { sendTransactionalEmail } from '../functions/api/_email';
 import {
   GMAIL_SEND_SCOPE,
-  USERINFO_EMAIL_SCOPE,
   describeGmailRefreshTokenMisconfiguration,
   inspectGmailRefreshToken,
   isGmailOAuthConfigured,
   verifyGmailProvider,
 } from '../functions/api/_gmailOAuth';
 import { onRequestGet as healthGet } from '../functions/api/health';
-import { MAX_OTP_ATTEMPTS, OTP_EXPIRY_MINUTES, RESEND_COOLDOWN_SECONDS } from '../functions/api/auth/_otpShared';
+import { onRequestPost as sendOtpPost } from '../functions/api/auth/otp/send';
+import {
+  EMAIL_DELIVERY_UNAVAILABLE_MESSAGE,
+  MAX_OTP_ATTEMPTS,
+  OTP_EXPIRY_MINUTES,
+  RESEND_COOLDOWN_SECONDS,
+} from '../functions/api/auth/_otpShared';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -111,30 +116,34 @@ type FetchMode =
   | 'token_fail'
   | 'token_invalid_client'
   | 'token_invalid_scope'
-  | 'userinfo_mismatch'
-  | 'userinfo_forbidden'
-  | 'userinfo_unverified'
-  | 'userinfo_missing_verified'
-  | 'userinfo_string_verified'
-  | 'send_fail';
+  | 'profile_mismatch'
+  | 'profile_forbidden'
+  | 'tokeninfo_missing_send_scope'
+  | 'tokeninfo_client_mismatch'
+  | 'send_fail'
+  | 'resend_testing_reject';
 let fetchMode: FetchMode = 'ok';
 let tokenCalls = 0;
-let userInfoCalls = 0;
+let tokeninfoCalls = 0;
+let gmailProfileCalls = 0;
 let gmailSendCalls = 0;
 let resendCalls = 0;
 let lastTokenBody = '';
 let lastGmailAuth = '';
 let lastGmailRaw = '';
+let lastResendPayload: any = null;
 
 function resetFetch(mode: FetchMode = 'ok') {
   fetchMode = mode;
   tokenCalls = 0;
-  userInfoCalls = 0;
+  tokeninfoCalls = 0;
+  gmailProfileCalls = 0;
   gmailSendCalls = 0;
   resendCalls = 0;
   lastTokenBody = '';
   lastGmailAuth = '';
   lastGmailRaw = '';
+  lastResendPayload = null;
 }
 
 const originalFetch = globalThis.fetch;
@@ -142,10 +151,10 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
   const url = String(input);
   const headers = new Headers(init?.headers || {});
 
-  if (url.includes('oauth2.googleapis.com/token')) {
+  if (url.includes('oauth2.googleapis.com/token') && !url.includes('/tokeninfo')) {
     tokenCalls++;
     lastTokenBody = String(init?.body || '');
-    if (fetchMode === 'token_fail') {
+    if (fetchMode === 'token_fail' || fetchMode === 'resend_testing_reject') {
       return new Response(
         JSON.stringify({
           error: 'invalid_grant',
@@ -178,36 +187,60 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     );
   }
 
-  if (url.includes('www.googleapis.com/oauth2/v3/userinfo')) {
-    userInfoCalls++;
-    lastGmailAuth = headers.get('authorization') || '';
-    if (fetchMode === 'userinfo_forbidden') {
+  if (url.includes('oauth2.googleapis.com/tokeninfo')) {
+    tokeninfoCalls++;
+    if (fetchMode === 'profile_forbidden') {
       return new Response(
         JSON.stringify({
-          error: {
-            code: 403,
-            status: 'PERMISSION_DENIED',
-            message: 'Request had insufficient authentication scopes.',
-            errors: [{ reason: 'insufficientPermissions' }],
-          },
+          error: 'invalid_token',
+          error_description: 'Request had insufficient authentication scopes.',
         }),
-        { status: 403 }
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
       );
     }
-    const email =
-      fetchMode === 'userinfo_mismatch' ? 'someone-else@vijayvisuals.test' : SYNTHETIC.senderEmail;
-    const body: Record<string, unknown> = { email };
-    if (fetchMode === 'userinfo_unverified') {
-      body.email_verified = false;
-    } else if (fetchMode === 'userinfo_missing_verified') {
-      // Intentionally omit email_verified entirely.
-    } else if (fetchMode === 'userinfo_string_verified') {
-      body.email_verified = 'true';
-    } else {
-      body.email_verified = true;
+    if (fetchMode === 'tokeninfo_missing_send_scope') {
+      return new Response(
+        JSON.stringify({
+          aud: SYNTHETIC.clientId,
+          azp: SYNTHETIC.clientId,
+          scope: 'openid',
+          expires_in: '3599',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
     }
-    return new Response(JSON.stringify(body), {
+    if (fetchMode === 'tokeninfo_client_mismatch') {
+      return new Response(
+        JSON.stringify({
+          aud: 'wrong-client.apps.googleusercontent.com',
+          azp: 'wrong-client.apps.googleusercontent.com',
+          scope: GMAIL_SEND_SCOPE,
+          expires_in: '3599',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    const payload: Record<string, string> = {
+      aud: SYNTHETIC.clientId,
+      azp: SYNTHETIC.clientId,
+      scope: GMAIL_SEND_SCOPE,
+      expires_in: '3599',
+      access_type: 'offline',
+    };
+    if (fetchMode === 'profile_mismatch') {
+      payload.email = 'someone-else@vijayvisuals.test';
+      payload.email_verified = 'true';
+    }
+    return new Response(JSON.stringify(payload), {
       status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (url.includes('gmail.googleapis.com/gmail/v1/users/me/profile')) {
+    gmailProfileCalls++;
+    return new Response(JSON.stringify({ error: { message: 'users/me/profile must never be called' } }), {
+      status: 500,
       headers: { 'Content-Type': 'application/json' },
     });
   }
@@ -228,6 +261,17 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
 
   if (url.includes('api.resend.com/emails')) {
     resendCalls++;
+    lastResendPayload = JSON.parse(String(init?.body || '{}'));
+    if (fetchMode === 'resend_testing_reject') {
+      return new Response(
+        JSON.stringify({
+          name: 'validation_error',
+          message:
+            'You can only send testing emails to your own email address (owner@vijayvisuals.test). To send emails to other recipients, please verify a domain at resend.com/domains',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
     return new Response(JSON.stringify({ id: 'unexpected-resend-message-id' }), { status: 200 });
   }
 
@@ -304,7 +348,7 @@ await it('refresh-token shape diagnostics never expose token contents', () => {
   }
 });
 
-await it('customer OTP prefers Gmail OAuth with gmail.send + userinfo.email and does not call Resend when Gmail succeeds', async () => {
+await it('customer OTP prefers Gmail OAuth with gmail.send and does not call Resend when Gmail succeeds', async () => {
   resetFetch('ok');
   const { db, d1 } = createD1();
   const env = makeGmailEnv(d1);
@@ -314,12 +358,14 @@ await it('customer OTP prefers Gmail OAuth with gmail.send + userinfo.email and 
   assert.equal(result.status, 'sent');
   assert.equal(result.providerMessageId, 'mock-gmail-message-id');
   assert.equal(tokenCalls, 1);
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 1);
   assert.equal(resendCalls, 0);
-  assert.match(lastTokenBody, /grant_type=refresh_token/);
-  assert.ok(lastTokenBody.includes(`scope=${encodeURIComponent(GMAIL_SEND_SCOPE)}`));
-  assert.ok(lastTokenBody.includes(encodeURIComponent(USERINFO_EMAIL_SCOPE)));
+  const tokenParams = new URLSearchParams(lastTokenBody);
+  assert.equal(tokenParams.get('grant_type'), 'refresh_token');
+  assert.equal(tokenParams.get('scope'), GMAIL_SEND_SCOPE);
+  assert.equal(lastTokenBody.includes('gmail.metadata'), false);
   assert.equal(lastGmailAuth, `Bearer ${SYNTHETIC.accessToken}`);
 
   const mime = decodeBase64Url(lastGmailRaw);
@@ -345,7 +391,7 @@ await it('OAuth token exchange failure returns failed and never calls Gmail send
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
   assert.equal(tokenCalls, 1);
-  assert.equal(userInfoCalls, 0);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
   assert.equal(resendCalls, 0);
   assert.match(String(result.error || ''), /invalid_grant/);
@@ -379,17 +425,18 @@ await it('OAuth client rejection is classified without leaking secrets', async (
   assert.equal(String(result.error || '').includes(SYNTHETIC.clientSecret), false);
 });
 
-await it('missing userinfo.email scope is classified and never sends', async () => {
+await it('missing gmail.send scope is classified and never sends', async () => {
   resetFetch('token_invalid_scope');
   const { d1 } = createD1();
   const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_scope_fail'));
 
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
-  assert.equal(userInfoCalls, 0);
+  assert.equal(tokeninfoCalls, 0);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
   assert.match(String(result.error || ''), /invalid_scope/);
-  assert.match(String(result.error || ''), /gmail\.send and userinfo\.email/);
+  assert.match(String(result.error || ''), /must grant gmail\.send\./);
 });
 
 await it('an access token pasted into the refresh-token slot fails fast with a safe diagnostic', async () => {
@@ -405,7 +452,7 @@ await it('an access token pasted into the refresh-token slot fails fast with a s
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
   assert.equal(tokenCalls, 0);
-  assert.equal(userInfoCalls, 0);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
   assert.match(String(result.error || ''), /access token/);
   assert.match(String(result.error || ''), /not a refresh token/);
@@ -436,15 +483,16 @@ await it('a quoted or labeled refresh token fails fast instead of calling Google
   assert.match(String(result.error || ''), /quotes=true/);
 });
 
-await it('sender identity mismatch is refused before any message is sent', async () => {
-  resetFetch('userinfo_mismatch');
+await it('sender identity mismatch in tokeninfo is refused before any message is sent', async () => {
+  resetFetch('profile_mismatch');
   const { db, d1 } = createD1();
   const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_sender_mismatch'));
 
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
   assert.equal(tokenCalls, 1);
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
   assert.match(String(result.error || ''), /does not match the configured sender/);
   assert.equal(String(result.error || '').includes('someone-else@vijayvisuals.test'), false);
@@ -457,65 +505,44 @@ await it('sender identity mismatch is refused before any message is sent', async
   assert.match(String(log.error_detail || ''), /does not match the configured sender/);
 });
 
-await it('sender verification failure is refused and never sends OTP mail', async () => {
-  resetFetch('userinfo_forbidden');
+await it('tokeninfo verification failure is refused and never sends OTP mail', async () => {
+  resetFetch('profile_forbidden');
   const { d1 } = createD1();
-  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_userinfo_forbidden'));
+  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_profile_forbidden'));
 
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
   assert.match(String(result.error || ''), /could not be verified/);
-  assert.match(String(result.error || ''), /insufficient authentication scopes|insufficientPermissions/);
+  assert.match(String(result.error || ''), /insufficient authentication scopes/);
 });
 
-await it('email_verified: false is rejected and sends nothing', async () => {
-  resetFetch('userinfo_unverified');
+await it('tokeninfo missing gmail.send scope fails closed without sending', async () => {
+  resetFetch('tokeninfo_missing_send_scope');
   const { d1 } = createD1();
-  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_userinfo_unverified'));
+  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_missing_send_scope'));
 
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
-  assert.match(String(result.error || ''), /could not be verified/);
-  assert.equal(String(result.error || '').includes(SYNTHETIC.senderEmail), false);
+  assert.match(String(result.error || ''), /invalid_scope/);
 });
 
-await it('email_verified: true with a matching email is accepted and sends one message', async () => {
-  resetFetch('ok');
+await it('tokeninfo OAuth client mismatch fails closed without sending', async () => {
+  resetFetch('tokeninfo_client_mismatch');
   const { d1 } = createD1();
-  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_verified_true'));
-
-  assert.equal(result.ok, true);
-  assert.equal(result.status, 'sent');
-  assert.equal(userInfoCalls, 1);
-  assert.equal(gmailSendCalls, 1);
-});
-
-await it('email_verified: missing is rejected and sends nothing', async () => {
-  resetFetch('userinfo_missing_verified');
-  const { d1 } = createD1();
-  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_verified_missing'));
+  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_client_mismatch'));
 
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 0);
-  assert.match(String(result.error || ''), /could not be verified/);
-});
-
-await it('email_verified: string "true" is rejected and sends nothing', async () => {
-  resetFetch('userinfo_string_verified');
-  const { d1 } = createD1();
-  const result = await sendTransactionalEmail(makeGmailEnv(d1), customerOptions('otp_gmail_verified_string'));
-
-  assert.equal(result.ok, false);
-  assert.equal(result.status, 'failed');
-  assert.equal(userInfoCalls, 1);
-  assert.equal(gmailSendCalls, 0);
-  assert.match(String(result.error || ''), /could not be verified/);
+  assert.match(String(result.error || ''), /unauthorized_client/);
 });
 
 await it('Gmail OAuth failure falls back to Resend when configured', async () => {
@@ -544,7 +571,8 @@ await it('Gmail API dispatch failure returns failed without claiming delivery', 
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
   assert.equal(tokenCalls, 1);
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
   assert.equal(gmailSendCalls, 1);
   assert.equal(resendCalls, 0);
   assert.match(String(result.error || ''), /Gmail API dispatch failed\./);
@@ -637,14 +665,16 @@ await it('health endpoint verifies the Gmail token exchange and caches the resul
   assert.equal(first.gmailProvider.cached, false);
   assert.match(String(first.gmailProvider.tokenShape || ''), /token_shape=refresh/);
   assert.equal(tokenCalls, 1);
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
 
   const secondResponse = await healthGet(healthContext(env));
   const second = JSON.parse(await secondResponse.text());
   assert.equal(second.gmailProvider.verified, true);
   assert.equal(second.gmailProvider.cached, true);
   assert.equal(tokenCalls, 1, 'cached verification must not re-contact Google');
-  assert.equal(userInfoCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
 
   for (const text of [firstText, JSON.stringify(second)]) {
     assert.equal(text.includes(SYNTHETIC.clientId), false);
@@ -689,7 +719,7 @@ await it('verifyGmailProvider rejects a clearly malformed token without contacti
   assert.equal(verification.failure, 'invalid_request');
   assert.match(String(verification.tokenShape || ''), /token_shape=access/);
   assert.equal(tokenCalls, 0);
-  assert.equal(userInfoCalls, 0);
+  assert.equal(gmailProfileCalls, 0);
 });
 
 await it('source guards keep Gmail narrow and OTP security constants unchanged', () => {
@@ -713,10 +743,9 @@ await it('source guards keep Gmail narrow and OTP security constants unchanged',
       emailSource.indexOf("fetch('https://api.resend.com/emails'")
   );
   assert.match(gmailSource, /export const GMAIL_SEND_SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/gmail\.send'/);
-  assert.match(gmailSource, /export const USERINFO_EMAIL_SCOPE = 'https:\/\/www\.googleapis\.com\/auth\/userinfo\.email'/);
-  assert.equal(gmailSource.includes('console.'), false);
   assert.equal(gmailSource.includes('gmail.metadata'), false);
   assert.equal(gmailSource.includes('users/me/profile'), false);
+  assert.equal(gmailSource.includes('console.'), false);
   assert.equal(gmailSource.includes('gmail.readonly'), false);
   assert.equal(gmailSource.includes('gmail.modify'), false);
   assert.equal(gmailSource.includes('mail.google.com'), false);
@@ -738,6 +767,147 @@ await it('source guards keep Gmail narrow and OTP security constants unchanged',
   assert.match(otpShared, /timingSafeEqual/);
   assert.match(sendSource, /audience:\s*'customer'/);
   assert.match(resendSource, /audience:\s*'customer'/);
+});
+
+await it('/api/auth/otp/send fails closed with 503 EMAIL_DELIVERY_UNAVAILABLE and accurate health diagnostics when Gmail invalid_grant and Resend testing-only both fail', async () => {
+  resetFetch('resend_testing_reject');
+  const { db, d1 } = createD1();
+  const env = {
+    ...makeGmailEnv(d1),
+    RESEND_API_KEY: 'synthetic-resend-key',
+    RESEND_FROM: 'Vijay Visuals <notifications@vijayvisuals.test>',
+  } as CloudflareEnv;
+
+  const healthRes = await healthGet(healthContext(env));
+  const health = JSON.parse(await healthRes.text());
+  assert.equal(healthRes.status, 200);
+  assert.equal(health.integrations.gmailOtp, false);
+  assert.equal(health.integrations.resendEmail, true);
+  assert.equal(health.integrations.resendOtp, false);
+  assert.equal(health.integrations.emailOtpReady, false);
+  assert.equal(health.resendProvider.customerOtpMode, 'testing_onboarding_sender_only');
+  assert.equal(health.resendProvider.verifiedDomainAllowlistCount, 0);
+
+  const sendRes = await sendOtpPost({
+    request: new Request('https://preview.example.test/api/auth/otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.10' },
+      body: JSON.stringify({
+        email: 'blocked-customer@example.invalid',
+        fullName: 'Preview Customer',
+        phone: '+919000000001',
+        purpose: 'registration',
+      }),
+    }),
+    env,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  } as PagesContext);
+
+  const payload = JSON.parse(await sendRes.text());
+  assert.equal(sendRes.status, 503);
+  assert.equal(payload.code, 'EMAIL_DELIVERY_UNAVAILABLE');
+  assert.equal(payload.error, EMAIL_DELIVERY_UNAVAILABLE_MESSAGE);
+  assert.equal(tokenCalls, 2); // health check + send attempt
+  assert.equal(resendCalls, 1);
+  assert.equal(lastResendPayload?.from, 'Store Notifications <onboarding@resend.dev>');
+
+  const otp = db
+    .prepare(`SELECT consumed_at FROM auth_email_otps WHERE email = ? ORDER BY id DESC LIMIT 1`)
+    .get('blocked-customer@example.invalid') as any;
+  assert.ok(otp?.consumed_at, 'undelivered OTP must be invalidated immediately');
+
+  const log = db
+    .prepare(`SELECT delivery_status, error_detail FROM notification_logs ORDER BY id DESC LIMIT 1`)
+    .get() as any;
+  assert.equal(log?.delivery_status, 'failed');
+  assert.match(String(log?.error_detail || ''), /invalid_grant/);
+  assert.match(String(log?.error_detail || ''), /testing emails/i);
+  assert.equal(String(log?.error_detail || '').includes(SYNTHETIC.refreshToken), false);
+});
+
+await it('/api/auth/otp/send succeeds via Resend fallback when Gmail invalid_grant fails and a verified Resend sender domain is allowlisted', async () => {
+  resetFetch('token_fail');
+  const { db, d1 } = createD1();
+  const env = {
+    ...makeGmailEnv(d1),
+    RESEND_API_KEY: 'synthetic-resend-key',
+    RESEND_FROM: 'Store Alerts <otp@verified-sender.test>',
+    RESEND_VERIFIED_SENDER_DOMAINS: 'verified-sender.test',
+  } as CloudflareEnv;
+
+  const healthRes = await healthGet(healthContext(env));
+  const health = JSON.parse(await healthRes.text());
+  assert.equal(healthRes.status, 200);
+  assert.equal(health.integrations.gmailOtp, false);
+  assert.equal(health.integrations.resendOtp, true);
+  assert.equal(health.integrations.emailOtpReady, true);
+  assert.equal(health.resendProvider.customerOtpMode, 'verified_domain');
+  assert.equal(health.resendProvider.verifiedDomainAllowlistCount, 1);
+
+  const sendRes = await sendOtpPost({
+    request: new Request('https://preview.example.test/api/auth/otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.11' },
+      body: JSON.stringify({
+        email: 'verified-fallback@example.invalid',
+        fullName: 'Verified Fallback Customer',
+        phone: '+919000000002',
+        purpose: 'registration',
+      }),
+    }),
+    env,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  } as PagesContext);
+
+  const payload = JSON.parse(await sendRes.text());
+  assert.equal(sendRes.status, 200);
+  assert.equal(payload.ok, true);
+  assert.equal(resendCalls, 1);
+  assert.equal(lastResendPayload?.from, 'Store Alerts <otp@verified-sender.test>');
+
+  const otp = db
+    .prepare(`SELECT consumed_at FROM auth_email_otps WHERE email = ? ORDER BY id DESC LIMIT 1`)
+    .get('verified-fallback@example.invalid') as any;
+  assert.equal(otp?.consumed_at, null, 'delivered OTP should remain redeemable');
+});
+
+await it('/api/auth/otp/send delivers OTP via Gmail OAuth requesting only gmail.send and without calling users/me/profile', async () => {
+  resetFetch('ok');
+  const { db, d1 } = createD1();
+  const env = makeGmailEnv(d1);
+
+  const sendRes = await sendOtpPost({
+    request: new Request('https://preview.example.test/api/auth/otp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.12' },
+      body: JSON.stringify({
+        email: 'gmail-send-only@example.invalid',
+        fullName: 'Minimal Scope Customer',
+        phone: '+919000000003',
+        purpose: 'registration',
+      }),
+    }),
+    env,
+    params: {},
+    next: async () => new Response(null, { status: 204 }),
+  } as PagesContext);
+
+  const payload = JSON.parse(await sendRes.text());
+  assert.equal(sendRes.status, 200);
+  assert.equal(payload.ok, true);
+  assert.equal(tokenCalls, 1);
+  assert.equal(tokeninfoCalls, 1);
+  assert.equal(gmailProfileCalls, 0);
+  assert.equal(gmailSendCalls, 1);
+  assert.equal(resendCalls, 0);
+  assert.equal(new URLSearchParams(lastTokenBody).get('scope'), GMAIL_SEND_SCOPE);
+
+  const otp = db
+    .prepare(`SELECT consumed_at FROM auth_email_otps WHERE email = ? ORDER BY id DESC LIMIT 1`)
+    .get('gmail-send-only@example.invalid') as any;
+  assert.equal(otp?.consumed_at, null);
 });
 
 globalThis.fetch = originalFetch;

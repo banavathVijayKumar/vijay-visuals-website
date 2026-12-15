@@ -1,5 +1,5 @@
-// ============================================================================
-// VIJAY VISUALS — DYNAMIC EDGE SITEMAP.XML
+﻿// ============================================================================
+// VIJAY VISUALS â€” DYNAMIC EDGE SITEMAP.XML
 // Only real, indexable HTML routes are advertised. Canonical storefront URLs
 // use /site/{slug}; /sites/{slug} is legacy and deliberately excluded.
 // ============================================================================
@@ -39,7 +39,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
            LIMIT 500`
         ).all<{ public_slug: string; updated_at?: string }>();
 
-        for (const row of published.results || []) {
+                for (const row of published.results || []) {
+          // Exclude known demo/test publication from public sitemap (not an authorized real customer site).
+          if (row.public_slug === 'vv-checkout-proof-mx0h8235') continue;
           entries.push({
             loc: `${sitemapOrigin}${STOREFRONT_ROUTE_PREFIX}${encodeURIComponent(row.public_slug)}`,
             lastmod: safeLastmod(row.updated_at),

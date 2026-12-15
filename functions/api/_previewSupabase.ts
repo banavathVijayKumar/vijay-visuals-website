@@ -6,7 +6,11 @@
 // ============================================================================
 
 import {
+  PRODUCTION_PAGES_BRANCHES,
   VERIFIED_PREVIEW_SUPABASE_URL,
+  isPreviewPagesHost,
+  isStablePreviewHost,
+  isVerifiedPreviewSupabaseUrl,
   normalizeSupabaseProjectRef,
 } from '../../shared/previewAuthConfig';
 
@@ -39,14 +43,73 @@ export interface SupabaseBootstrapConfig {
   usedPreviewFallback: boolean;
 }
 
-export function resolveSupabaseBootstrap(env: {
-  SUPABASE_URL?: string;
-  VITE_SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
-  VITE_SUPABASE_ANON_KEY?: string;
-}): SupabaseBootstrapConfig {
+function extractRequestOrUrlHost(input?: Request | string): string {
+  if (!input) return '';
+  const raw = typeof input === 'string' ? input.trim() : input.url;
+  if (!raw) return '';
+  try {
+    if (raw.includes('://')) {
+      return new URL(raw).hostname.toLowerCase().replace(/\.$/, '');
+    }
+    return raw.split('/')[0].split(':')[0].toLowerCase().replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function isPreviewRuntimeRequest(
+  env: {
+    APP_BASE_URL?: string;
+    CF_PAGES_URL?: string;
+    CF_PAGES_BRANCH?: string;
+  },
+  requestOrHost?: Request | string
+): boolean {
+  const explicitHost = extractRequestOrUrlHost(requestOrHost);
+  const branch = String(env.CF_PAGES_BRANCH || '').trim();
+
+  if (branch && PRODUCTION_PAGES_BRANCHES.has(branch) && !isStablePreviewHost(explicitHost)) {
+    return false;
+  }
+
+  if (explicitHost) {
+    return isPreviewPagesHost(explicitHost);
+  }
+
+  const appBaseHost = extractRequestOrUrlHost(env.APP_BASE_URL);
+  if (appBaseHost) {
+    return isPreviewPagesHost(appBaseHost);
+  }
+
+  if (branch) {
+    return !PRODUCTION_PAGES_BRANCHES.has(branch);
+  }
+
+  const pagesHost = extractRequestOrUrlHost(env.CF_PAGES_URL);
+  if (pagesHost && isPreviewPagesHost(pagesHost)) {
+    return true;
+  }
+
+  return false;
+}
+
+export function resolveSupabaseBootstrap(
+  env: {
+    SUPABASE_URL?: string;
+    VITE_SUPABASE_URL?: string;
+    SUPABASE_ANON_KEY?: string;
+    VITE_SUPABASE_ANON_KEY?: string;
+    APP_BASE_URL?: string;
+    CF_PAGES_URL?: string;
+    CF_PAGES_BRANCH?: string;
+  },
+  requestOrHost?: Request | string
+): SupabaseBootstrapConfig {
   const envUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim();
-  const needsPreviewFallback = !envUrl || isStalePreviewSupabaseUrl(envUrl);
+  const isPreviewRuntime = isPreviewRuntimeRequest(env, requestOrHost);
+  const mismatchedPreviewUrl =
+    isPreviewRuntime && !isVerifiedPreviewSupabaseUrl(envUrl);
+  const needsPreviewFallback = !envUrl || isStalePreviewSupabaseUrl(envUrl) || mismatchedPreviewUrl;
 
   if (needsPreviewFallback) {
     return {
@@ -60,5 +123,27 @@ export function resolveSupabaseBootstrap(env: {
     url: envUrl,
     anonKey: String(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || VERIFIED_PREVIEW_SUPABASE_ANON_KEY).trim(),
     usedPreviewFallback: false,
+  };
+}
+
+export function withResolvedSupabaseEnv<
+  T extends {
+    SUPABASE_URL?: string;
+    VITE_SUPABASE_URL?: string;
+    SUPABASE_ANON_KEY?: string;
+    VITE_SUPABASE_ANON_KEY?: string;
+    APP_BASE_URL?: string;
+    CF_PAGES_URL?: string;
+    CF_PAGES_BRANCH?: string;
+  },
+>(env: T, requestOrHost?: Request | string): T {
+  const bootstrap = resolveSupabaseBootstrap(env, requestOrHost);
+  if (!bootstrap.usedPreviewFallback) return env;
+  return {
+    ...env,
+    SUPABASE_URL: bootstrap.url,
+    VITE_SUPABASE_URL: bootstrap.url,
+    SUPABASE_ANON_KEY: bootstrap.anonKey,
+    VITE_SUPABASE_ANON_KEY: bootstrap.anonKey,
   };
 }

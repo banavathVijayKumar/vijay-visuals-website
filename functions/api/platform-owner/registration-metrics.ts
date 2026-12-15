@@ -257,7 +257,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             client_secret: env.GMAIL_OAUTH_CLIENT_SECRET || '',
             refresh_token: env.GMAIL_OAUTH_REFRESH_TOKEN || '',
             grant_type: 'refresh_token',
-            scope: 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email',
+            scope: 'https://www.googleapis.com/auth/gmail.send',
           }).toString(),
         });
         if (!res.ok) {

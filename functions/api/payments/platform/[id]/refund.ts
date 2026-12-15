@@ -16,7 +16,13 @@ import {
   sanitizeText,
   writeAuditLog,
 } from '../../../_shared';
-import { createRazorpayRefund } from '@/src/lib/razorpay';
+import {
+  createRazorpayGatewayRefund,
+  getRazorpayPreviewStatus,
+  isRazorpayPreviewRequest,
+  isRazorpayProductionRequest,
+  isRazorpayRequest,
+} from '../../../razorpay/_shared';
 
 function toIntegerPaise(amount: unknown): number {
   if (typeof amount === 'string' && amount.trim() === '') return -1;
@@ -48,6 +54,22 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
   const { request, env, params } = context;
   const auth = await requireAdmin(request, env);
   if (!auth.ok) return auth.response;
+  if (!isRazorpayRequest(env, request)) {
+    return errorJson('Razorpay refunds are unavailable on this host.', 410);
+  }
+  const rzpStatus = getRazorpayPreviewStatus(env);
+  if (!isRazorpayPreviewRequest(env, request) && rzpStatus.mode === 'test') {
+    return json({ status: 'test_key_blocked', error: 'Test keys are blocked in Production.' }, 410);
+  }
+  if (rzpStatus.mode === 'live' && !isRazorpayProductionRequest(env, request)) {
+    return json(
+      { status: 'live_host_blocked', error: 'Razorpay Live Mode is authorized only on the Production host.' },
+      410
+    );
+  }
+  if (!rzpStatus.configured || (rzpStatus.mode !== 'test' && rzpStatus.mode !== 'live')) {
+    return errorJson(rzpStatus.message, rzpStatus.mode === 'live_locked' ? 403 : 503);
+  }
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
   const paymentId = Number(params.id);
@@ -199,9 +221,11 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
         .run();
     }
 
-    const refund = await createRazorpayRefund({
+    const refund = await createRazorpayGatewayRefund(env, {
       paymentId: String(row.razorpay_payment_id || ''),
       amountInr: refundAmountInr,
+      receipt: identity.refundId,
+      idempotencyKey: identity.idempotencyKey,
     });
     const providerStatus = String(refund.status || '').toUpperCase();
 
@@ -281,7 +305,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     )
       .bind(identity.refundId)
       .run();
-    console.error('Razorpay platform refund failed:', err);
+    console.error('Razorpay platform refund failed:', err instanceof Error ? err.message : 'unknown');
     return errorJson('Unable to process the Razorpay refund right now.', 502);
   }
 }

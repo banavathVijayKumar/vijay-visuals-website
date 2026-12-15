@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { PagesContext, handleOptions, json, sanitizeText } from '../../_shared';
+import { requireOwner } from '../../_auth';
 import {
   isPreviewPagesHost,
   isStablePreviewHost,
@@ -68,6 +69,15 @@ export async function onRequestOptions(): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
+  const hostname = requestHostname(request);
+
+  // Diagnostic endpoint: verified Preview hosts only, and Platform Owner only.
+  // Production apex and custom domains must always receive a plain 404.
+  if (!hostname || !isPreviewPagesHost(hostname)) {
+    return json({ ok: false, error: 'Not found' }, 404);
+  }
+  const auth = await requireOwner(request, env);
+  if (!auth.ok) return auth.response;
 
   try {
     let rawText = '';
@@ -85,16 +95,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
     
     const email = sanitizeText(jsonBody?.email || '', 254).trim().toLowerCase();
-    const hostname = requestHostname(request);
     const origins = approvedOrigins(env, request);
     const callbackUrl = origins.length ? `${origins[0]}/` : '';
     const bootstrap = resolveSupabaseBootstrap(env);
     
     return json({
       ok: true,
-      rawText: rawText,
-      receivedBody: jsonBody,
-      parsedEmail: email,
       isValidEmail: isValidEmail(email),
       hostname: hostname,
       isStablePreviewHost: hostname ? isStablePreviewHost(hostname) : false,

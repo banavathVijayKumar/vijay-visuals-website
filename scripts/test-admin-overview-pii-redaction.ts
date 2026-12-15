@@ -276,7 +276,7 @@ try {
     const overview = fs.readFileSync('functions/api/admin/overview.ts', 'utf8');
     const portal = fs.readFileSync('functions/api/delivery/portal.ts', 'utf8');
     assert.match(overview, /const stableId = String\(u\.id \|\| ''\)/);
-    assert.match(overview, /id: stableId,\n\s+uid: stableId,/);
+    assert.match(overview, /id: stableId,\r?\n\s+uid: stableId,/);
     assert.match(overview, /id: String\(p\.code \|\| ''\)/);
     assert.doesNotMatch(overview, /razorpayOnlineReady:\s*cashfreeOnlineReady/);
     assert.match(overview, /AUDIT_DETAIL_ALLOWLIST/);

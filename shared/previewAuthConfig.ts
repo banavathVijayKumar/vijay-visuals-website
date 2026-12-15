@@ -12,6 +12,18 @@ export const VERIFIED_PREVIEW_SUPABASE_URL = 'https://nflqxcrgwxoqvqbveisq.supab
 export const STABLE_PREVIEW_ORIGIN =
   'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev';
 
+/** Production Cloudflare Pages branches whose build-time Supabase URL must not be overwritten with Preview's URL. */
+export const PRODUCTION_PAGES_BRANCHES = new Set([
+  'main',
+  'master',
+  'release/vijay-visuals-37-template-20261205',
+]);
+
+export function isPreviewPagesBuildBranch(cfPages: unknown, pagesBranch: unknown): boolean {
+  const branch = String(pagesBranch || '').trim();
+  return String(cfPages || '').trim() === '1' && branch.length > 0 && !PRODUCTION_PAGES_BRANCHES.has(branch);
+}
+
 export function normalizeSupabaseProjectRef(rawUrl: unknown): string {
   const value = String(rawUrl || '').trim();
   try {
@@ -49,17 +61,31 @@ export interface PublicSupabaseConfig {
 }
 
 /**
- * Effective browser bootstrap config. Preview uses only the runtime endpoint,
- * and fails closed if that endpoint does not return the verified project.
+ * Effective browser bootstrap config.
+ * - Preview: use only the runtime endpoint, and fail closed if that endpoint
+ *   does not return the verified Preview project.
+ * - Non-preview (including Production apex): prefer build-time config when it
+ *   is usable; fall back to runtime /api/auth/config when build-time config is
+ *   missing so production sign-in still works even if a bundle was built without
+ *   baked public env vars.
  */
 export function resolveBrowserSupabaseBootstrap(
   buildConfig: PublicSupabaseConfig,
   runtimeConfig: PublicSupabaseConfig,
   hostname: unknown
 ): PublicSupabaseConfig {
-  if (!shouldUseRuntimeSupabaseConfig(hostname)) return buildConfig;
-  if (!isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
-    return { url: '', anonKey: '' };
+  if (shouldUseRuntimeSupabaseConfig(hostname)) {
+    if (!isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
+      return { url: '', anonKey: '' };
+    }
+    return runtimeConfig;
   }
-  return runtimeConfig;
+
+  const hasBuild = Boolean(String(buildConfig.url || '').trim() && String(buildConfig.anonKey || '').trim());
+  if (hasBuild) return buildConfig;
+
+  const hasRuntime = Boolean(String(runtimeConfig.url || '').trim() && String(runtimeConfig.anonKey || '').trim());
+  if (hasRuntime) return runtimeConfig;
+
+  return buildConfig;
 }

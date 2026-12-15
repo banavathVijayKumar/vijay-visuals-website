@@ -76,10 +76,14 @@ interface AdminDeps {
    * always reads them with the service-role key over Supabase REST.
    */
   profileRoles?: Map<string, string>;
+  requestOrHost?: Request | string;
 }
 
-export function getSupabaseAdminConfig(env: CloudflareEnv): SupabaseAdminConfig | null {
-  const rawUrl = resolveSupabaseBootstrap(env).url.trim();
+export function getSupabaseAdminConfig(
+  env: CloudflareEnv,
+  requestOrHost?: Request | string
+): SupabaseAdminConfig | null {
+  const rawUrl = resolveSupabaseBootstrap(env, requestOrHost).url.trim();
   const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!rawUrl || !key || key.length < 20) return null;
   if (/your[-_]?(service|secret|role)[-_]?key/i.test(key)) return null;
@@ -410,7 +414,7 @@ export async function probeSupabaseAdminClient(
   env: CloudflareEnv,
   deps: AdminDeps = {}
 ): Promise<{ ok: boolean; keyFormat: AdminKeyFormat | null; code?: string }> {
-  const config = getSupabaseAdminConfig(env);
+  const config = getSupabaseAdminConfig(env, deps.requestOrHost);
   if (!config) return { ok: false, keyFormat: null, code: 'ADMIN_CREDENTIAL_MISSING' };
   try {
     const client = deps.client || createSupabaseAdminClient(config);

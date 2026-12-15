@@ -95,7 +95,7 @@ test('PremiumHomepage featured template Eye button stores template intent', () =
 });
 
 test('PremiumHomepage handleBuyTemplate no longer uses setTimeout', () => {
-  const src = readSrc('src/components/PremiumHomepage.tsx');
+  const src = readSrc('src/components/PremiumHomepage.tsx').replace(/\r\n/g, '\n');
   // Extract handleBuyTemplate function body only
   const buyTemplateStart = src.indexOf('const handleBuyTemplate = (templateId: string) => {');
   const buyTemplateEnd = src.indexOf('};\n\n  const handleBuyPackage', buyTemplateStart);

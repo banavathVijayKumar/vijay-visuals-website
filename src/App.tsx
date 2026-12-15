@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { apiFetch } from './lib/api';
@@ -571,7 +571,7 @@ function PlatformShell() {
                     aria-label="Select display currency"
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                    className="min-h-11 rounded border border-[#252534] bg-[#0E0E15] px-2 py-1 text-[11px] sm:text-xs text-gray-900 focus:border-[#D4AF37] focus:outline-none max-w-[110px] sm:max-w-none"
+                    className="min-h-11 rounded border border-[#252534] bg-[#0E0E15] px-2 py-1 text-[11px] sm:text-xs text-[#E8E8ED] focus:border-[#D4AF37] focus:outline-none max-w-[110px] sm:max-w-none"
                   >
                     {GLOBAL_CURRENCIES.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -996,9 +996,13 @@ function PlatformShell() {
         isOpen={authModalOpen}
         initialMode={authModalMode}
         onClose={closeAuthModal}
-        onSuccess={(sbUser) => {
-          handleSupabaseAuthSuccess(sbUser);
-          showToast(`Signed in securely as ${sbUser.full_name} (${sbUser.role}).`);
+        onSuccess={async (sbUser) => {
+          const authStatus = await handleSupabaseAuthSuccess(sbUser);
+          const effectiveRole = authStatus.isPlatformOwner ? 'platform_owner' : sbUser.role;
+          showToast(`Signed in securely as ${sbUser.full_name} (${effectiveRole}).`);
+          if (activeView === 'studio' || activeView === 'login') {
+            navigateTo(authStatus.isPlatformOwner || sbUser.role === 'platform_owner' ? 'owner-dashboard' : 'customer-dashboard');
+          }
         }}
       />
 

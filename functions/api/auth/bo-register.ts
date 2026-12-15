@@ -22,6 +22,7 @@ import {
   ensureSmsOtpTable,
 } from './sms/_otpShared';
 import { provisionVerifiedCustomer, type ProvisionCustomerInput, updateSupabaseProfileRole } from './_supabaseAdmin';
+import { withResolvedSupabaseEnv } from '../_previewSupabase';
 import { requireUser } from '../_auth';
 import { CloudflareEnv } from '../_shared';
 
@@ -40,7 +41,8 @@ interface BoRegisterInput {
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
-  const { request, env } = context;
+  const { request, env: rawEnv } = context;
+  const env = withResolvedSupabaseEnv(rawEnv, request);
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
   try {

@@ -22,7 +22,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getAuthAccessToken } from '../lib/api';
 import { CONTACT_INFO } from '../data/content';
 
 function safeAttachmentUrl(raw: unknown): string | null {
@@ -170,6 +170,10 @@ export const CustomerSupportCenter: React.FC<CustomerSupportCenterProps> = ({
     setDeveloperTasks([]);
     setSelectedTicket(null);
     try {
+      const token = await getAuthAccessToken();
+      if (!token) {
+        return;
+      }
       const [tRes, crRes] = await Promise.all([
         apiFetch<{ tickets: SupportTicket[] }>(`/api/tickets?tenantId=${tenantId}`),
         apiFetch<{ requests: WebsiteChangeRequest[] }>(`/api/owner/tenants/${tenantId}/change-requests`),

@@ -30,8 +30,123 @@ export interface RazorpayPreviewStatus {
   message: string;
 }
 
-export function envValue(env: CloudflareEnv, key: string): string {
-  return String((env as unknown as Record<string, unknown> | undefined)?.[key] ?? '').trim();
+export function envValue(env: CloudflareEnv | undefined | null, key: string): string {
+  let value = String((env as unknown as Record<string, unknown> | undefined | null)?.[key] ?? '').trim();
+  // Strip accidental matching surrounding quotes copied from .env files into dashboard secrets.
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
+}
+
+export class RazorpayGatewayError extends Error {
+  readonly upstreamStatus: number;
+  readonly code: string;
+
+  constructor(message: string, upstreamStatus: number, code = 'razorpay_gateway_error') {
+    super(message);
+    this.name = 'RazorpayGatewayError';
+    this.upstreamStatus = upstreamStatus;
+    this.code = code;
+  }
+}
+
+function buildRazorpayOrderError(response: Response, modeLabel = ''): RazorpayGatewayError {
+  // Never echo provider error bodies: they can contain key identifiers or
+  // account details. Classify HTTP 401 cleanly so server key mismatches are
+  // never mistaken for an unauthenticated customer session.
+  if (response.status === 401) {
+    return new RazorpayGatewayError(
+      `Razorpay gateway rejected the server ${modeLabel}API credentials (upstream HTTP 401). Customer sign-in succeeded; verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Cloudflare settings.`,
+      401,
+      'razorpay_gateway_auth_failed'
+    );
+  }
+  return new RazorpayGatewayError(
+    `Razorpay ${modeLabel}order creation failed (upstream HTTP ${response.status}).`,
+    response.status,
+    'razorpay_gateway_error'
+  );
+}
+
+export interface RazorpayKeyIdDiagnosticMetadata {
+  configured: boolean;
+  maskedKeyId: string;
+  length: number;
+  normalizedLength: number;
+  hasWhitespace: boolean;
+  hasQuotes: boolean;
+  hasEquals: boolean;
+}
+
+export interface RazorpaySecretDiagnosticMetadata {
+  configured: boolean;
+  length: number;
+  normalizedLength: number;
+  alphanumericOnly: boolean;
+  hasWhitespace: boolean;
+  hasQuotes: boolean;
+  hasEquals: boolean;
+  equalsConfiguredKeyId: boolean;
+  startsWithRzpPrefix: boolean;
+}
+
+function rawEnvString(env: CloudflareEnv | undefined | null, key: string): string {
+  const raw = (env as unknown as Record<string, unknown> | undefined | null)?.[key];
+  return typeof raw === 'string' ? raw : raw == null ? '' : String(raw);
+}
+
+function maskRazorpayKeyId(keyId: string): string {
+  if (!keyId) return '';
+  if (keyId.startsWith('rzp_test_') || keyId.startsWith('rzp_live_')) {
+    const prefix = keyId.slice(0, 9);
+    const suffix = keyId.length >= 16 ? keyId.slice(-4) : '';
+    return `${prefix}****${suffix}`;
+  }
+  return keyId.length >= 12 ? `****${keyId.slice(-4)}` : '****';
+}
+
+export function buildRazorpayBasicAuthHeader(env: CloudflareEnv): string {
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  if (!keyId || !keySecret) return '';
+  return 'Basic ' + btoa(`${keyId}:${keySecret}`);
+}
+
+export function buildRazorpayCredentialMetadata(env: CloudflareEnv): {
+  keyIdMetadata: RazorpayKeyIdDiagnosticMetadata;
+  secretMetadata: RazorpaySecretDiagnosticMetadata;
+} {
+  const rawKeyId = rawEnvString(env, 'RAZORPAY_KEY_ID');
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const rawSecret = rawEnvString(env, 'RAZORPAY_KEY_SECRET');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+
+  return {
+    keyIdMetadata: {
+      configured: keyId.length > 0,
+      maskedKeyId: maskRazorpayKeyId(keyId),
+      length: rawKeyId.length,
+      normalizedLength: keyId.length,
+      hasWhitespace: /\s/.test(rawKeyId),
+      hasQuotes: /["'`]/.test(rawKeyId),
+      hasEquals: rawKeyId.includes('='),
+    },
+    secretMetadata: {
+      configured: keySecret.length > 0,
+      length: rawSecret.length,
+      normalizedLength: keySecret.length,
+      alphanumericOnly: rawSecret.length > 0 && /^[A-Za-z0-9]+$/.test(rawSecret),
+      hasWhitespace: /\s/.test(rawSecret),
+      hasQuotes: /["'`]/.test(rawSecret),
+      hasEquals: rawSecret.includes('='),
+      equalsConfiguredKeyId: keySecret.length > 0 && keySecret === keyId,
+      startsWithRzpPrefix: keySecret.startsWith('rzp_'),
+    },
+  };
 }
 
 /** Returns true only for the authorized Preview branch/host. Production always fails closed. */
@@ -64,31 +179,7 @@ export function isRazorpayPreviewRequest(env: CloudflareEnv, request: Request): 
 }
 
 export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean {
-  if (isRazorpayPreviewRequest(env, request)) return true;
-  if (isRazorpayProductionRequest(env, request)) {
-    const allowTestOnProduction = String(envValue(env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
-    const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
-    if (trueValues.has(allowTestOnProduction)) {
-      return true;
-    }
-    return true;
-  }
-  // Allow Preview branch on Production host when explicitly authorized for Test Mode
-  const branch = envValue(env, 'CF_PAGES_BRANCH');
-  let hostname = '';
-  try {
-    hostname = new URL(request.url).hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  if (branch === RAZORPAY_PREVIEW_BRANCH && hostname === PRODUCTION_HOST) {
-    const allowTestOnProduction = String(envValue(env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
-    const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
-    if (trueValues.has(allowTestOnProduction)) {
-      return true;
-    }
-  }
-  return false;
+  return isRazorpayPreviewRequest(env, request) || isRazorpayProductionRequest(env, request);
 }
 
 /**
@@ -293,12 +384,14 @@ export async function createRazorpayOrder(
   if (!Number.isFinite(input.amountInr) || input.amountInr <= 0) {
     throw new Error('Invalid Razorpay order amount.');
   }
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) {
+    throw new Error('Razorpay API secrets RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured.');
+  }
   const response = await fetch('https://api.razorpay.com/v1/orders', {
     method: 'POST',
     headers: {
-      Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+      Authorization: authorization,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -309,7 +402,7 @@ export async function createRazorpayOrder(
     }),
   });
   if (!response.ok) {
-    throw new Error(`Razorpay order creation failed (HTTP ${response.status}).`);
+    throw buildRazorpayOrderError(response);
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   return {
@@ -335,9 +428,10 @@ export async function createRazorpayTestOrder(
     throw new Error('Invalid Razorpay order amount.');
   }
 
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
-  const authorization = 'Basic ' + btoa(`${keyId}:${keySecret}`);
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) {
+    throw new Error('Razorpay Test Mode requires Preview secrets RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  }
   const body = {
     amount: Math.round(input.amountInr * 100),
     currency: (input.currency || 'INR').toUpperCase(),
@@ -354,9 +448,7 @@ export async function createRazorpayTestOrder(
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    // Never echo provider error bodies: they can contain key identifiers or
-    // other account details. Return a generic failure to the browser only.
-    throw new Error(`Razorpay Test order creation failed (HTTP ${response.status}).`);
+    throw buildRazorpayOrderError(response, 'Test ');
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -402,8 +494,10 @@ export async function createRazorpayGatewayRefund(
     throw new Error('Gateway payment ID is required for refund.');
   }
 
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) {
+    throw new Error('Razorpay API secrets RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured.');
+  }
   const payload: Record<string, unknown> = {};
   if (Number.isFinite(input.amountInr) && Number(input.amountInr) > 0) {
     payload.amount = Math.round(Number(input.amountInr) * 100);
@@ -416,7 +510,7 @@ export async function createRazorpayGatewayRefund(
   }
 
   const headers: Record<string, string> = {
-    Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+    Authorization: authorization,
     'Content-Type': 'application/json',
   };
   if (input.idempotencyKey) {
@@ -441,4 +535,234 @@ export async function createRazorpayGatewayRefund(
     amount: Number(data.amount || 0),
     currency: String(data.currency || 'INR'),
   };
+}
+
+export interface RazorpayAuthVerificationResult {
+  status: 'PASS' | 'FAIL';
+  authenticated: boolean;
+  httpStatus: number | null;
+  mode: RazorpayPreviewMode;
+  liveCheckoutReady: boolean;
+  keyIdPrefix: string;
+  keyIdMetadata: RazorpayKeyIdDiagnosticMetadata;
+  secretMetadata: RazorpaySecretDiagnosticMetadata;
+  code: string;
+  message: string;
+  checkedAt: string;
+}
+
+/**
+ * Read-only, non-payment verification of Razorpay server credentials via
+ * `GET https://api.razorpay.com/v1/orders?count=1` enforcing strict Preview vs
+ * Production host isolation. Never creates orders, charges, refunds, or D1
+ * records, and discards all upstream response bodies.
+ */
+export async function verifyRazorpayAuth(
+  env: CloudflareEnv,
+  request: Request
+): Promise<{ httpCode: number; result: RazorpayAuthVerificationResult }> {
+  const checkedAt = new Date().toISOString();
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const previewStatus = getRazorpayPreviewStatus(env);
+  const { keyIdMetadata, secretMetadata } = buildRazorpayCredentialMetadata(env);
+  const isPreviewHost = isRazorpayPreviewRequest(env, request);
+  const isProdHost = isRazorpayProductionRequest(env, request);
+
+  if (!isPreviewHost && !isProdHost) {
+    return {
+      httpCode: 410,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: previewStatus.mode,
+        liveCheckoutReady: false,
+        keyIdPrefix: previewStatus.keyIdPrefix,
+        keyIdMetadata,
+        secretMetadata,
+        code: 'unsupported_host',
+        message: 'Razorpay authentication verification is unavailable on this host.',
+        checkedAt,
+      },
+    };
+  }
+
+  if (!keyId || !keySecret) {
+    return {
+      httpCode: 503,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'unconfigured',
+        liveCheckoutReady: false,
+        keyIdPrefix: '',
+        keyIdMetadata,
+        secretMetadata,
+        code: 'razorpay_credentials_missing',
+        message: 'RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured.',
+        checkedAt,
+      },
+    };
+  }
+
+  if (isPreviewHost && keyId.startsWith('rzp_live_')) {
+    return {
+      httpCode: 403,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'live_locked',
+        liveCheckoutReady: false,
+        keyIdPrefix: 'rzp_live_',
+        keyIdMetadata,
+        secretMetadata,
+        code: 'live_key_blocked_in_preview',
+        message: 'Live Razorpay keys are blocked in Preview. Only rzp_test_ keys are allowed.',
+        checkedAt,
+      },
+    };
+  }
+
+  if (isProdHost && keyId.startsWith('rzp_test_')) {
+    return {
+      httpCode: 410,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'test',
+        liveCheckoutReady: false,
+        keyIdPrefix: 'rzp_test_',
+        keyIdMetadata,
+        secretMetadata,
+        code: 'test_key_blocked_in_production',
+        message: 'Test Razorpay keys are blocked in Production. Configure rzp_live_ credentials.',
+        checkedAt,
+      },
+    };
+  }
+
+  const keyIdPrefix = keyId.startsWith('rzp_live_')
+    ? 'rzp_live_'
+    : keyId.startsWith('rzp_test_')
+      ? 'rzp_test_'
+      : '';
+  if (!keyIdPrefix) {
+    return {
+      httpCode: 503,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: 'invalid_key',
+        liveCheckoutReady: false,
+        keyIdPrefix: '',
+        keyIdMetadata,
+        secretMetadata,
+        code: 'invalid_key_prefix',
+        message: 'RAZORPAY_KEY_ID must start with rzp_live_ (Production) or rzp_test_ (Preview).',
+        checkedAt,
+      },
+    };
+  }
+
+  const liveCheckoutReady = isProdHost && previewStatus.mode === 'live';
+
+  try {
+    const authorization = buildRazorpayBasicAuthHeader(env);
+    if (!authorization) {
+      throw new Error('Missing Razorpay credentials.');
+    }
+    const response = await fetch('https://api.razorpay.com/v1/orders?count=1', {
+      method: 'GET',
+      headers: {
+        Authorization: authorization,
+        Accept: 'application/json',
+      },
+    });
+    try {
+      await response.body?.cancel?.();
+    } catch {
+      // Ignore stream cancellation errors.
+    }
+
+    if (response.ok) {
+      return {
+        httpCode: 200,
+        result: {
+          status: 'PASS',
+          authenticated: true,
+          httpStatus: response.status,
+          mode: isProdHost ? (liveCheckoutReady ? 'live' : 'live_locked') : 'test',
+          liveCheckoutReady,
+          keyIdPrefix,
+          keyIdMetadata,
+          secretMetadata,
+          code: isProdHost ? 'razorpay_live_auth_verified' : 'razorpay_test_auth_verified',
+          message: isProdHost
+            ? liveCheckoutReady
+              ? 'Razorpay Live server API credentials authenticated cleanly (read-only check).'
+              : 'Razorpay Live server API credentials authenticated cleanly (read-only check). Live checkout remains locked until all approvals and webhook secret are verified.'
+            : 'Razorpay Test Mode server API credentials authenticated cleanly (read-only check).',
+          checkedAt,
+        },
+      };
+    }
+
+    if (response.status === 401) {
+      return {
+        httpCode: 502,
+        result: {
+          status: 'FAIL',
+          authenticated: false,
+          httpStatus: 401,
+          mode: isProdHost ? (liveCheckoutReady ? 'live' : 'live_locked') : 'test',
+          liveCheckoutReady,
+          keyIdPrefix,
+          keyIdMetadata,
+          secretMetadata,
+          code: 'razorpay_gateway_auth_failed',
+          message: 'Razorpay gateway rejected the server API credentials (upstream HTTP 401).',
+          checkedAt,
+        },
+      };
+    }
+
+    return {
+      httpCode: 502,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: response.status,
+        mode: isProdHost ? (liveCheckoutReady ? 'live' : 'live_locked') : 'test',
+        liveCheckoutReady,
+        keyIdPrefix,
+        keyIdMetadata,
+        secretMetadata,
+        code: 'razorpay_gateway_error',
+        message: `Razorpay API verification failed (upstream HTTP ${response.status}).`,
+        checkedAt,
+      },
+    };
+  } catch {
+    return {
+      httpCode: 502,
+      result: {
+        status: 'FAIL',
+        authenticated: false,
+        httpStatus: null,
+        mode: isProdHost ? (liveCheckoutReady ? 'live' : 'live_locked') : 'test',
+        liveCheckoutReady,
+        keyIdPrefix,
+        keyIdMetadata,
+        secretMetadata,
+        code: 'razorpay_network_error',
+        message: 'Unable to reach Razorpay API.',
+        checkedAt,
+      },
+    };
+  }
 }

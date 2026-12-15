@@ -37,6 +37,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   }));
 
   return json({
+    ok: true,
     addOns,
     notice: 'Add-ons are optional and billed as one-time charges unless stated otherwise.',
   });

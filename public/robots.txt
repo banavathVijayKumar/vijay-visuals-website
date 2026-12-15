@@ -1,6 +1,6 @@
-# VIJAY VISUALS — robots.txt (static fallback)
-# Dynamic edge function at /api/robots.txt also serves this content.
-# Static file serves as CDN-cacheable fallback.
+# VIJAY VISUALS - robots.txt (static fallback)
+# Dynamic edge function at /robots.txt is authoritative.
+# Static file is a CDN-cacheable fallback; keep both in sync.
 
 User-agent: *
 Allow: /
@@ -20,18 +20,21 @@ Allow: /refund
 Allow: /shipping
 
 # Application routes (noindex)
+Disallow: /api/
 Disallow: /builder
 Disallow: /demo-builder
 Disallow: /ai
 Disallow: /dashboards
 Disallow: /admin
 Disallow: /owner
+Disallow: /payments/
 Disallow: /proposal
 Disallow: /proposals
+Disallow: /sites/
 
 # Template sales and detail routes
 Allow: /template-sales
 Allow: /template-detail
 
 # Sitemap
-Sitemap: https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev/sitemap.xml
+Sitemap: https://vijay-visuals-site.pages.dev/sitemap.xml

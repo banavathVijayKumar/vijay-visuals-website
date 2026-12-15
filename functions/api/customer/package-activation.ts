@@ -5,14 +5,15 @@
 // to confirm the webhook has processed the payment and granted entitlement.
 // ============================================================================
 
+import { isTemplatePlanCode } from '../_planTiers';
 import { requireUser } from '../_auth';
 import { checkDurablePackageEntitlement } from '../_tenantAccess';
 import { CloudflareEnv, PagesContext, errorJson, json, sanitizeText } from '../_shared';
 import {
-  envValue,
+  buildRazorpayBasicAuthHeader,
   getRazorpayPreviewStatus,
   isRazorpayPreviewRequest,
-  constantTimeEqualHex,
+  isRazorpayProductionRequest,
 } from '../razorpay/_shared';
 
 interface ActivationRequest {
@@ -33,18 +34,21 @@ interface ActivationResponse {
 
 /**
  * Queries the Razorpay API for payment status by order ID. Returns the latest
- * payment object if one exists, otherwise null.
+ * payment object if one exists, otherwise null. Enforces strict Preview/Production
+ * host and mode boundaries.
  */
 async function fetchRazorpayPaymentStatus(
   env: CloudflareEnv,
+  request: Request,
   orderId: string
 ): Promise<{ id: string; status: string; amount: number; currency: string } | null> {
   const status = getRazorpayPreviewStatus(env);
-  if (!status.configured || status.mode !== 'test') return null;
+  const previewAllowed = isRazorpayPreviewRequest(env, request) && status.mode === 'test';
+  const productionAllowed = isRazorpayProductionRequest(env, request) && status.mode === 'live';
+  if (!status.configured || (!previewAllowed && !productionAllowed)) return null;
 
-  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
-  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
-  if (!keyId || !keySecret) return null;
+  const authorization = buildRazorpayBasicAuthHeader(env);
+  if (!authorization) return null;
 
   try {
     const response = await fetch(
@@ -52,7 +56,7 @@ async function fetchRazorpayPaymentStatus(
       {
         method: 'GET',
         headers: {
-          Authorization: 'Basic ' + btoa(`${keyId}:${keySecret}`),
+          Authorization: authorization,
           'Content-Type': 'application/json',
         },
       }
@@ -82,21 +86,22 @@ async function applyVerifiedPaymentEntitlement(
   ownerId: string,
   payment: {
     id: number;
-    website_id: string;
+    website_id: string | null;
     plan_code: string;
     plan_name: string;
     amount_inr: number;
     gst_amount_inr: number;
     currency: string;
     razorpay_order_id: string;
-    razorpay_payment_id: string;
+    razorpay_payment_id: string | null;
     purpose: string;
     billing_cycle: string;
+    notes_json?: string | null;
   },
   paymentId: string,
-  amountInr: number,
-  currency: string
-): Promise<{ entitlementApplied: boolean; activationStatus: string; status: string }> {
+  _amountInr: number,
+  _currency: string
+): Promise<{ entitlementApplied: boolean; activationStatus: string; status: string; websiteId?: string | null }> {
   const { env } = context;
   if (!env.DB) {
     return {
@@ -105,6 +110,13 @@ async function applyVerifiedPaymentEntitlement(
       status: 'Database binding is not configured.',
     };
   }
+
+  // Provision entitlement using the same path as the webhook
+  const {
+    ensureWebsiteForPaidTemplateOrder,
+    provisionPaidWebsitePackage,
+    isPaidOneTimeWebsitePackage,
+  } = await import('../payments/_websitePackageProvisioning');
 
   // Update ledger to 'paid' (idempotent)
   const update = await env.DB.prepare(
@@ -116,20 +128,32 @@ async function applyVerifiedPaymentEntitlement(
     .run();
   const entitlementApplied = Number(update?.meta?.changes || 0) > 0;
 
-  if (!entitlementApplied) {
+  let resolvedWebsiteId = String(payment.website_id || '').trim();
+  if (!resolvedWebsiteId && isTemplatePlanCode(payment.plan_code || '')) {
+    resolvedWebsiteId =
+      (await ensureWebsiteForPaidTemplateOrder(env, {
+        platformPaymentId: payment.id,
+        ownerId,
+        planCode: payment.plan_code || '',
+        planName: payment.plan_name,
+        orderId: payment.razorpay_order_id,
+        razorpayPaymentId: paymentId,
+        notesJson: payment.notes_json,
+        existingWebsiteId: payment.website_id,
+      })) || '';
+  }
+
+  if (!entitlementApplied && resolvedWebsiteId) {
     // Already paid by a concurrent webhook
-    const entitlement = await checkDurablePackageEntitlement(env, payment.website_id, ownerId);
+    const entitlement = await checkDurablePackageEntitlement(env, resolvedWebsiteId, ownerId);
     return {
       entitlementApplied: true,
       activationStatus: entitlement.canPublish ? 'active' : 'entitlement_pending',
       status: entitlement.canPublish ? 'Package is active and website is published.' : 'Entitlement exists but publishing is not yet enabled.',
+      websiteId: resolvedWebsiteId,
     };
   }
 
-  // Provision entitlement using the same path as the webhook
-  const { provisionPaidWebsitePackage, isPaidOneTimeWebsitePackage } = await import(
-    '../payments/_websitePackageProvisioning'
-  );
   const isOneTime = isPaidOneTimeWebsitePackage({
     entityType: 'platform_package',
     purpose: payment.purpose,
@@ -137,7 +161,7 @@ async function applyVerifiedPaymentEntitlement(
     planCode: payment.plan_code,
   });
 
-  if (isOneTime && payment.website_id) {
+  if (isOneTime && resolvedWebsiteId) {
     try {
       const provisionResult = await provisionPaidWebsitePackage(env, {
         entityType: 'platform_package',
@@ -145,7 +169,7 @@ async function applyVerifiedPaymentEntitlement(
         billingCycle: payment.billing_cycle,
         planCode: payment.plan_code,
         referenceId: payment.plan_code,
-        websiteId: payment.website_id,
+        websiteId: resolvedWebsiteId,
         ownerId,
         orderId: payment.razorpay_order_id,
         razorpayPaymentId: paymentId,
@@ -158,6 +182,7 @@ async function applyVerifiedPaymentEntitlement(
           entitlementApplied: true,
           activationStatus: 'active',
           status: 'Package is active and website is published.',
+          websiteId: resolvedWebsiteId,
         };
       }
     } catch {
@@ -169,6 +194,7 @@ async function applyVerifiedPaymentEntitlement(
     entitlementApplied: true,
     activationStatus: 'webhook_processing',
     status: 'Payment verified. Webhook is processing the package activation. Please retry in a few seconds.',
+    websiteId: resolvedWebsiteId || null,
   };
 }
 
@@ -195,19 +221,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   try {
-    // Find the payment ledger entry
+    // Find the payment ledger entry by order ID so pre-webhook created rows
+    // (where razorpay_payment_id is not yet populated) still resolve cleanly.
     const payment = await env.DB.prepare(
-      `SELECT id, website_id, plan_code, plan_name, status, signature_verified,
+      `SELECT id, website_id, owner_id, plan_code, plan_name, status, signature_verified,
               base_amount_inr, gst_amount_inr, amount_inr, receipt, paid_at, created_at,
-              razorpay_order_id, razorpay_payment_id, currency, purpose, billing_cycle
+              razorpay_order_id, razorpay_payment_id, currency, purpose, billing_cycle, notes_json
        FROM platform_payments
-       WHERE razorpay_order_id = ? AND razorpay_payment_id = ?
-       LIMIT 1`
+       WHERE razorpay_order_id = ?
+       ORDER BY id DESC LIMIT 1`
     )
-      .bind(razorpayOrderId, razorpayPaymentId)
+      .bind(razorpayOrderId)
       .first<{
         id: number;
-        website_id: string;
+        website_id: string | null;
+        owner_id: string;
         plan_code: string;
         plan_name: string;
         status: string;
@@ -219,10 +247,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         paid_at: string | null;
         created_at: string;
         razorpay_order_id: string;
-        razorpay_payment_id: string;
+        razorpay_payment_id: string | null;
         currency: string;
         purpose: string;
         billing_cycle: string;
+        notes_json: string | null;
       }>();
 
     if (!payment) {
@@ -235,16 +264,22 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       });
     }
 
-    // Check if the user owns this website
-    const ownership = await env.DB.prepare(
-      `SELECT 1 FROM customer_website_publications
-       WHERE website_id = ? AND (owner_id = ? OR owner_id = ?)
-       LIMIT 1`
-    )
-      .bind(payment.website_id, auth.user.id, auth.user.authSubject)
-      .first();
+    // Check if the user owns this website (or the pre-website payment row itself)
+    let isOwner =
+      Boolean(payment.owner_id) &&
+      (payment.owner_id === auth.user.id || payment.owner_id === auth.user.authSubject);
+    if (payment.website_id) {
+      const ownership = await env.DB.prepare(
+        `SELECT 1 FROM customer_website_publications
+         WHERE website_id = ? AND (owner_id = ? OR owner_id = ?)
+         LIMIT 1`
+      )
+        .bind(payment.website_id, auth.user.id, auth.user.authSubject)
+        .first();
+      isOwner = Boolean(ownership);
+    }
 
-    if (!ownership) {
+    if (!isOwner) {
       return json({
         ok: true,
         activated: false,
@@ -255,6 +290,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       });
     }
 
+    if (payment.razorpay_payment_id && payment.razorpay_payment_id !== razorpayPaymentId) {
+      return json({
+        ok: true,
+        activated: false,
+        alreadyActive: false,
+        activationStatus: 'payment_mismatch',
+        status: 'Razorpay payment ID does not match the recorded order.',
+      });
+    }
+
     // Check if payment is verified (signature verified via verify endpoint)
     const signatureVerified = payment.signature_verified === 1;
     const paymentStatus = String(payment.status || '').toLowerCase();
@@ -262,13 +307,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     // Case 1: Already paid and entitlement active
     if (isPaid && signatureVerified) {
-      const entitlement = await checkDurablePackageEntitlement(env, payment.website_id, auth.user.id);
-      if (entitlement.hasActiveSubscription && entitlement.canPublish) {
+      const targetWebsiteId = String(payment.website_id || '').trim();
+      const entitlement = targetWebsiteId
+        ? await checkDurablePackageEntitlement(env, targetWebsiteId, auth.user.id)
+        : { hasActiveSubscription: false, canPublish: false };
+      if (targetWebsiteId && entitlement.hasActiveSubscription && entitlement.canPublish) {
         const website = await env.DB.prepare(
           `SELECT public_slug, business_name FROM customer_website_publications
            WHERE website_id = ? LIMIT 1`
         )
-          .bind(payment.website_id)
+          .bind(targetWebsiteId)
           .first<{ public_slug: string; business_name: string }>();
         const appBaseUrl = String(env.APP_BASE_URL || '').trim() || new URL(request.url).origin;
         const websiteUrl = website ? `${appBaseUrl}/${website.public_slug}` : '';
@@ -277,7 +325,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           activated: true,
           alreadyActive: true,
           activationStatus: 'active',
-          websiteId: payment.website_id,
+          websiteId: targetWebsiteId,
           publicSlug: website?.public_slug || null,
           websiteUrl,
           status: 'Package is active and website is published.',
@@ -306,27 +354,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     // Case 2: Signature verified but ledger still 'created' — webhook may have been missed.
     // Query Razorpay API directly to confirm payment capture before marking paid.
     if (signatureVerified && !isPaid) {
-      const razorpayPayment = await fetchRazorpayPaymentStatus(env, payment.razorpay_order_id);
+      const razorpayPayment = await fetchRazorpayPaymentStatus(env, request, payment.razorpay_order_id);
       if (razorpayPayment && razorpayPayment.status === 'captured') {
-        const result = await applyVerifiedPaymentEntitlement(context, auth.user.id, payment as {
-          id: number;
-          website_id: string;
-          plan_code: string;
-          plan_name: string;
-          amount_inr: number;
-          gst_amount_inr: number;
-          currency: string;
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          purpose: string;
-          billing_cycle: string;
-        }, razorpayPayment.id, razorpayPayment.amount, razorpayPayment.currency);
-        if (result.entitlementApplied && result.activationStatus === 'active') {
+        const result = await applyVerifiedPaymentEntitlement(context, auth.user.id, payment, razorpayPayment.id, razorpayPayment.amount, razorpayPayment.currency);
+        const resolvedWebsiteId = result.websiteId || payment.website_id;
+        if (result.entitlementApplied && result.activationStatus === 'active' && resolvedWebsiteId) {
           const website = await env.DB.prepare(
             `SELECT public_slug, business_name FROM customer_website_publications
              WHERE website_id = ? LIMIT 1`
           )
-            .bind(payment.website_id)
+            .bind(resolvedWebsiteId)
             .first<{ public_slug: string; business_name: string }>();
           const appBaseUrl = String(env.APP_BASE_URL || '').trim() || new URL(request.url).origin;
           const websiteUrl = website ? `${appBaseUrl}/${website.public_slug}` : '';
@@ -335,7 +372,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             activated: true,
             alreadyActive: false,
             activationStatus: 'active',
-            websiteId: payment.website_id,
+            websiteId: resolvedWebsiteId,
             publicSlug: website?.public_slug || null,
             websiteUrl,
             status: 'Payment verified and entitlement activated via server-side retry.',
@@ -346,7 +383,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           activated: false,
           alreadyActive: false,
           activationStatus: result.activationStatus,
-          websiteId: payment.website_id,
+          websiteId: resolvedWebsiteId,
           status: result.status,
         });
       }
