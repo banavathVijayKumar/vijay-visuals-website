@@ -18,6 +18,7 @@ import {
   CreditCard,
   Database,
   Globe2,
+  Lock,
   LockKeyhole,
   Mail,
   Monitor,
@@ -35,12 +36,27 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { canAccessBusinessOwnerDashboard } from '../lib/dashboardAccess';
+import {
+  isPreviewLikeHost,
+  RazorpayPreviewAuthResult,
+  verifyRazorpayPreviewAuthConnection,
+} from '../lib/razorpayPreviewClient';
 import { useAuth } from '../hooks/useAuth';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 import { OwnerTemplatePricing } from './OwnerTemplatePricing';
 import { OwnerTemplateDemos } from './OwnerTemplateDemos';
 import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 import { SpecialCustomersPanel } from './SpecialCustomersPanel';
+
+function formatBoolOrUnavailable(value: boolean | undefined): string {
+  if (value === undefined) return 'Unavailable';
+  return value ? 'Yes' : 'No';
+}
+
+function formatNumOrUnavailable(value: number | undefined): string {
+  if (value === undefined) return 'Unavailable';
+  return String(value);
+}
 
 const OWNER_EMAIL = 'vk66278@gmail.com';
 
@@ -336,6 +352,9 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
   const [module, setModule] = useState<ModuleKey>('overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [razorpayVerifyBusy, setRazorpayVerifyBusy] = useState(false);
+  const [razorpayVerifyResult, setRazorpayVerifyResult] = useState<RazorpayPreviewAuthResult | null>(null);
+  const [razorpayVerifyError, setRazorpayVerifyError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!hasAccess) return;
@@ -353,6 +372,28 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
       setBusy(false);
     }
   }, [hasAccess, onNotify]);
+
+  const handleVerifyRazorpayTestConnection = useCallback(async () => {
+    if (!hasAccess || razorpayVerifyBusy) return;
+    setRazorpayVerifyBusy(true);
+    setRazorpayVerifyError(null);
+    setRazorpayVerifyResult(null);
+    try {
+      const result = await verifyRazorpayPreviewAuthConnection();
+      setRazorpayVerifyResult(result);
+      onNotify(
+        `Razorpay Test verification ${result.status} (HTTP ${result.httpStatus ?? 'N/A'})`,
+        result.status === 'PASS' ? 'success' : 'error'
+      );
+    } catch (err: any) {
+      const message = String(err?.message || 'Unable to verify Razorpay Test connection.');
+      setRazorpayVerifyError(message);
+      setRazorpayVerifyResult(null);
+      onNotify(message, 'error');
+    } finally {
+      setRazorpayVerifyBusy(false);
+    }
+  }, [hasAccess, razorpayVerifyBusy, onNotify]);
 
   useEffect(() => {
     void load();
@@ -437,6 +478,189 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
           Refresh
         </button>
       </header>
+
+      {isPreviewLikeHost() && hasAccess && (
+        <section
+          aria-label="Razorpay Test Connection Check"
+          className="mb-6 rounded-2xl border border-[#D4AF37]/30 bg-[#0D0D14]/95 p-4 sm:p-5 shadow-[0_18px_60px_rgba(0,0,0,0.35)]"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
+                Preview-Only Diagnostics · Read-Only
+              </p>
+              <h2 className="mt-1 text-sm font-semibold text-white">
+                Razorpay Test Mode Credential Check
+              </h2>
+              <p className="mt-0.5 text-xs text-[#9E9EB2]">
+                Runs read-only <code>GET /api/razorpay/verify-auth</code> using your authenticated Owner
+                session. Creates zero orders, payments, refunds, or D1 records.
+              </p>
+              <p className="mt-2 text-xs text-[#A5A5B8]">
+                Preview Test Mode only. No payment will be made.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleVerifyRazorpayTestConnection()}
+              disabled={razorpayVerifyBusy}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-60"
+            >
+              <Lock className="h-4 w-4" />
+              {razorpayVerifyBusy ? 'Verifying…' : 'Verify Razorpay Test Connection'}
+            </button>
+          </div>
+
+          {razorpayVerifyError ? (
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+            >
+              {razorpayVerifyError}
+            </div>
+          ) : null}
+
+          {razorpayVerifyResult ? (
+            <div
+              role="status"
+              className="mt-3 grid grid-cols-2 gap-3 rounded-xl border border-[#242433] bg-[#08080C] p-3 text-xs sm:grid-cols-5"
+            >
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Result</p>
+                <p
+                  className={`mt-1 font-bold ${
+                    razorpayVerifyResult.status === 'PASS' ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {razorpayVerifyResult.status}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">HTTP Status</p>
+                <p className="font-mono-tabular mt-1 text-white">
+                  {razorpayVerifyResult.httpStatus !== null
+                    ? `HTTP ${razorpayVerifyResult.httpStatus}`
+                    : 'N/A'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Test Mode</p>
+                <p className="mt-1 text-white">
+                  {razorpayVerifyResult.testMode ? 'Confirmed (test)' : `No (${razorpayVerifyResult.mode})`}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key Prefix</p>
+                <p className="font-mono-tabular mt-1 text-white">
+                  {razorpayVerifyResult.keyIdPrefix || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID Configured</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.keyIdMetadata?.configured)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID Length</p>
+                <p className="mt-1 font-mono-tabular text-white">
+                  {formatNumOrUnavailable(razorpayVerifyResult.keyIdMetadata?.length)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID Normalized Length</p>
+                <p className="mt-1 font-mono-tabular text-white">
+                  {formatNumOrUnavailable(razorpayVerifyResult.keyIdMetadata?.normalizedLength)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID matches expected test ID</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.keyIdMetadata?.matchesExpectedTestKeyId)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID has whitespace</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.keyIdMetadata?.hasWhitespace)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID has quotes</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.keyIdMetadata?.hasQuotes)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Key ID has equals sign</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.keyIdMetadata?.hasEquals)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret Configured</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.configured)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret Length</p>
+                <p className="mt-1 font-mono-tabular text-white">
+                  {formatNumOrUnavailable(razorpayVerifyResult.secretMetadata?.length)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret Normalized Length</p>
+                <p className="mt-1 font-mono-tabular text-white">
+                  {formatNumOrUnavailable(razorpayVerifyResult.secretMetadata?.normalizedLength)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret alphanumeric-only</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.alphanumericOnly)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret has whitespace</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.hasWhitespace)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret has quotes</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.hasQuotes)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret has equals sign</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.hasEquals)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret equals Key ID</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.equalsConfiguredKeyId)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Secret starts with rzp_ Prefix</p>
+                <p className="mt-1 text-white">
+                  {formatBoolOrUnavailable(razorpayVerifyResult.secretMetadata?.startsWithRzpPrefix)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[#77778A]">Checked At</p>
+                <p className="font-mono-tabular mt-1 text-[#B8B8C8]">
+                  {razorpayVerifyResult.checkedAt}
+                </p>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      )}
 
       {error ? (
         <div className="mb-6 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
@@ -955,7 +1179,7 @@ const RegistrationMetricsPanel: React.FC<RegistrationMetricsPanelProps> = ({ onN
           >
             <option value={1}>Last 1 hour</option>
             <option value={6}>Last 6 hours</option>
-            <option value={24}>Last 24 hours</option>
+            <option value={24}>Last 24h</option>
             <option value={72}>Last 3 days</option>
             <option value={168}>Last 7 days</option>
           </select>

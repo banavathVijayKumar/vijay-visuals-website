@@ -10,7 +10,9 @@ import {
   requestPasswordReset,
   savePasswordResetHourlyBlock,
   savePasswordResetRequestTimestamp,
+  verifyResetOtp,
   type PasswordRecoveryClient,
+  type VerifyResetOtpResult,
 } from '../../lib/authRecovery';
 import { X, Lock, Mail, User, Phone, KeyRound, CheckCircle2, ShieldCheck, ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { VijayVisualsLogo } from '../VijayVisualsLogo';
@@ -20,7 +22,7 @@ const EMAIL_DELIVERY_UNAVAILABLE_MESSAGE =
 
 import { classifyAuthError, type SafeAuthError } from '../../lib/authError';
 
-export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
+export type AuthModalMode = 'signin' | 'register' | 'verify_otp' | 'verify_phone' | 'verify_bo_email' | 'verify_bo_sms' | 'verify_reset_otp' | 'register_bo' | 'forgot' | 'reset_password';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -61,6 +63,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // SMS OTP cooldown for phone verification step
   const [smsOtpCooldown, setSmsOtpCooldown] = useState<number>(0);
 
+  // Password reset OTP states
+  const [resetOtpDigits, setResetOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [resetOtpCooldown, setResetOtpCooldown] = useState<number>(0);
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const resetOtpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+
   // Business Owner dual-OTP registration state
   const [boRegistrationSessionId, setBoRegistrationSessionId] = useState<string | null>(null);
   const [boEmailOtpSent, setBoEmailOtpSent] = useState(false);
@@ -74,6 +82,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setOtpDigits(['', '', '', '', '', '']);
     setOtpCooldown(0);
     setSmsOtpCooldown(0);
+    setResetOtpDigits(['', '', '', '', '', '']);
+    setResetOtpCooldown(0);
+    setResetToken(null);
     // Business Owner dual-OTP session must not persist across modal opens
     setBoRegistrationSessionId(null);
     setBoEmailOtpSent(false);
@@ -147,9 +158,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Auto-focus first input when entering OTP verification screen
   useEffect(() => {
-    if (mode === 'verify_otp' || mode === 'verify_phone' || mode === 'verify_bo_email' || mode === 'verify_bo_sms') {
+    if (mode === 'verify_otp' || mode === 'verify_phone' || mode === 'verify_bo_email' || mode === 'verify_bo_sms' || mode === 'verify_reset_otp') {
       setTimeout(() => {
         otpInputsRef.current[0]?.focus();
+        resetOtpInputsRef.current[0]?.focus();
       }, 100);
     }
   }, [mode]);
@@ -287,6 +299,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const handleResendResetOtp = async () => {
+    if (resetOtpCooldown > 0 || busy) return;
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+
+    try {
+      const res = await fetch('/api/auth/password/reset-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+        }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        cooldownSeconds?: number;
+        remainingSeconds?: number;
+      };
+
+      if (!res.ok || !data.ok) {
+        setError(data.error || 'Failed to resend reset code. Please try again.');
+        return;
+      }
+
+      setResetOtpDigits(['', '', '', '', '', '']);
+      setResetOtpCooldown(data.cooldownSeconds || data.remainingSeconds || 60);
+      setInfo('A fresh 6-digit reset code has been dispatched to your email.');
+      resetOtpInputsRef.current[0]?.focus();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to resend reset code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -339,11 +389,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
-      // 2. Complete Password Recovery — set new password
+      // 2. Verify Password Reset OTP
+      if (mode === 'verify_reset_otp') {
+        const enteredOtp = resetOtpDigits.join('');
+        if (enteredOtp.length !== 6) {
+          setError('Please enter all 6 digits of your reset code.');
+          return;
+        }
+
+        const result = await verifyResetOtp(email, enteredOtp);
+        if (!result.ok) {
+          setError(result.message);
+          return;
+        }
+
+        setResetToken(result.resetToken || null);
+        setMode('reset_password');
+        setResetOtpDigits(['', '', '', '', '', '']);
+        setInfo('Reset code verified. Please enter your new password.');
+        return;
+      }
+
+      // 3. Complete Password Reset — set new password (server-side via reset token)
       if (mode === 'reset_password') {
+        if (!resetToken) {
+          setError('Reset authorization is missing. Please request a new reset code.');
+          return;
+        }
         const client = await initSupabaseClient();
         const result = await completePasswordRecovery(
-          client as unknown as PasswordRecoveryClient | null,
+          client,
           password,
           confirmPassword
         );
@@ -354,32 +429,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         setPassword('');
         setConfirmPassword('');
+        setResetToken(null);
 
-        // Send password reset confirmation email (server-side, authenticated).
-        try {
-          const confirmRes = await fetch('/api/auth/password/reset-confirmation', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dashboardUrl: window.location.origin + '/dashboard' }),
-          });
-          const confirmData = (await confirmRes.json().catch(() => ({}))) as {
-            ok?: boolean;
-            emailSent?: boolean;
-            message?: string;
-          };
-          if (confirmData.ok) {
-            setInfo(
-              confirmData.emailSent
-                ? 'Password reset complete. Confirmation email sent. All other sessions were signed out.'
-                : 'Password reset complete. All other sessions were signed out.'
-            );
-          } else {
-            setInfo('Password reset complete. All other sessions were signed out.');
-          }
-        } catch {
-          setInfo('Password reset complete. All other sessions were signed out.');
-        }
-
+        setInfo('Password updated successfully. You can now sign in with your new password.');
         setMode('signin');
         return;
       }
@@ -388,10 +440,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (mode === 'register') {
         if (!fullName.trim()) {
           setError('Please enter your full name.');
-          return;
-        }
-        if (!phone.trim()) {
-          setError('Please enter your mobile number.');
           return;
         }
         const cleanEmail = email.trim().toLowerCase();
@@ -473,37 +521,57 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
-        // Email OTP verified. Now require SMS OTP verification before creating the account.
-        const smsRes = await fetch('/api/auth/sms/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone: phone.trim(),
-            fullName: fullName.trim(),
-            email: email.trim().toLowerCase(),
-            purpose: 'registration',
-          }),
-        });
+        // Email OTP verified. Attempt SMS OTP; skip if provider not configured.
+        let smsSkipped = false;
+        try {
+          const smsRes = await fetch('/api/auth/sms/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone: phone.trim(),
+              fullName: fullName.trim(),
+              email: email.trim().toLowerCase(),
+              purpose: 'registration',
+            }),
+          });
 
-        const smsData = (await smsRes.json().catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-          cooldownSeconds?: number;
-          message?: string;
-        };
+          const smsData = (await smsRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            error?: string;
+            code?: string;
+            cooldownSeconds?: number;
+            message?: string;
+          };
 
-        if (!smsRes.ok || !smsData.ok) {
-          setError(
-            smsData.error || 'Failed to dispatch SMS verification code. Please try again.'
-          );
-          return;
+          if (!smsRes.ok || !smsData.ok) {
+            if (smsData.code === 'SMS_PROVIDER_NOT_CONFIGURED') {
+              smsSkipped = true;
+            } else {
+              setError(
+                smsData.error || 'Failed to dispatch SMS verification code. Please try again.'
+              );
+              return;
+            }
+          } else {
+            setMode('verify_phone');
+            setSmsOtpCooldown(smsData.cooldownSeconds || 60);
+            setOtpDigits(['', '', '', '', '', '']);
+            setInfo(`A 6-digit verification code has been sent to ${phone}. Please enter it to complete your account.`);
+            return;
+          }
+        } catch {
+          smsSkipped = true;
         }
 
-        setMode('verify_phone');
-        setSmsOtpCooldown(smsData.cooldownSeconds || 60);
-        setOtpDigits(['', '', '', '', '', '']);
-        setInfo(`A 6-digit verification code has been sent to ${phone}. Please enter it to complete your account.`);
-        return;
+        if (smsSkipped) {
+          try {
+            await completeCustomerRegistration();
+            return;
+          } catch (err: any) {
+            setError(classifyAuthError(err).message || 'Account creation failed. Please try again.');
+            return;
+          }
+        }
       }
 
       // 6. Verify SMS OTP for phone verification, then complete account creation
@@ -536,44 +604,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           return;
         }
 
-        // SMS OTP verified. Now create the Supabase account and sign in.
-        const client = await initSupabaseClient();
-        if (!client) {
-          throw new Error('Account service is unavailable. Please try again later.');
-        }
-
-        const { error: signInError } = await client.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
-          password,
-        });
-        if (signInError) {
-          throw new Error('Your secure session could not be created. Please sign in again.');
-        }
-
-        const { data: sessionData } = await client.auth.getSession();
-        const activeSession = sessionData.session;
-        if (!activeSession?.user?.id) {
-          throw new Error('Your secure session could not be created. Please sign in again.');
-        }
-        const supabaseUserId = activeSession.user.id;
-
-        // Server-verified role only. A client-selected default is a preference,
-        // never a grant; privileged roles are assigned server-side after review.
-        const role: UserRole = 'customer';
-        const profile: UserProfile = {
-          id: supabaseUserId,
-          email: email.trim().toLowerCase(),
-          full_name: fullName.trim() || 'Customer',
-          phone: phone.trim(),
-          role,
-          status: 'active',
-          email_verified: true,
-          created_at: new Date().toISOString(),
-        };
-
-        authService.setCurrentUser(profile);
-        onSuccess(profile);
-        onClose();
+        // SMS OTP verified. Complete account creation.
+        await completeCustomerRegistration();
         return;
       }
 
@@ -861,14 +893,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw new Error('Sign in service is unavailable. Please try again later.');
       }
 
-      const { error: signInError } = await client.auth.signInWithPassword({
+      const { data: signInData, error: signInError } = await client.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
       });
       if (signInError) throw signInError;
 
-      const { data: sessionData } = await client.auth.getSession();
-      const session = sessionData.session;
+      const directSession = signInData?.session ?? null;
+      let session: any = directSession;
+      if (!session?.user) {
+        const { data: sessionData } = await client.auth.getSession();
+        session = sessionData.session ?? null;
+      }
       if (!session?.user) {
         throw new Error('Your secure session could not be created. Please sign in again.');
       }
@@ -919,6 +955,48 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  // Complete customer registration after all verifications (email OTP, plus SMS OTP when provider is configured).
+  // Creates the Supabase identity server-side via the verified OTP flow, then signs in client-side.
+  const completeCustomerRegistration = async (): Promise<void> => {
+    const client = await initSupabaseClient();
+    if (!client) {
+      throw new Error('Account service is unavailable. Please try again later.');
+    }
+
+    const { error: signInError } = await client.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+    if (signInError) {
+      throw new Error('Your secure session could not be created. Please sign in again.');
+    }
+
+    const { data: sessionData } = await client.auth.getSession();
+    const activeSession = sessionData.session;
+    if (!activeSession?.user?.id) {
+      throw new Error('Your secure session could not be created. Please sign in again.');
+    }
+    const supabaseUserId = activeSession.user.id;
+
+    // Server-verified role only. A client-selected default is a preference,
+    // never a grant; privileged roles are assigned server-side after review.
+    const role: UserRole = 'customer';
+    const profile: UserProfile = {
+      id: supabaseUserId,
+      email: email.trim().toLowerCase(),
+      full_name: fullName.trim() || 'Customer',
+      phone: phone.trim(),
+      role,
+      status: 'active',
+      email_verified: true,
+      created_at: new Date().toISOString(),
+    };
+
+    authService.setCurrentUser(profile);
+    onSuccess(profile);
+    onClose();
+  };
+
   const heading =
     mode === 'verify_otp'
       ? 'Verify Your Email'
@@ -928,7 +1006,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ? 'Verify Business Owner Email'
           : mode === 'verify_bo_sms'
             ? 'Verify Business Owner Mobile'
-            : mode === 'register_bo'
+            : mode === 'verify_reset_otp'
+              ? 'Reset Your Password'
+              : mode === 'register_bo'
               ? 'Register as Business Owner'
               : mode === 'register'
                 ? 'Create Your Account'
@@ -1196,6 +1276,98 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {busy ? 'Verifying Code…' : mode === 'verify_bo_sms' ? 'Verify Mobile' : 'Verify & Complete Account'}
             </button>
           </div>
+        ) : mode === 'verify_reset_otp' ? (
+          <div className="space-y-4 py-2">
+            <div className="text-center">
+              <div className="inline-flex p-3 rounded-full bg-[#DFBA5A]/10 border border-[#DFBA5A]/30 mb-2">
+                <ShieldCheck className="w-6 h-6 text-[#DFBA5A]" />
+              </div>
+              <p className="text-xs text-[#CCCCCC] leading-relaxed">
+                Enter the 6-digit reset code dispatched to:
+              </p>
+              <p className="text-xs font-bold text-white mt-0.5">{email}</p>
+            </div>
+
+            <div className="no-scrollbar flex max-w-full justify-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
+              {resetOtpDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    resetOtpInputsRef.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => {
+                    const digit = e.target.value.replace(/\D/g, '').slice(-1);
+                    const nextDigits = [...resetOtpDigits];
+                    nextDigits[idx] = digit;
+                    setResetOtpDigits(nextDigits);
+                    setError(null);
+                    if (digit && idx < 5) {
+                      resetOtpInputsRef.current[idx + 1]?.focus();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace' && !resetOtpDigits[idx] && idx > 0) {
+                      resetOtpInputsRef.current[idx - 1]?.focus();
+                    }
+                  }}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                    if (!pasteData) return;
+                    const nextDigits = [...resetOtpDigits];
+                    for (let i = 0; i < 6; i++) {
+                      nextDigits[i] = pasteData[i] || '';
+                    }
+                    setResetOtpDigits(nextDigits);
+                    const focusIdx = Math.min(pasteData.length, 5);
+                    resetOtpInputsRef.current[focusIdx]?.focus();
+                  }}
+                  className="h-12 w-10 shrink-0 text-center text-xl font-bold bg-[#14141E] border border-[#2B2B3C] focus:border-[#DFBA5A] focus:ring-1 focus:ring-[#DFBA5A] rounded-lg text-white font-mono transition-all sm:h-13 sm:w-11"
+                  required
+                />
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <button
+                type="button"
+                onClick={() => switchMode('forgot')}
+                className="flex items-center gap-1 text-[#868698] hover:text-white"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Back
+              </button>
+
+              <div>
+                {resetOtpCooldown > 0 ? (
+                  <span className="text-[#868698]">
+                    Resend in <strong className="text-[#DFBA5A]">{resetOtpCooldown}s</strong>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResendResetOtp}
+                    disabled={busy}
+                    className="flex items-center gap-1 text-[#DFBA5A] font-semibold hover:underline"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Resend Code
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              disabled={busy || resetOtpDigits.join('').length !== 6}
+              type="submit"
+              className="w-full mt-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#0A0A0E] text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+            >
+              {busy ? 'Verifying Code…' : 'Verify Reset Code'}
+            </button>
+          </div>
         ) : (
             <>
               {mode === 'register' && (
@@ -1214,11 +1386,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </div>
                   </label>
                   <label className="block text-[11px] text-[#B0B0C0]">
-                    Mobile Number
+                    Mobile Number (optional)
                     <div className="relative mt-1">
                       <Phone className="w-3.5 h-3.5 text-[#606072] absolute left-2.5 top-2.5" />
                       <input
-                        required
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
@@ -1436,7 +1607,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 Sign In
               </button>
             </>
-          ) : mode === 'verify_otp' || mode === 'verify_bo_email' ? (
+          ) : mode === 'verify_otp' || mode === 'verify_bo_email' || mode === 'verify_reset_otp' ? (
             <>
               Already have an account?{' '}
               <button

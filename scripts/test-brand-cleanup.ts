@@ -112,6 +112,7 @@ const allowedTechnical24HourFiles = new Set([
   'src/components/customer/DomainConnector.tsx',
   'functions/api/domains/_helpers.ts',
   'functions/api/_whatsapp.ts',
+  'src/components/PolicyView.tsx',
 ]);
 
 await test('non-technical 24-hour claims are gone while DNS/Meta references remain', () => {

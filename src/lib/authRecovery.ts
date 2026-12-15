@@ -362,4 +362,120 @@ export async function completePasswordRecovery(
   } catch {
     return { ok: false, code: 'PROVIDER_ERROR', message: PASSWORD_UPDATE_FAILED_MESSAGE };
   }
+};
+
+export interface VerifyResetOtpResult {
+  ok: boolean;
+  code: 'SUCCESS' | 'INVALID_OTP' | 'MAX_ATTEMPTS_EXCEEDED' | 'OTP_EXPIRED' | 'OTP_NO_LONGER_VALID' | 'PROVIDER_ERROR' | 'NO_CLIENT';
+  message: string;
+  resetToken?: string;
+  remainingAttempts?: number;
+}
+
+const OTP_INVALID_MESSAGE = 'Invalid or expired reset code. Please request a new code.';
+
+/**
+ * Verifies a 6-digit password reset OTP via /api/auth/password/reset-verify.
+ * Returns a reset token on success for use with completePasswordReset.
+ */
+export async function verifyResetOtp(
+  email: unknown,
+  otp: unknown,
+  fetchImpl: PasswordResetFetch = (input, init) => fetch(input, init)
+): Promise<VerifyResetOtpResult> {
+  const cleanEmail = normalizeEmail(email);
+  if (!isValidEmail(cleanEmail)) {
+    return { ok: false, code: 'INVALID_OTP', message: PASSWORD_RESET_INVALID_EMAIL_MESSAGE };
+  }
+  const rawOtp = String(otp || '').trim();
+  if (!/^\d{6}$/.test(rawOtp)) {
+    return { ok: false, code: 'INVALID_OTP', message: 'Reset code must be exactly 6 digits.' };
+  }
+
+  try {
+    const response = await fetchImpl('/api/auth/password/reset-verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, otp: rawOtp }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      code?: string;
+      message?: string;
+      resetToken?: string;
+      remainingAttempts?: number;
+    };
+
+    if (response.ok && payload.ok && payload.resetToken) {
+      return {
+        ok: true,
+        code: 'SUCCESS',
+        message: payload.message || 'Reset code verified.',
+        resetToken: payload.resetToken,
+      };
+    }
+
+    return {
+      ok: false,
+      code: (payload.code as VerifyResetOtpResult['code']) || 'PROVIDER_ERROR',
+      message: payload.message || OTP_INVALID_MESSAGE,
+      remainingAttempts: payload.remainingAttempts,
+    };
+  } catch {
+    return { ok: false, code: 'PROVIDER_ERROR', message: 'Reset verification is temporarily unavailable.' };
+  }
+}
+
+export interface CompletePasswordResetResult {
+  ok: boolean;
+  code: 'SUCCESS' | 'PROVIDER_ERROR' | 'INVALID_RESET_TOKEN' | 'NO_CLIENT';
+  message: string;
+}
+
+/**
+ * Completes a password reset via /api/auth/password/reset-complete.
+ * Requires a valid resetToken from verifyResetOtp.
+ */
+export async function completePasswordReset(
+  email: unknown,
+  resetToken: unknown,
+  password: unknown,
+  confirmPassword: unknown,
+  fetchImpl: PasswordResetFetch = (input, init) => fetch(input, init)
+): Promise<CompletePasswordResetResult> {
+  const cleanEmail = normalizeEmail(email);
+  if (!isValidEmail(cleanEmail)) {
+    return { ok: false, code: 'INVALID_RESET_TOKEN', message: PASSWORD_RESET_INVALID_EMAIL_MESSAGE };
+  }
+  const token = String(resetToken || '').trim();
+  if (!token) {
+    return { ok: false, code: 'INVALID_RESET_TOKEN', message: 'Reset authorization is missing.' };
+  }
+  const pwd = String(password || '');
+  if (pwd.length < 6 || pwd.length > 128) {
+    return { ok: false, code: 'INVALID_RESET_TOKEN', message: PASSWORD_UPDATE_INVALID_PASSWORD_MESSAGE };
+  }
+  if (pwd !== String(confirmPassword || '')) {
+    return { ok: false, code: 'INVALID_RESET_TOKEN', message: PASSWORD_UPDATE_MISMATCH_MESSAGE };
+  }
+
+  try {
+    const response = await fetchImpl('/api/auth/password/reset-complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, resetToken: token, password: pwd }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+    };
+
+    if (response.ok && payload.ok) {
+      return { ok: true, code: 'SUCCESS', message: payload.message || PASSWORD_UPDATE_SUCCESS_MESSAGE };
+    }
+
+    return { ok: false, code: 'PROVIDER_ERROR', message: payload.message || PASSWORD_UPDATE_FAILED_MESSAGE };
+  } catch {
+    return { ok: false, code: 'PROVIDER_ERROR', message: PASSWORD_UPDATE_FAILED_MESSAGE };
+  }
 }
