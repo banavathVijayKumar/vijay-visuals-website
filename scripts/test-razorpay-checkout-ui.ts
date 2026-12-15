@@ -432,6 +432,8 @@ async function main(): Promise<void> {
     assert.ok(componentSource.includes('Payment signature verified. Entitlement is still pending'));
     assert.ok(componentSource.includes('does not'));
     assert.ok(componentSource.includes('verified server webhook'));
+    assert.ok(componentSource.includes('prepareRazorpayCheckout('), 'Checkout UI supports host-aware Live and Test checkout');
+    assert.ok(componentSource.includes('fetchRazorpayCheckoutConfig()'), 'Checkout UI verifies host-specific server config');
     assert.ok(!componentSource.includes('Payment successful'));
     assert.ok(!componentSource.includes('package activated'));
   });

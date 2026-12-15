@@ -201,7 +201,7 @@ export function isRazorpayProductionRequest(env: CloudflareEnv, request: Request
   if (branch === RAZORPAY_PREVIEW_BRANCH) return false;
   if (hostname === PRODUCTION_HOST) return true;
   return (
-    (branch === 'master' || branch === 'main') &&
+    (branch === 'master' || branch === 'main' || branch === 'release/vijay-visuals-37-template-20261205') &&
     hostname.endsWith('.pages.dev') &&
     hostname !== RAZORPAY_PREVIEW_HOST
   );
@@ -273,7 +273,8 @@ export function getRazorpayPreviewStatus(env: CloudflareEnv): RazorpayPreviewSta
       mode: 'live_locked',
       keyIdPrefix: 'rzp_live_',
       webhookConfigured,
-      message: 'Live Razorpay keys are blocked. Preview supports rzp_test_ keys only.',
+      message:
+        'Live Razorpay keys detected, but Live Mode remains locked until Owner refund policy, Razorpay verification, Live authorization, and webhook secret are confirmed.',
     };
   }
 

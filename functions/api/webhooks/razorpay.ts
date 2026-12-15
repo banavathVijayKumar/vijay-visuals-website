@@ -494,30 +494,53 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       }
     }
   } else if (eventType === 'payment.failed' && orderId && ledger) {
-    await context.env.DB.prepare(
+    const failRes = await context.env.DB.prepare(
       `UPDATE platform_payments
        SET status = 'failed', updated_at = datetime('now')
        WHERE razorpay_order_id = ? AND status = 'created'`
     )
       .bind(orderId)
       .run();
+    if (changesOf(failRes) > 0 && ledger.owner_id) {
+      await writeAuditLog(context.env, {
+        actorId: ledger.owner_id,
+        actorRole: 'system',
+        action: 'razorpay_webhook_payment_failed',
+        targetType: 'platform_payments',
+        targetId: String(ledger.id),
+        details: { eventId, orderId, paymentId, mode: status.mode },
+      });
+    }
   } else if (eventType.startsWith('refund.') && ledger) {
+    let refundUpdated = false;
     if (orderId) {
-      await context.env.DB.prepare(
+      const refRes = await context.env.DB.prepare(
         `UPDATE platform_payments
          SET status = 'refunded', updated_at = datetime('now')
          WHERE razorpay_order_id = ? AND status = 'paid'`
       )
         .bind(orderId)
         .run();
+      refundUpdated = changesOf(refRes) > 0;
     } else if (paymentId) {
-      await context.env.DB.prepare(
+      const refRes = await context.env.DB.prepare(
         `UPDATE platform_payments
          SET status = 'refunded', updated_at = datetime('now')
          WHERE razorpay_payment_id = ? AND status = 'paid'`
       )
         .bind(paymentId)
         .run();
+      refundUpdated = changesOf(refRes) > 0;
+    }
+    if (refundUpdated && ledger.owner_id) {
+      await writeAuditLog(context.env, {
+        actorId: ledger.owner_id,
+        actorRole: 'system',
+        action: 'razorpay_webhook_refund_recorded',
+        targetType: 'platform_payments',
+        targetId: String(ledger.id),
+        details: { eventId, eventType, orderId, paymentId, refundId, mode: status.mode },
+      });
     }
   }
 
@@ -531,7 +554,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
     ...(cinebharatInstall ? { cinebharatInstall } : {}),
     message: entitlementApplied
-      ? 'Verified Razorpay webhook applied the Test payment entitlement.'
+      ? status.mode === 'live'
+        ? 'Verified Razorpay Live webhook applied the payment entitlement.'
+        : 'Verified Razorpay webhook applied the Test payment entitlement.'
       : 'Verified Razorpay webhook recorded. No new entitlement was applied.',
   });
 }

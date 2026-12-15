@@ -6,6 +6,7 @@
 import type { RazorpayServerOrder, RazorpayVerifyResult } from './razorpayPreviewClient';
 import {
   loadRazorpayCheckoutScript as loadPreviewCheckoutScript,
+  prepareRazorpayCheckout,
   prepareRazorpayTestCheckout,
   isPreviewTestConfig,
   fetchRazorpayPreviewConfig,
@@ -43,7 +44,7 @@ export async function loadRazorpayCheckoutScript(): Promise<boolean> {
 
 export async function initiatePlatformCheckout(options: PlatformCheckoutOptions): Promise<void> {
   try {
-    const prepared = await prepareRazorpayTestCheckout({
+    const prepared = await prepareRazorpayCheckout({
       planCode: options.planCode,
       itemName: options.planName || options.planCode,
       billingCycle: options.billingCycle,

@@ -923,6 +923,96 @@ async function main(): Promise<void> {
     } finally {
       globalThis.fetch = refundFetchBase;
     }
+
+    // 16. Complete Production Live Mode lifecycle (once all 3 approvals + rzp_live_ are satisfied)
+    const liveDb = new MockD1();
+    const liveEnv = previewEnv(liveDb, {
+      CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+      RAZORPAY_KEY_ID: 'rzp_live_localmockonly000000',
+      PAYMENT_REFUND_POLICY_APPROVED: 'true',
+      RAZORPAY_TEST_MODE_VERIFIED: 'true',
+      RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+    });
+    const prodHashOrigin = 'https://7f61c168.vijay-visuals-site.pages.dev';
+
+    const liveConfigRes = await razorpayConfig(
+      context(new Request('https://vijay-visuals-site.pages.dev/api/razorpay/config'), liveEnv)
+    );
+    const liveConfigBody = (await liveConfigRes.json()) as Record<string, any>;
+    assert(liveConfigRes.status === 200, 'Production /api/razorpay/config returns 200 when all Live gates pass');
+    assert(liveConfigBody.mode === 'live' && liveConfigBody.available === true, 'Live config reports mode=live & available=true');
+
+    const liveOrderRes = await razorpayCreateOrder(
+      context(
+        new Request(`${prodHashOrigin}/api/razorpay/create-order`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', Authorization: 'Bearer local_mock_session' },
+          body: JSON.stringify({
+            planCode: 'starter-website',
+            billingCycle: 'one_time',
+            purpose: 'website_purchase',
+            websiteId: MOCK_WEBSITE_ID,
+          }),
+        }),
+        liveEnv
+      )
+    );
+    const liveOrderBody = (await liveOrderRes.json()) as Record<string, any>;
+    assert(liveOrderRes.status === 201, 'Production release branch creates Live order cleanly with HTTP 201');
+    assert(liveOrderBody.mode === 'live' && liveOrderBody.keyIdPrefix === 'rzp_live_', 'Order response carries Live mode & rzp_live_ prefix');
+    assert(liveOrderBody.checkoutKeyId === 'rzp_live_localmockonly000000', 'Checkout key is publishable Live key only');
+    assert(liveDb.payments[0]?.status === 'created', 'Live order starts in created status prior to webhook');
+
+    const liveSig = hmacHex(TEST_KEY_SECRET, `${liveOrderBody.order.id}|pay_live_mock_1`);
+    const liveVerifyRes = await razorpayVerify(
+      context(
+        new Request('https://vijay-visuals-site.pages.dev/api/razorpay/verify', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', Authorization: 'Bearer local_mock_session' },
+          body: JSON.stringify({
+            razorpay_order_id: liveOrderBody.order.id,
+            razorpay_payment_id: 'pay_live_mock_1',
+            razorpay_signature: liveSig,
+          }),
+        }),
+        liveEnv
+      )
+    );
+    const liveVerifyBody = (await liveVerifyRes.json()) as Record<string, any>;
+    assert(liveVerifyRes.status === 200 && liveVerifyBody.verified === true, 'Production Live payment signature verifies server-side');
+    assert(liveVerifyBody.entitlement === 'unchanged', 'Production /verify does not grant premature entitlement');
+
+    const liveCaptureRaw = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_live_mock_1',
+            order_id: liveOrderBody.order.id,
+            amount: liveOrderBody.order.amount,
+            currency: 'INR',
+            status: 'captured',
+          },
+        },
+      },
+    });
+    const liveWebhookRes = await razorpayWebhook(
+      context(
+        new Request('https://vijay-visuals-site.pages.dev/api/webhooks/razorpay', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, liveCaptureRaw),
+            'x-razorpay-event-id': 'evt_live_capture_1',
+          },
+          body: liveCaptureRaw,
+        }),
+        liveEnv
+      )
+    );
+    const liveWebhookBody = (await liveWebhookRes.json()) as Record<string, any>;
+    assert(liveWebhookRes.status === 200 && liveWebhookBody.entitlementApplied === true, 'Production Live webhook applies entitlement once');
+    assert(liveDb.payments[0]?.status === 'paid', 'Production Live payment transitions to paid');
   } finally {
     restoreFetch();
   }

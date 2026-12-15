@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 import { CongratulationsScreen } from './CongratulationsScreen';
 import type { RazorpayVerifyResult, RazorpayServerOrder } from '../../lib/razorpayPreviewClient';
+import { isProductionCheckoutHost } from '../../lib/razorpayPreviewClient';
 
 interface PackageCheckoutFlowProps {
   lang?: string;
@@ -30,6 +31,7 @@ export function PackageCheckoutFlow({
 }: PackageCheckoutFlowProps) {
   const [showCongrats, setShowCongrats] = useState(false);
   const [busy, setBusy] = useState(false);
+  const isLiveMode = isProductionCheckoutHost();
 
   const handlePurchaseVerified = useCallback(
     async (result: RazorpayVerifyResult, order: RazorpayServerOrder) => {
@@ -81,7 +83,9 @@ export function PackageCheckoutFlow({
             </div>
             <div>
               <h3 className="font-luxury font-bold text-white text-lg">Purchase Package</h3>
-              <p className="text-[11px] text-[#868698]">Secure Razorpay Test Checkout</p>
+              <p className="text-[11px] text-[#868698]">
+                {isLiveMode ? 'Secure Razorpay Live Checkout' : 'Secure Razorpay Test Checkout'}
+              </p>
             </div>
           </div>
           {onClose && (
@@ -108,7 +112,9 @@ export function PackageCheckoutFlow({
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-xs text-[#8E8EA2]">Payment Mode</span>
-              <span className="text-sm text-[#A3A3B5]">Razorpay Test Mode</span>
+              <span className="text-sm text-[#A3A3B5]">
+                {isLiveMode ? 'Razorpay Live Mode' : 'Razorpay Test Mode'}
+              </span>
             </div>
           </div>
 
@@ -125,7 +131,9 @@ export function PackageCheckoutFlow({
               </div>
             </div>
             <p className="text-xs text-[#A3A3B5] mb-4">
-              Enter your payment details in the Razorpay Test window. No real money is charged.
+              {isLiveMode
+                ? 'Complete your payment securely in the official Razorpay Checkout window. Entitlement activates after verified webhook settlement.'
+                : 'Enter your payment details in the Razorpay Test window. No real money is charged.'}
             </p>
             <RazorpayTestCheckout
               planCode={packageCode}
