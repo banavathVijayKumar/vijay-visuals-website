@@ -1,6 +1,14 @@
 # Canonical storefront route: /site/{slug} is the only indexable platform-host URL.
 /sites/*  /site/:splat  301!
 
+# Redirects for legacy / deprecated paths (301 permanent)
+/explore              /#templates            301!
+/policy/privacy       /privacy               301!
+/policy/terms         /terms                 301!
+/policy/refund        /refund                301!
+/policy/delivery      /shipping              301!
+/dashboard            /customer-dashboard    301!
+
 # Explicit SPA rewrites. There is deliberately no catch-all rule: unknown paths
 # must return HTTP 404 instead of a 200 copy of index.html.
 /site/*                       /index.html  200
