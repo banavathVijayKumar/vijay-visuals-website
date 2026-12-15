@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { initSupabaseClient, authService, UserProfile, UserRole } from '../../lib/supabase';
 import {
   PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS,
-  completePasswordRecovery,
   loadPasswordResetHourlyBlock,
   loadPasswordResetRequestTimestamp,
   remainingPasswordResetHourlyBlockSeconds,
@@ -10,6 +9,7 @@ import {
   requestPasswordReset,
   savePasswordResetHourlyBlock,
   savePasswordResetRequestTimestamp,
+  submitPasswordReset,
   verifyResetOtp,
   type PasswordRecoveryClient,
   type VerifyResetOtpResult,
@@ -410,18 +410,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
-      // 3. Complete Password Reset — set new password (server-side via reset token)
+      // 3. Complete Password Reset — supports both OTP resetToken and Supabase recovery link session
       if (mode === 'reset_password') {
-        if (!resetToken) {
-          setError('Reset authorization is missing. Please request a new reset code.');
-          return;
-        }
-        const client = await initSupabaseClient();
-        const result = await completePasswordRecovery(
+        const client = resetToken ? null : await initSupabaseClient();
+        const result = await submitPasswordReset({
+          email,
+          resetToken,
           client,
           password,
-          confirmPassword
-        );
+          confirmPassword,
+        });
         if (!result.ok) {
           setError(result.message);
           return;
@@ -430,8 +428,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setPassword('');
         setConfirmPassword('');
         setResetToken(null);
+        if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
 
-        setInfo('Password updated successfully. You can now sign in with your new password.');
+        setInfo(result.message || 'Password updated successfully. You can now sign in with your new password.');
         setMode('signin');
         return;
       }

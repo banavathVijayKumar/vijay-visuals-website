@@ -124,7 +124,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   // Send confirmation email (fire-and-forget; never blocks the response).
   try {
-    const dashboardUrl = String(env.APP_BASE_URL || 'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev') + '/dashboard';
+    const baseUrl = String(env.APP_BASE_URL || 'https://vijay-visuals-site.pages.dev').replace(/\/+$/, '');
+    const dashboardUrl = `${baseUrl}/customer-dashboard`;
     const resetAt = new Date().toISOString();
     await sendTransactionalEmail(env, {
       to: cleanEmail,
