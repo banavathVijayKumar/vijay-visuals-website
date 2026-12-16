@@ -51,6 +51,20 @@ interface TenantHeadMetadata {
 }
 
 const BYPASS_PREFIXES = ['/api/', '/assets/', '/favicon', '/manifest', '/sw.js', '/workbox-'];
+
+/**
+ * Exact platform route aliases restored for Production. Cloudflare Pages does
+ * not apply _redirects to requests handled by Functions, so these are enforced
+ * here as well as in public/_redirects.
+ */
+export const PLATFORM_ROUTE_ALIASES: Record<string, string> = {
+  '/explore': '/#templates',
+  '/policy/privacy': '/privacy',
+  '/policy/terms': '/terms',
+  '/policy/refund': '/refund',
+  '/policy/delivery': '/shipping',
+  '/dashboard': '/customer-dashboard',
+};
 const BYPASS_EXACT = new Set(['/robots.txt', '/sitemap.xml']);
 
 /**
@@ -457,6 +471,16 @@ export async function onRequest(context: PagesContext): Promise<Response> {
 
   // SECURITY: Always use the TLS-verified request URL hostname — never trust arbitrary Host/X-Forwarded-Host headers.
   const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+
+  // Canonical route aliases (see PLATFORM_ROUTE_ALIASES).
+  if ((request.method === 'GET' || request.method === 'HEAD') && isPlatformHostname(hostname, env)) {
+    const aliasTarget = PLATFORM_ROUTE_ALIASES[pathname];
+    if (aliasTarget) {
+      const target = new URL(aliasTarget, url.origin);
+      target.search = url.search;
+      return Response.redirect(target.toString(), 301);
+    }
+  }
   const storefrontSlug = getStorefrontSlug(pathname);
   const isPlatformHost = isPlatformHostname(hostname, env);
 
