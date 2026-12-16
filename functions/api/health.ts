@@ -66,6 +66,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const gmailReady = Boolean(gmailProvider.configured && gmailProvider.ok && gmailProvider.senderVerified);
   const emailOtpReady = Boolean(gmailReady || resendProvider.customerOtpReady || hasSendGrid);
+  const hasPasswordResetOrigins = Boolean(
+    String((env as Record<string, unknown>)?.PASSWORD_RESET_ALLOWED_ORIGINS || '').trim()
+  );
+  const passwordResetReady = Boolean(hasSupabaseAuth && hasPasswordResetOrigins);
 
   return jsonResponse({
     status: 'online',
@@ -86,6 +90,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     hasGmailOAuth,
     hasWhatsApp,
     hasGoogleMaps: Boolean(env.GOOGLE_MAPS_API_KEY || env.VITE_GOOGLE_MAPS_API_KEY),
+    passwordResetProvider: 'supabase_auth',
+    passwordResetReady,
+    emailDelivery: {
+      passwordResetProvider: 'supabase_auth',
+      passwordResetReady,
+      transactionalOtpReady: emailOtpReady,
+      resendWorkerSecretConfigured: hasResend,
+      gmailOAuthReady: gmailReady,
+    },
     gmailProvider: {
       configured: gmailProvider.configured,
       verified: gmailReady,
@@ -116,6 +129,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       // exchange and the authenticated sender identity to succeed.
       gmailOtp: gmailReady,
       emailOtpReady,
+      passwordResetEmail: passwordResetReady,
     },
     serverTime: nowIso,
     timestamp: nowIso,

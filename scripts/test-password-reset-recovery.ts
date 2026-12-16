@@ -6,6 +6,7 @@ import {
   submitPasswordReset,
   type PasswordRecoveryClient,
 } from '../src/lib/authRecovery';
+import { onRequestGet as healthGet } from '../functions/api/health';
 
 let passed = 0;
 async function check(name: string, fn: () => Promise<void> | void): Promise<void> {
@@ -128,6 +129,26 @@ await check('reset-complete fallback dashboard URL stays on Production origin', 
   );
   assert.doesNotMatch(src, /preview-vijay-visuals-p0-saf/);
   assert.match(src, /https:\/\/vijay-visuals-site\.pages\.dev/);
+});
+
+await check('GET /api/health distinguishes active Supabase password reset from unconfigured Resend worker key', async () => {
+  const res = await healthGet({
+    request: new Request('https://vijay-visuals-site.pages.dev/api/health'),
+    env: {
+      SUPABASE_URL: 'https://example-project.supabase.co',
+      SUPABASE_ANON_KEY: 'anon_key_mock',
+      PASSWORD_RESET_ALLOWED_ORIGINS: 'https://vijay-visuals-site.pages.dev',
+    } as any,
+  } as any);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as Record<string, any>;
+  assert.equal(body.hasResend, false);
+  assert.equal(body.passwordResetProvider, 'supabase_auth');
+  assert.equal(body.passwordResetReady, true);
+  assert.equal(body.integrations.passwordResetEmail, true);
+  assert.equal(body.emailDelivery.passwordResetViaSupabaseAuth, undefined);
+  assert.equal(body.emailDelivery.passwordResetReady, true);
+  assert.equal(body.emailDelivery.resendWorkerSecretConfigured, false);
 });
 
 console.log(`TOTAL passed=${passed} failed=0`);
