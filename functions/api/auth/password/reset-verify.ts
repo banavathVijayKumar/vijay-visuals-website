@@ -3,7 +3,7 @@
 // Verifies a 6-digit password reset OTP and authorizes a password change.
 // - Constant-time cryptographic verification
 // - Enforces max attempts and server-side expiry
-// - Marks OTP consumed upon successful verification
+// - Authorizes a one-time reset without consuming the OTP until completion
 // - Issues a short-lived reset authorization token for reset-complete
 // ============================================================================
 
@@ -133,31 +133,27 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return json({ ok: false, error: OTP_INVALID_MESSAGE, code: 'INVALID_OTP', remainingAttempts: remaining }, 400);
   }
 
-  const consume = await env.DB.prepare(
-    `UPDATE auth_email_otps SET consumed_at = datetime('now')
+  // Keep the OTP unconsumed: reset-complete looks up authorized records with
+  // consumed_at IS NULL and atomically claims them before any provider call.
+  // The authorization guard here makes the marker single-use.
+  const resetToken = crypto.randomUUID();
+  const authorizedAt = new Date().toISOString();
+  const authorize = await env.DB.prepare(
+    `UPDATE auth_email_otps
+     SET metadata_json = json_set(
+           COALESCE(metadata_json, '{}'),
+           '$.reset_authorized', json('true'),
+           '$.reset_authorized_at', ?,
+           '$.reset_token', ?
+         )
      WHERE id = ? AND consumed_at IS NULL AND attempts < max_attempts
+       AND COALESCE(json_extract(metadata_json, '$.reset_authorized'), '') = ''
        AND strftime('%Y-%m-%dT%H:%M:%SZ', 'now') <= expires_at`
-  ).bind(record.id).run();
+  ).bind(authorizedAt, resetToken, record.id).run();
 
-  if (!consume.meta?.changes) {
+  if (!authorize.meta?.changes) {
     return json({ ok: false, error: OTP_INVALID_MESSAGE, code: 'OTP_NO_LONGER_VALID' }, 409);
   }
-
-  // Mark this OTP as password-reset-authorized so reset-complete can authorize the password change.
-  let metadata: Record<string, any> = {};
-  try { metadata = JSON.parse(record.metadata_json || '{}'); } catch {}
-  metadata.reset_authorized = true;
-  metadata.reset_authorized_at = new Date().toISOString();
-
-  await env.DB.prepare(
-    `UPDATE auth_email_otps SET metadata_json = ? WHERE id = ?`
-  ).bind(JSON.stringify(metadata), record.id).run();
-
-  // Issue a short-lived reset authorization token.
-  const resetToken = crypto.randomUUID();
-  await env.DB.prepare(
-    `UPDATE auth_email_otps SET metadata_json = json_set(metadata_json, '$.reset_token', ?) WHERE id = ?`
-  ).bind(resetToken, record.id).run();
 
   return json({
     ok: true,

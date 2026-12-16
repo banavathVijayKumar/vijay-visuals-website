@@ -82,6 +82,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson(GENERIC_INVALID_MESSAGE, 403);
   }
 
+  // Atomically claim the reset authorization before changing the password.
+  // This makes concurrent completions fail closed; the OTP is consumed even if
+  // the later provider call fails, so a new code must be requested.
+  const claim = await env.DB.prepare(
+    `UPDATE auth_email_otps
+     SET consumed_at = datetime('now')
+     WHERE id = ? AND consumed_at IS NULL
+       AND json_extract(metadata_json, '$.reset_authorized') = 1
+       AND json_extract(metadata_json, '$.reset_token') = ?`
+  )
+    .bind(record.id, resetToken)
+    .run();
+
+  if (!claim.meta?.changes) {
+    return errorJson(GENERIC_INVALID_MESSAGE, 403);
+  }
+
   // Configure Supabase admin client
   const config = getSupabaseAdminConfig(env);
   if (!config) {
@@ -117,10 +134,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson(GENERIC_UNAVAILABLE_MESSAGE, 502);
   }
 
-  // Invalidate the reset authorization by consuming the OTP record.
-  await env.DB.prepare(
-    `UPDATE auth_email_otps SET consumed_at = datetime('now') WHERE id = ?`
-  ).bind(record.id).run();
+  // The OTP was already consumed atomically before the password update above.
 
   // Send confirmation email (fire-and-forget; never blocks the response).
   try {
