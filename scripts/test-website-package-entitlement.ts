@@ -1334,6 +1334,150 @@ try {
       1
     );
   });
+
+  await it('already-paid order with zero webhook history records once and stays concurrency-safe and idempotent', async () => {
+    const recUser = 'owner_recovered_paid';
+    const recWebsite = 'web_recovered_paid';
+    const recOrderSlug = 'recovered_paid_only';
+    const recOrder = `rzp_${recOrderSlug}`;
+    const recPayment = 'pay_recovered_paid_only';
+    const paidAtOriginal = '2026-12-14 18:43:04';
+
+    seedUser(recUser, 'recovered_owner@example.invalid');
+    seedWebsite(recWebsite, recUser, 'recovered-paid-site');
+    const recLedgerId = seedPaidPlatformPayment(recWebsite, recUser, recOrderSlug, recPayment);
+    db.prepare('UPDATE platform_payments SET paid_at = ? WHERE id = ?')
+      .bind(paidAtOriginal, recLedgerId)
+      .run();
+    await provisionPaidWebsitePackage(emailEnv, {
+      entityType: 'platform_package',
+      purpose: 'website_purchase',
+      billingCycle: 'one_time',
+      planCode: 'starter-website',
+      referenceId: 'starter-website',
+      websiteId: recWebsite,
+      ownerId: recUser,
+      orderId: recOrder,
+      razorpayPaymentId: recPayment,
+      platformPaymentId: recLedgerId,
+      source: 'test_recovery_seed',
+      publishWebsite: false,
+    });
+
+    const postPaidWebhook = async (
+      evtId: string,
+      eventName: 'payment.captured' | 'order.paid',
+      opts: { sig?: string | null; amount?: number } = {}
+    ) => {
+      const raw = JSON.stringify({
+        event: eventName,
+        payload: {
+          payment: {
+            entity: {
+              id: recPayment,
+              order_id: recOrder,
+              amount: opts.amount ?? 353900,
+              currency: 'INR',
+              status: 'captured',
+            },
+          },
+          ...(eventName === 'order.paid'
+            ? { order: { entity: { id: recOrder, amount: opts.amount ?? 353900, currency: 'INR', status: 'paid' } } }
+            : {}),
+        },
+        event_id: evtId,
+      });
+      const headers = new Headers({
+        'content-type': 'application/json',
+        'x-razorpay-event-id': evtId,
+      });
+      if (opts.sig !== null) {
+        headers.set('x-razorpay-signature', opts.sig ?? hmacHex(TEST_WEBHOOK_SECRET, raw));
+      }
+      return razorpayWebhook({
+        request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+          method: 'POST',
+          headers,
+          body: raw,
+        }),
+        env: emailEnv,
+        params: {},
+        next: async () => new Response(null, { status: 204 }),
+      } as any);
+    };
+
+    // 1. Unsigned, invalid HMAC, and tampered-amount payloads never record events or mutate state.
+    const unsignedRes = await postPaidWebhook('evt_rec_unsigned', 'payment.captured', { sig: null });
+    assert.equal(unsignedRes.status, 401);
+    const invalidSigRes = await postPaidWebhook('evt_rec_bad_sig', 'payment.captured', { sig: '00'.repeat(32) });
+    assert.equal(invalidSigRes.status, 401);
+    const badAmountRes = await postPaidWebhook('evt_rec_bad_amt', 'payment.captured', { amount: 100 });
+    assert.equal(badAmountRes.status, 409);
+    assert.equal(((await badAmountRes.json()) as any).reason, 'amount_mismatch');
+    assert.equal(count('SELECT COUNT(*) AS c FROM payment_webhook_events WHERE reference_id = ?', recOrder), 0);
+
+    // 2. Concurrent duplicate deliveries (distinct event IDs) on an already-paid ledger
+    //    with no prior webhook event record exactly once atomically without double entitlement/email.
+    resendMode = 'success';
+    resendCalls = 0;
+    const [raceCapture, raceOrderPaid] = await Promise.all([
+      postPaidWebhook('evt_rec_race_capture_1', 'payment.captured'),
+      postPaidWebhook('evt_rec_race_order_2', 'order.paid'),
+    ]);
+    assert.equal(raceCapture.status, 200);
+    assert.equal(raceOrderPaid.status, 200);
+    const raceCaptureBody = (await raceCapture.json()) as any;
+    const raceOrderPaidBody = (await raceOrderPaid.json()) as any;
+    assert.equal(raceCaptureBody.duplicate, true);
+    assert.equal(raceOrderPaidBody.duplicate, true);
+    assert.equal(raceCaptureBody.reason, 'payment_already_entitled');
+    assert.equal(raceOrderPaidBody.reason, 'payment_already_entitled');
+    assert.equal(
+      [raceCaptureBody, raceOrderPaidBody].filter((b) => b.webhookRecorded === true).length,
+      1,
+      'Exactly one concurrent delivery records the webhook row atomically'
+    );
+    assert.equal(count('SELECT COUNT(*) AS c FROM payment_webhook_events WHERE reference_id = ?', recOrder), 1);
+
+    const recordedRow = db
+      .prepare('SELECT event_id, signature_verified, payment_id_normalized FROM payment_webhook_events WHERE reference_id = ?')
+      .bind(recOrder)
+      .get() as any;
+    assert.equal(Number(recordedRow?.signature_verified), 1);
+    assert.equal(recordedRow?.payment_id_normalized, recPayment);
+    assert.equal(resendCalls, 1, 'At most one activation email sent');
+
+    // 3. Same event ID replay returns duplicate and adds no row or email.
+    const replaySameRes = await postPaidWebhook(String(recordedRow.event_id), 'payment.captured');
+    const replaySameBody = (await replaySameRes.json()) as any;
+    assert.equal(replaySameRes.status, 200);
+    assert.equal(replaySameBody.duplicate, true);
+    assert.equal(replaySameBody.reason, 'event_already_processed');
+    assert.equal(count('SELECT COUNT(*) AS c FROM payment_webhook_events WHERE reference_id = ?', recOrder), 1);
+
+    // 4. Different event ID for the same order adds no second webhook row or entitlement.
+    const diffEventRes = await postPaidWebhook('evt_rec_distinct_3', 'order.paid');
+    const diffEventBody = (await diffEventRes.json()) as any;
+    assert.equal(diffEventRes.status, 200);
+    assert.equal(diffEventBody.duplicate, true);
+    assert.equal(diffEventBody.reason, 'payment_already_entitled');
+    assert.equal(diffEventBody.webhookRecorded, undefined);
+    assert.equal(count('SELECT COUNT(*) AS c FROM payment_webhook_events WHERE reference_id = ?', recOrder), 1);
+    assert.equal(
+      count('SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements WHERE website_id = ?', recWebsite),
+      1
+    );
+    assert.equal(resendCalls, 1, 'Replay never duplicates activation emails');
+
+    // 5. Original paid ledger status and timestamp remain unchanged.
+    const ledgerAfter = db
+      .prepare('SELECT status, razorpay_payment_id, paid_at FROM platform_payments WHERE id = ?')
+      .bind(recLedgerId)
+      .get() as any;
+    assert.equal(ledgerAfter?.status, 'paid');
+    assert.equal(ledgerAfter?.razorpay_payment_id, recPayment);
+    assert.equal(ledgerAfter?.paid_at, paidAtOriginal);
+  });
 } finally {
   globalThis.fetch = originalFetch;
 }

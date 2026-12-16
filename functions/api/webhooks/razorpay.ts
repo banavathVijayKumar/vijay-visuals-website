@@ -50,6 +50,121 @@ function changesOf(result: unknown): number {
 }
 
 /**
+ * Validates captured payment amount, currency, capture status, order binding,
+ * and owner presence against the server-side ledger row.
+ */
+function getCreditRejectionReason(
+  ledger: LedgerRow,
+  paymentDetails: Record<string, unknown> | undefined,
+  orderEntity: Record<string, unknown> | undefined
+): string {
+  const providerAmount = Number(paymentDetails?.amount ?? orderEntity?.amount ?? NaN);
+  const providerCurrency = sanitizeText(
+    String(paymentDetails?.currency || orderEntity?.currency || ''),
+    12
+  ).toUpperCase();
+  const providerPaymentStatus = sanitizeText(
+    String(paymentDetails?.status || ''),
+    20
+  ).toLowerCase();
+  const paymentEntityOrderId = sanitizeText(String(paymentDetails?.order_id || ''), 120);
+  const orderEntityId = sanitizeText(String(orderEntity?.id || ''), 120);
+  const ledgerAmountPaise = Number.isFinite(Number(ledger.amount_inr))
+    ? Math.round(Number(ledger.amount_inr) * 100)
+    : NaN;
+  const ledgerCurrency = sanitizeText(String(ledger.currency || 'INR'), 12).toUpperCase();
+
+  if (!Number.isFinite(providerAmount) || providerAmount !== ledgerAmountPaise) {
+    return 'amount_mismatch';
+  }
+  if (!providerCurrency || providerCurrency !== ledgerCurrency) {
+    return 'currency_mismatch';
+  }
+  if (providerPaymentStatus && providerPaymentStatus !== 'captured') {
+    return 'payment_not_captured';
+  }
+  if (paymentEntityOrderId && orderEntityId && paymentEntityOrderId !== orderEntityId) {
+    return 'order_payload_mismatch';
+  }
+  if (!ledger.owner_id) {
+    return 'ledger_owner_missing';
+  }
+  return '';
+}
+
+/**
+ * Atomically records a verified credit webhook event (`payment.captured` or
+ * `order.paid`) without a read-then-write race: SQLite/D1 executes the
+ * `NOT EXISTS` guard and `INSERT` inside a single serialized write statement,
+ * alongside the primary key (`event_id`) and `idx_cf_webhook_payment_identity`.
+ */
+async function recordVerifiedCreditWebhookEvent(
+  db: NonNullable<PagesContext['env']['DB']>,
+  input: {
+    eventId: string;
+    eventType: string;
+    orderId: string;
+    paymentId: string;
+    recordedAfterPaidLedger: boolean;
+  }
+): Promise<{ inserted: boolean }> {
+  const payloadJson = JSON.stringify(
+    input.recordedAfterPaidLedger
+      ? {
+          eventType: input.eventType,
+          orderId: input.orderId,
+          paymentId: input.paymentId,
+          recordedAfterPaidLedger: true,
+        }
+      : {
+          eventType: input.eventType,
+          orderId: input.orderId,
+          paymentId: input.paymentId,
+        }
+  );
+  const result = input.orderId
+    ? await db
+        .prepare(
+          `INSERT OR IGNORE INTO payment_webhook_events (
+            event_id, provider, event_type, flow_type, reference_id,
+            signature_verified, payment_id_normalized, payload_json, processed_at
+          )
+          SELECT
+            ?, 'razorpay', ?, 'platform_subscription', ?,
+            1, ?, ?, datetime('now')
+          WHERE NOT EXISTS (
+            SELECT 1 FROM payment_webhook_events
+            WHERE provider = 'razorpay'
+              AND reference_id = ?
+              AND event_type IN ('payment.captured', 'order.paid')
+              AND COALESCE(json_extract(payload_json, '$.rejectionReason'), '') = ''
+          )`
+        )
+        .bind(
+          input.eventId,
+          input.eventType,
+          input.orderId,
+          input.paymentId,
+          payloadJson,
+          input.orderId
+        )
+        .run()
+    : await db
+        .prepare(
+          `INSERT OR IGNORE INTO payment_webhook_events (
+            event_id, provider, event_type, flow_type, reference_id,
+            signature_verified, payment_id_normalized, payload_json, processed_at
+          ) VALUES (
+            ?, 'razorpay', ?, 'platform_subscription', '',
+            1, ?, ?, datetime('now')
+          )`
+        )
+        .bind(input.eventId, input.eventType, input.paymentId, payloadJson)
+        .run();
+  return { inserted: changesOf(result) > 0 };
+}
+
+/**
  * Retries the package activation email for an already-paid, already-entitled
  * one-time package. Safe for duplicate event ids and concurrent deliveries
  * because the email service enforces a database-level atomic send claim.
@@ -249,11 +364,41 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   // A different event id for the same already-paid payment must not grant the
-  // package twice. It may still retry a failed activation email, because the
-  // email helper is idempotent and never reverses entitlement/payment state.
-  // Only capture events enter this branch; refunds and failures must still reach
-  // their own ledger transitions below.
+  // package twice or mutate payment status. When appropriate (verified payload
+  // matching the ledger and no prior non-rejected credit webhook exists for the
+  // order), record one atomic verified event row before returning HTTP 200.
   if (isCreditEvent && ledger?.status === 'paid' && ledger.razorpay_payment_id === paymentId) {
+    const rejectionReason = getCreditRejectionReason(ledger, paymentDetails, orderEntity);
+    if (rejectionReason) {
+      await writeAuditLog(context.env, {
+        actorId: ledger.owner_id || 'system',
+        actorRole: 'system',
+        action: 'razorpay_webhook_rejected',
+        targetType: 'platform_payments',
+        targetId: String(ledger.id),
+        details: { eventId, eventType, orderId, paymentId, reason: rejectionReason },
+      });
+      return json(
+        {
+          ok: false,
+          duplicate: false,
+          eventId,
+          eventType,
+          entitlementApplied: false,
+          reason: rejectionReason,
+          message: 'Verified webhook rejected before recording.',
+        },
+        409
+      );
+    }
+
+    const recorded = await recordVerifiedCreditWebhookEvent(context.env.DB, {
+      eventId,
+      eventType,
+      orderId,
+      paymentId,
+      recordedAfterPaidLedger: true,
+    });
     const activationEmail = await retryActivationEmailForPaidPackage(
       context,
       ledger,
@@ -267,74 +412,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       eventId,
       eventType,
       reason: 'payment_already_entitled',
+      ...(recorded.inserted ? { webhookRecorded: true } : {}),
       ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
     });
   }
 
-  const insert = await context.env.DB.prepare(
-    `INSERT OR IGNORE INTO payment_webhook_events (
-      event_id, provider, event_type, flow_type, reference_id,
-      signature_verified, payload_json, processed_at
-    ) VALUES (
-      ?, 'razorpay', ?, 'platform_subscription', ?,
-      1, ?, datetime('now')
-    )`
-  )
-    .bind(
-      eventId,
-      eventType,
-      orderId,
-      JSON.stringify({ eventType, orderId, paymentId })
-    )
-    .run();
-  if (changesOf(insert) === 0) {
-    return json({ ok: true, duplicate: true, eventId, eventType, reason: 'event_already_processed' });
-  }
-
-  let entitlementApplied = false;
-  let cinebharatInstall: ProvisionCineBharatResult | null = null;
-  let activationEmail: PackageActivationEmailResult | null = null;
-  if ((eventType === 'payment.captured' || eventType === 'order.paid') && orderId && paymentId && ledger) {
-    const providerAmount = Number(paymentDetails?.amount ?? orderEntity?.amount ?? NaN);
-    const providerCurrency = sanitizeText(
-      String(paymentDetails?.currency || orderEntity?.currency || ''),
-      12
-    ).toUpperCase();
-    const providerPaymentStatus = sanitizeText(
-      String(paymentDetails?.status || ''),
-      20
-    ).toLowerCase();
-    const paymentEntityOrderId = sanitizeText(String(paymentDetails?.order_id || ''), 120);
-    const orderEntityId = sanitizeText(String(orderEntity?.id || ''), 120);
-    const ledgerAmountPaise = Number.isFinite(Number(ledger.amount_inr))
-      ? Math.round(Number(ledger.amount_inr) * 100)
-      : NaN;
-    const ledgerCurrency = sanitizeText(String(ledger.currency || 'INR'), 12).toUpperCase();
-
-    // Fail closed on a missing/malformed provider amount, currency, payment
-    // status, order binding, or owner before any PAID transition.
-    let rejectionReason = '';
-    if (!Number.isFinite(providerAmount) || providerAmount !== ledgerAmountPaise) {
-      rejectionReason = 'amount_mismatch';
-    } else if (!providerCurrency || providerCurrency !== ledgerCurrency) {
-      rejectionReason = 'currency_mismatch';
-    } else if (providerPaymentStatus && providerPaymentStatus !== 'captured') {
-      rejectionReason = 'payment_not_captured';
-    } else if (paymentEntityOrderId && orderEntityId && paymentEntityOrderId !== orderEntityId) {
-      rejectionReason = 'order_payload_mismatch';
-    } else if (!ledger.owner_id) {
-      rejectionReason = 'ledger_owner_missing';
-    }
-
+  let insertChanges = 0;
+  if (isCreditEvent && orderId && paymentId && ledger) {
+    // Reject mismatched payloads before writing any verified credit record so
+    // an earlier tampered/rejected attempt never blocks a subsequent valid capture.
+    const rejectionReason = getCreditRejectionReason(ledger, paymentDetails, orderEntity);
     if (rejectionReason) {
       await context.env.DB.prepare(
-        `UPDATE payment_webhook_events
-         SET payload_json = ?
-         WHERE event_id = ?`
+        `INSERT OR IGNORE INTO payment_webhook_events (
+          event_id, provider, event_type, flow_type, reference_id,
+          signature_verified, payload_json, processed_at
+        ) VALUES (
+          ?, 'razorpay', ?, 'platform_subscription', ?,
+          1, ?, datetime('now')
+        )`
       )
         .bind(
-          JSON.stringify({ eventType, orderId, paymentId, rejectionReason }),
-          eventId
+          eventId,
+          eventType,
+          orderId,
+          JSON.stringify({ eventType, orderId, paymentId, rejectionReason })
         )
         .run();
       await writeAuditLog(context.env, {
@@ -358,6 +460,43 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         409
       );
     }
+
+    const recorded = await recordVerifiedCreditWebhookEvent(context.env.DB, {
+      eventId,
+      eventType,
+      orderId,
+      paymentId,
+      recordedAfterPaidLedger: false,
+    });
+    insertChanges = recorded.inserted ? 1 : 0;
+  } else {
+    const insert = await context.env.DB.prepare(
+      `INSERT OR IGNORE INTO payment_webhook_events (
+        event_id, provider, event_type, flow_type, reference_id,
+        signature_verified, payload_json, processed_at
+      ) VALUES (
+        ?, 'razorpay', ?, 'platform_subscription', ?,
+        1, ?, datetime('now')
+      )`
+    )
+      .bind(
+        eventId,
+        eventType,
+        orderId,
+        JSON.stringify({ eventType, orderId, paymentId })
+      )
+      .run();
+    insertChanges = changesOf(insert);
+  }
+  if (insertChanges === 0) {
+    return json({ ok: true, duplicate: true, eventId, eventType, reason: 'event_already_processed' });
+  }
+
+  let entitlementApplied = false;
+  let cinebharatInstall: ProvisionCineBharatResult | null = null;
+  let activationEmail: PackageActivationEmailResult | null = null;
+  if ((eventType === 'payment.captured' || eventType === 'order.paid') && orderId && paymentId && ledger) {
+    // Credit payload integrity was verified via getCreditRejectionReason() above.
 
     const update = await context.env.DB.prepare(
       `UPDATE platform_payments

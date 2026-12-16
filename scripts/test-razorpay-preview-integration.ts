@@ -66,6 +66,7 @@ interface EventRow {
   event_id: string;
   event_type: string;
   reference_id: string;
+  payment_id_normalized?: string;
   payload_json: string;
 }
 
@@ -161,14 +162,40 @@ class MockD1 {
         }
         if (normalized.startsWith('insert or ignore into payment_webhook_events')) {
           const eventId = String(params[0]);
+          const eventType = String(params[1]);
+          const referenceId = String(params[2]);
+          const hasNotExists = normalized.includes('where not exists');
+          const hasNormalizedCol = normalized.includes('payment_id_normalized');
+          const paymentNormalized = hasNormalizedCol ? String(params[3] || '') : '';
+          const payloadJson = hasNotExists || hasNormalizedCol ? String(params[4]) : String(params[3]);
           if (self.events.some((row) => row.event_id === eventId)) {
+            return { meta: { changes: 0 } };
+          }
+          if (
+            paymentNormalized &&
+            self.events.some(
+              (row) => row.event_type === eventType && row.payment_id_normalized === paymentNormalized
+            )
+          ) {
+            return { meta: { changes: 0 } };
+          }
+          if (
+            hasNotExists &&
+            self.events.some(
+              (row) =>
+                row.reference_id === referenceId &&
+                (row.event_type === 'payment.captured' || row.event_type === 'order.paid') &&
+                !row.payload_json.includes('"rejectionReason"')
+            )
+          ) {
             return { meta: { changes: 0 } };
           }
           self.events.push({
             event_id: eventId,
-            event_type: String(params[1]),
-            reference_id: String(params[2]),
-            payload_json: String(params[3]),
+            event_type: eventType,
+            reference_id: referenceId,
+            payment_id_normalized: paymentNormalized,
+            payload_json: payloadJson,
           });
           return { meta: { changes: 1 } };
         }
@@ -682,6 +709,54 @@ async function main(): Promise<void> {
     const fallbackBody = (await fallbackResponse.json()) as Record<string, unknown>;
     assert(fallbackBody.entitlementApplied === true, 'order.paid resolves order id from order entity');
     assert(fallbackDb.payments[0]?.status === 'paid', 'order entity fallback marks the correct ledger PAID');
+
+    // 10c. Already-paid ledger with zero prior webhook rows (e.g. after recovery)
+    // records once atomically, stays idempotent under replay/concurrency, and rejects unsigned/invalid HMACs.
+    const recoveredDb = new MockD1();
+    recoveredDb.payments.push({
+      id: 38,
+      owner_id: MOCK_SUPABASE_UID,
+      purpose: 'platform_subscription',
+      plan_code: 'starter-website',
+      status: 'paid',
+      razorpay_order_id: MOCK_ORDER_ID,
+      razorpay_payment_id: MOCK_PAYMENT_ID,
+      amount_inr: 1180,
+      notes_json: '{}',
+    });
+    const unsignedPaid = await razorpayWebhook(
+      context(
+        new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-razorpay-event-id': 'evt_rec_unsigned' },
+          body: webhookBody('evt_rec_unsigned'),
+        }),
+        previewEnv(recoveredDb)
+      )
+    );
+    assert(unsignedPaid.status === 401, 'Unsigned webhook for already-paid order fails closed (401)');
+    assert(recoveredDb.events.length === 0, 'Unsigned webhook writes no event row');
+
+    const [recRaceA, recRaceB] = await Promise.all([
+      webhookRequest(recoveredDb, 'evt_rec_capture_1', 'payment.captured'),
+      webhookRequest(recoveredDb, 'evt_rec_order_2', 'order.paid'),
+    ]);
+    assert(recRaceA.response.status === 200 && recRaceB.response.status === 200, 'Concurrent replays return HTTP 200');
+    const recBodyA = (await recRaceA.response.json()) as Record<string, unknown>;
+    const recBodyB = (await recRaceB.response.json()) as Record<string, unknown>;
+    assert(recBodyA.duplicate === true && recBodyB.duplicate === true, 'Concurrent replays report duplicate=true');
+    assert(recoveredDb.events.length === 1, 'Concurrent duplicate deliveries record exactly 1 event row');
+    assert(recoveredDb.ledgerUpdates === 0, 'Already-paid ledger is never re-updated');
+
+    const recReplaySame = await webhookRequest(recoveredDb, String(recoveredDb.events[0].event_id), 'payment.captured');
+    const recReplaySameBody = (await recReplaySame.response.json()) as Record<string, unknown>;
+    assert(recReplaySameBody.reason === 'event_already_processed', 'Same event ID replay is deduplicated');
+    assert(recoveredDb.events.length === 1, 'Same event ID replay adds no event row');
+
+    const recDifferentOrderEvt = await webhookRequest(recoveredDb, 'evt_rec_distinct_3', 'order.paid');
+    const recDiffBody = (await recDifferentOrderEvt.response.json()) as Record<string, unknown>;
+    assert(recDiffBody.reason === 'payment_already_entitled', 'Distinct order event stays deduplicated');
+    assert(recoveredDb.events.length === 1, 'Distinct order event adds no second row');
 
     // 11. Invalid webhook signature fails closed.
     const badSigDb = new MockD1();
