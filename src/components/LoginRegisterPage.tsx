@@ -28,7 +28,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   }, [loading, authOpen, supabaseUser, profile, signedInRole, isPlatformOwner, onNavigate]);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
       <div className="max-w-md w-full">
         <div className="text-center mb-8">
           <button

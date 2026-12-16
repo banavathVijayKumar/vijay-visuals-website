@@ -20,23 +20,23 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
   const t = getI18n(lang);
 
   return (
-    <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#060609] text-[#E8E8ED] flex flex-col">
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
           <button
             type="button"
             onClick={() => onNavigate('studio')}
             className="flex items-center gap-2 text-[#B8B8C8] hover:text-white transition-colors"
           >
             <ArrowRight className="w-4 h-4 rotate-180" />
-            <span className="text-sm font-medium">Back to Home</span>
+            <span className="text-sm font-medium">{t.policyNavBackToStudio || 'Back to Home'}</span>
           </button>
-          <h1 className="text-xl sm:text-2xl font-serif font-bold text-white">Packages</h1>
+          <h1 className="text-lg sm:text-2xl font-serif font-bold text-white">Packages</h1>
           <div className="w-10" />
         </div>
       </header>
 
-      <div className="flex-1 max-w-7xl mx-auto px-6 sm:px-8 py-12">
+      <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-12">
         <p className="text-sm text-[#8E8EA2] mb-10">
           Transparent one-time pricing. Three simple packages. No hidden fees.
         </p>

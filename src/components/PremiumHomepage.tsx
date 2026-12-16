@@ -160,86 +160,9 @@ export function PremiumHomepage({
   }, [loadReadiness]);
 
   return (
-    <main className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
-      {/* 1. Premium Header + Navigation */}
-      <header className="sticky top-0 z-50 border-b border-[#14141e]/60 bg-[#060609]/90 backdrop-blur-md w-full">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4">
-          <nav className="hidden sm:flex items-center gap-1 sm:gap-2 text-[10px] sm:text-xs font-medium text-[#A7A7BA]">
-            <a
-              href="#hero"
-              onClick={(e) => { e.preventDefault(); document.getElementById('hero')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
-            >
-              Home
-            </a>
-            <a
-              href="#templates"
-              onClick={(e) => { e.preventDefault(); document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
-            >
-              Templates
-            </a>
-            <a
-              href="#categories"
-              onClick={(e) => { e.preventDefault(); document.getElementById('categories')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
-            >
-              Categories
-            </a>
-            <a
-              href="#packages"
-              onClick={(e) => { e.preventDefault(); document.getElementById('packages')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
-            >
-              Packages
-            </a>
-            <a
-              href="#offers"
-              onClick={(e) => { e.preventDefault(); document.getElementById('offers')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
-            >
-              Offers
-            </a>
-            <a
-              href="/my-account"
-              onClick={(e) => { e.preventDefault(); onNavigate('customer-dashboard'); }}
-              className="px-2.5 py-1 rounded-md hover:bg-[#14141e]/40 hover:text-white transition-colors"
-            >
-              My Account
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            {profile ? (
-              <button
-                type="button"
-                className="px-3 py-1.5 rounded-lg text-[10px] font-semibold text-[#ECC86A] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/10 transition-colors"
-                onClick={() => onNavigate('customer-dashboard')}
-              >
-                <User className="w-3.5 h-3.5 mr-1.5" /> {profile.name || 'Account'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="px-3.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#08080A] font-bold text-[10px] hover:bg-[#ECC86A] transition-colors"
-                onClick={() => { signInWithGoogle?.(); }}
-              >
-                Sign In
-              </button>
-            )}
-            <button
-              type="button"
-              className="sm:hidden p-1.5 rounded-lg text-[#A7A7BA] hover:text-white hover:bg-[#14141e]/40 transition-colors"
-              aria-label="Menu"
-            >
-              <Globe className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <main className="min-h-screen w-full overflow-x-hidden bg-[#060609] text-[#E8E8ED] flex flex-col">
       {/* 2. Hero Section */}
-      <section id="hero" className="relative h-[70vh] sm:h-[80vh] lg:h-[90vh] flex items-center justify-center overflow-hidden bg-[#050507]">
+      <section id="hero" className="relative min-h-[70vh] sm:h-[80vh] lg:h-[90vh] flex items-center justify-center overflow-hidden bg-[#050507] py-12">
         <div className="absolute inset-0 w-full h-full">
           <img
             src={heroStudioImg}
@@ -252,13 +175,13 @@ export function PremiumHomepage({
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#060609]/40 via-[#060609] to-[#040406]" />
         </div>
-        <div className="relative z-10 max-w-4xl mx-auto px-6 sm:px-8 text-center">
+        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-8 text-center">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#D4AF37]/30 bg-[#0A0A0F]/80 backdrop-blur text-[10px] font-semibold text-[#ECC86A] mb-6">
-            <Sparkles className="w-3 h-3" /> Premium Website Marketplace
+            <Sparkles className="w-3 h-3 shrink-0" /> {t.heroKicker || 'VIJAY VISUALS · Premium Website Marketplace'}
           </span>
-          <p className="text-xl sm:text-2xl text-[#ECC86A] font-serif font-bold mb-6 max-w-2xl mx-auto leading-tight">
-            Build Your Business Online, Your Way
-          </p>
+          <h1 className="text-2xl sm:text-4xl text-[#ECC86A] font-serif font-bold mb-6 max-w-3xl mx-auto leading-tight">
+            {t.heroTitle || 'Build Your Business Online, Your Way'}
+          </h1>
           {promoLoading ? (
             <div className="flex flex-col items-center justify-center gap-2 min-h-[300px] sm:min-h-[360px]">
               <div className="w-full h-16 sm:h-20 rounded-full bg-[#121218] animate-pulse" />
@@ -268,9 +191,9 @@ export function PremiumHomepage({
             <BannerSlider lang={lang as 'en' | 'te'} banners={promoBanners} fetchFromApi={false} />
           ) : (
             <div className="text-center pt-2">
-              <p className="text-lg sm:text-xl text-[#B8B8C8] mb-6 max-w-2xl mx-auto leading-relaxed">
-                Choose from {TEMPLATES_DATA.length} templates ({freeTemplateCount} Free + {premiumTemplateCount} Premium)
-                across 16 business categories. Transparent package pricing. Secure checkout with server-side verification.
+              <p className="text-base sm:text-xl text-[#B8B8C8] mb-6 max-w-2xl mx-auto leading-relaxed">
+                {t.heroSubtitle ||
+                  `Choose from ${TEMPLATES_DATA.length} templates (${freeTemplateCount} Free + ${premiumTemplateCount} Premium) across 16 business categories.`}
               </p>
             </div>
           )}
@@ -278,16 +201,16 @@ export function PremiumHomepage({
             <button
               type="button"
               onClick={() => { document.getElementById('templates')?.scrollIntoView({ behavior: 'smooth' }); }}
-              className="px-8 py-3.5 rounded-lg bg-[#D4AF37] text-[#08080A] font-bold text-sm sm:text-base hover:bg-[#ECC86A] transition-colors shadow-[0_0_20px_rgba(212,175,55,0.35)]"
+              className="inline-flex items-center justify-center px-8 py-3.5 rounded-lg bg-[#D4AF37] text-[#08080A] font-bold text-sm sm:text-base hover:bg-[#ECC86A] transition-colors shadow-[0_0_20px_rgba(212,175,55,0.35)]"
             >
-              Browse Templates <ArrowRight className="w-4 h-4 ml-2" />
+              {t.ctaLaunchBuilder || 'Browse Templates'} <ArrowRight className="w-4 h-4 ml-2" />
             </button>
             <button
               type="button"
               onClick={() => { document.getElementById('packages')?.scrollIntoView({ behavior: 'smooth' }); }}
               className="px-8 py-3.5 rounded-lg border border-[#2A2A38] bg-[#0A0A0F] text-[#E8E8ED] font-semibold text-sm sm:text-base hover:border-[#D4AF37]/60 transition-colors"
             >
-              View Packages
+              {t.ctaViewPricing || 'View Packages'}
             </button>
           </div>
         </div>
@@ -308,8 +231,12 @@ export function PremiumHomepage({
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">Featured Templates</h2>
-              <p className="text-sm text-[#8E8EA2]">Curated selection from our {TEMPLATE_COUNT} approved templates.</p>
+              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">
+                {t.customerTemplateChoiceTitle || 'Featured Templates'}
+              </h2>
+              <p className="text-sm text-[#8E8EA2]">
+                {t.customerTemplateChoiceSubtitle || `Curated selection from our ${TEMPLATE_COUNT} approved templates.`}
+              </p>
             </div>
             <div className="flex items-center gap-3">
               <input
@@ -392,13 +319,16 @@ export function PremiumHomepage({
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">Business Categories</h2>
-              <p className="text-sm text-[#8E8EA2]">{TEMPLATE_CATEGORY_COUNT} template categories across {BUSINESS_CATEGORIES.length} business types.</p>
+              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">
+                {t.allCategories || 'Business Categories'}
+              </h2>
+              <p className="text-sm text-[#8E8EA2]">{TEMPLATE_CATEGORY_COUNT} {t.templatesStatSuffix || 'template categories'} across {BUSINESS_CATEGORIES.length} business types.</p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             {categoryFilter.map((cat) => {
-              const count = TEMPLATES_DATA.filter((t) => categoryForTemplate(t.id) === cat.id).length;
+              const count = TEMPLATES_DATA.filter((tpl) => categoryForTemplate(tpl.id) === cat.id).length;
+              const catLabel = lang === 'te' ? cat.te : lang === 'hi' ? cat.hi : cat.label;
               return (
                 <button
                   key={cat.id}
@@ -409,7 +339,7 @@ export function PremiumHomepage({
                   <div className="absolute inset-0 w-full h-full">
                     <img
                       src={cat.defaultBanner}
-                      alt={cat.label}
+                      alt={catLabel}
                       width={400}
                       height={300}
                       loading="lazy"
@@ -420,9 +350,9 @@ export function PremiumHomepage({
                   </div>
                   <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#060609]/90 to-transparent">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#D4AF37]/40 bg-[#060609]/80 backdrop-blur text-[9px] font-semibold text-[#ECC86A]">
-                      {count === 1 ? '1 template' : `${count} templates`}
+                      {count === 1 ? `1 ${t.templatesStatSuffix || 'template'}` : `${count} ${t.templatesStatSuffix || 'templates'}`}
                     </span>
-                    <h3 className="text-sm font-bold text-white mt-1">{cat.label}</h3>
+                    <h3 className="text-sm font-bold text-white mt-1">{catLabel}</h3>
                   </div>
                 </button>
               );
@@ -436,8 +366,12 @@ export function PremiumHomepage({
         <div className="max-w-7xl mx-auto px-6 sm:px-8">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6 mb-10">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">Packages</h2>
-              <p className="text-sm text-[#8E8EA2]">Transparent one-time pricing. Three simple packages.</p>
+              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-2">
+                {t.pricingTitle || 'Packages'}
+              </h2>
+              <p className="text-sm text-[#8E8EA2]">
+                {t.pricingSubtitle || 'Transparent one-time pricing. Three simple packages.'}
+              </p>
             </div>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

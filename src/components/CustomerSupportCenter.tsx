@@ -174,9 +174,12 @@ export const CustomerSupportCenter: React.FC<CustomerSupportCenterProps> = ({
       if (!token) {
         return;
       }
+      const hasTenant = Number.isFinite(Number(tenantId)) && Number(tenantId) > 0;
       const [tRes, crRes] = await Promise.all([
-        apiFetch<{ tickets: SupportTicket[] }>(`/api/tickets?tenantId=${tenantId}`),
-        apiFetch<{ requests: WebsiteChangeRequest[] }>(`/api/owner/tenants/${tenantId}/change-requests`),
+        apiFetch<{ tickets: SupportTicket[] }>(hasTenant ? `/api/tickets?tenantId=${tenantId}` : '/api/tickets'),
+        hasTenant
+          ? apiFetch<{ requests: WebsiteChangeRequest[] }>(`/api/owner/tenants/${tenantId}/change-requests`)
+          : Promise.resolve({ requests: [] as WebsiteChangeRequest[] }),
       ]);
       setTickets(tRes.tickets || []);
       setChangeRequests(crRes.requests || []);
