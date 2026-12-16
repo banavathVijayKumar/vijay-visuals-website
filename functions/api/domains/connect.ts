@@ -24,6 +24,7 @@ import {
 import {
   requireTenantOwnerAccess,
 } from '../_tenantAccess';
+import { getTenantDomainLimit } from '../owner/tenants/[tenantId]/domains/index';
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -59,7 +60,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!validation.valid) return errorJson(validation.error, 400);
 
   const domain = validation.domain;
-  const isPrimary = body.isPrimary === true ? 1 : 0;
 
   // Check for duplicate domain on any website
   try {
@@ -75,26 +75,56 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     // Table may not exist yet — proceed; the INSERT will surface a clear error
   }
 
+  let existingCount = 0;
+  try {
+    const countRow = await env.DB.prepare(
+      `SELECT COUNT(*) AS cnt FROM tenant_domains
+       WHERE website_id = ? AND status NOT IN ('disconnected', 'rejected')`
+    )
+      .bind(websiteId)
+      .first<{ cnt: number }>();
+    existingCount = Number(countRow?.cnt || 0);
+  } catch {
+    // Table may not exist yet; the INSERT below will surface a clear error.
+  }
+
+  const maxDomains = await getTenantDomainLimit(env, websiteId, access.parsed);
+  if (!auth.user.isSuperAdmin && existingCount >= maxDomains) {
+    return errorJson(
+      `Your current plan allows up to ${maxDomains} custom domain(s). Upgrade your plan or remove an unused domain first.`,
+      403
+    );
+  }
+
+  // Match the richer owner domain endpoint: the first domain is primary, and a
+  // requested primary replaces any previous primary instead of creating many.
+  const shouldBePrimary = existingCount === 0 || body.isPrimary !== false;
   const verificationToken = generateVerificationToken();
-  const now = new Date().toISOString();
 
   try {
+    if (shouldBePrimary) {
+      await env.DB.prepare('UPDATE tenant_domains SET is_primary = 0 WHERE website_id = ?')
+        .bind(websiteId)
+        .run();
+    }
+
     const res = await env.DB.prepare(
        `INSERT INTO tenant_domains
-        (website_id, owner_id, domain_name, domain_source, registrar_name, status,
+        (website_id, owner_id, domain_name, domain_source, registrar_name, status, is_primary,
          www_mode, www_status, dns_verification_status, dns_verified_at,
          verification_token, dns_target, ssl_status, ssl_issuer, ssl_expires_at,
          purchase_status, registrar_order_id, expiry_date, renewal_date,
          auto_renew, auto_renew_supported, last_checked_at, last_error,
          admin_notes, approved_by, approved_at, created_at, updated_at)
-        VALUES (?, ?, ?, 'external_owned', '', 'pending_dns', 'redirect_to_root',
-        'pending', 'pending', NULL, ?, ?, 'pending', '', NULL, 'not_purchased',
+        VALUES (?, ?, ?, 'external_owned', '', 'pending_dns', ?,
+        'redirect_to_root', 'pending', 'pending', NULL, ?, ?, 'pending', '', NULL, 'not_purchased',
         '', NULL, NULL, 0, 0, NULL, '', '', NULL, NULL, datetime('now'), datetime('now'))`
     )
       .bind(
         websiteId,
         String(access.row.owner_id),
         domain,
+        shouldBePrimary ? 1 : 0,
         verificationToken,
         (env.CUSTOM_DOMAIN_CNAME_TARGET || 'vijay-visuals-site.pages.dev').toLowerCase()
       )
@@ -108,7 +138,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       action: 'domain_connected',
       targetType: 'domain',
       targetId: String(newId),
-      details: { websiteId, domain, isPrimary },
+      details: { websiteId, domain, isPrimary: shouldBePrimary },
     });
 
     return jsonResponse({
@@ -120,7 +150,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         status: 'pending_dns',
         dnsVerificationStatus: 'pending',
         sslStatus: 'pending',
-        isPrimary: Boolean(isPrimary),
+        isPrimary: Boolean(shouldBePrimary),
         verificationToken,
         dnsTarget: env.CUSTOM_DOMAIN_CNAME_TARGET || 'vijay-visuals-site.pages.dev',
       },

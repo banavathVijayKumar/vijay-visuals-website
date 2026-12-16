@@ -252,13 +252,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return errorJson('Valid orderId and shipment status are required.', 400);
     }
 
-    const verifiedSource = sanitizeText(body.verifiedDeliverySource || '', 120);
-    if (nextStatus === 'delivered' && !verifiedSource) {
+    // Delivered is a protected terminal state. A caller-supplied string is not
+    // proof: delivery must be completed through the OTP + photo secure-POD path.
+    if (nextStatus === 'delivered') {
       return errorJson(
-        'Orders cannot be marked delivered without a verified delivery source (carrier tracking proof or delivery partner POD).',
-        400
+        'Orders cannot be marked delivered from the shipping status endpoint. Use verified delivery proof (secure POD).',
+        403
       );
     }
+
+    const verifiedSource = sanitizeText(body.verifiedDeliverySource || '', 120);
 
     const storeOrder = await env.DB.prepare(
       'SELECT id, website_id, payment_method, payment_status, order_status FROM store_orders WHERE id = ? AND website_id = ? LIMIT 1'
