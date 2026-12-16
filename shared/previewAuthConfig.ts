@@ -8,6 +8,9 @@
 /** Authoritative Preview Supabase project URL (public browser value only). */
 export const VERIFIED_PREVIEW_SUPABASE_URL = 'https://nflqxcrgwxoqvqbveisq.supabase.co';
 
+/** Exact Production Pages apex host. */
+export const PRODUCTION_PAGES_HOST = 'vijay-visuals-site.pages.dev';
+
 /** Exact stable Preview origin approved for password-reset callbacks. */
 export const STABLE_PREVIEW_ORIGIN =
   'https://preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev';
@@ -22,6 +25,20 @@ export const PRODUCTION_PAGES_BRANCHES = new Set([
 export function isPreviewPagesBuildBranch(cfPages: unknown, pagesBranch: unknown): boolean {
   const branch = String(pagesBranch || '').trim();
   return String(cfPages || '').trim() === '1' && branch.length > 0 && !PRODUCTION_PAGES_BRANCHES.has(branch);
+}
+
+/** Exact Production apex host. Production is deployed from the same Pages
+ * project as Preview, so it must resolve auth from its own runtime endpoint
+ * instead of trusting the (Preview) build-time values.
+ */
+export function isProductionPagesHost(hostname: unknown): boolean {
+  const host = String(hostname || '').trim().toLowerCase();
+  return Boolean(host && host === PRODUCTION_PAGES_HOST);
+}
+
+/** Runtime hosts must never trust build-time Supabase values. */
+export function shouldUseRuntimeSupabaseConfig(hostname: unknown): boolean {
+  return isPreviewPagesHost(hostname) || isProductionPagesHost(hostname);
 }
 
 export function normalizeSupabaseProjectRef(rawUrl: unknown): string {
@@ -50,11 +67,6 @@ export function isPreviewPagesHost(hostname: unknown): boolean {
   return isStablePreviewHost(host) || host.endsWith('.vijay-visuals-site.pages.dev');
 }
 
-/** On Preview, build-time values must never be trusted. */
-export function shouldUseRuntimeSupabaseConfig(hostname: unknown): boolean {
-  return isPreviewPagesHost(hostname);
-}
-
 export interface PublicSupabaseConfig {
   url: string;
   anonKey: string;
@@ -74,11 +86,19 @@ export function resolveBrowserSupabaseBootstrap(
   runtimeConfig: PublicSupabaseConfig,
   hostname: unknown
 ): PublicSupabaseConfig {
-  if (shouldUseRuntimeSupabaseConfig(hostname)) {
+  if (isPreviewPagesHost(hostname)) {
     if (!isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
       return { url: '', anonKey: '' };
     }
     return runtimeConfig;
+  }
+
+  if (isProductionPagesHost(hostname)) {
+    const hasRuntime = Boolean(String(runtimeConfig.url || '').trim() && String(runtimeConfig.anonKey || '').trim());
+    if (hasRuntime && !isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
+      return runtimeConfig;
+    }
+    return { url: '', anonKey: '' };
   }
 
   const hasBuild = Boolean(String(buildConfig.url || '').trim() && String(buildConfig.anonKey || '').trim());

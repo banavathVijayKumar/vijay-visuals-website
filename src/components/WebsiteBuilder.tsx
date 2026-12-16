@@ -2848,6 +2848,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                       'Razorpay Test signature verified. Entitlement remains pending until the verified server webhook; do not pay again.'
                     )
                   }
+                  onAuthRequired={openAuthModal}
                 />
               )}
               <button

@@ -8,6 +8,7 @@
 // ============================================================================
 
 import { requireAdmin } from '../../../_auth';
+import { finalizeRazorpayPlatformRefund } from '../../../_tenantAccess';
 import {
   PagesContext,
   errorJson,
@@ -230,6 +231,38 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
     const providerStatus = String(refund.status || '').toUpperCase();
 
     if (providerStatus === 'SUCCESS' || providerStatus === 'PROCESSED') {
+      // Terminal revocation: cancel the subscription and revoke the durable
+      // entitlement so a refunded customer can no longer publish. The
+      // provider already confirmed SUCCESS above; a revocation failure is
+      // audited loudly and never rolls back the completed refund.
+      try {
+        await finalizeRazorpayPlatformRefund(env, {
+          paymentId: row.id,
+          orderId,
+          merchantRefundId: identity.refundId,
+          razorpayRefundId: String(refund.id || ''),
+          amountInr: refundAmountInr,
+          reason,
+          providerStatus: 'SUCCESS',
+          actorId: auth.user.id,
+        });
+      } catch (revocationError) {
+        console.error('Refund entitlement revocation failed:', revocationError);
+        await writeAuditLog(env, {
+          actorId: auth.user.id,
+          actorRole: 'super_admin',
+          action: 'platform_refund_revocation_failed',
+          targetType: 'platform_payments',
+          targetId: String(row.id),
+          details: {
+            orderId,
+            merchantRefundId: identity.refundId,
+            razorpayRefundId: String(refund.id || ''),
+            amountInr: refundAmountInr,
+          },
+        }).catch(() => undefined);
+      }
+
       await env.DB.prepare(
         `UPDATE platform_payments
          SET status = 'refunded', refund_id = ?, updated_at = datetime('now')

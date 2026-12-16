@@ -463,10 +463,10 @@ async function main() {
     assert.equal(plan.is_active, 0, 'CineBharat plan should be inactive by default (Owner approval required)');
     pass('CineBharat plan pricing verified from server data (₹8,999, 18% GST, is_active=0)');
 
-    // Verify 36 tpl-* templates unchanged
+    // Verify 37 tpl-* templates unchanged (36 standard SKUs + 1 added SKU)
     const tplCount = sqlite.prepare(`SELECT COUNT(*) AS c FROM subscription_plans WHERE code LIKE 'tpl-%'`).get() as { c: number };
-    assert.equal(tplCount.c, 36, 'Exactly 36 tpl-* templates');
-    pass('36 standard template SKUs preserved');
+    assert.equal(tplCount.c, 37, 'Exactly 37 tpl-* templates');
+    pass('37 standard template SKUs preserved');
 
     // Verify ₹50 internal test product is NOT public (price is 0, not ₹50)
     const testProduct = sqlite.prepare(`SELECT * FROM subscription_plans WHERE code = 'free-start'`).get() as { code: string; is_active: number; monthly_price_inr: number } | null;

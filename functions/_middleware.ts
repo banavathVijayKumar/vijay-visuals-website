@@ -441,6 +441,8 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const url = new URL(request.url);
   const pathname = normalizePathname(url.pathname);
 
+  try {
+
   // SECURITY & SPA SAFEGUARD: Never allow an API route to fall through to the HTML SPA shell.
   // When a Cloudflare Pages Function route is missing or fails to match, Pages serves index.html (200 text/html).
   // This interceptor guarantees any unmatched /api/* call returns 404 JSON with proper Content-Type.
@@ -741,4 +743,38 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     status: response.status,
     headers,
   });
+  } catch (err: any) {
+    // Safety net: prevent Cloudflare Worker Error 1101 by catching any
+    // unhandled exception from next() or middleware logic and returning a
+    // proper error response instead of letting the Worker crash.
+    if (pathname.startsWith('/api/')) {
+      return applyCorsHeaders(
+        request,
+        new Response(
+          JSON.stringify({
+            error: 'Internal server error',
+            code: 'INTERNAL_ERROR',
+          }),
+          {
+            status: 500,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          }
+        ),
+        env
+      );
+    }
+    return new Response(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Error</title></head><body>Internal server error</body></html>',
+      {
+        status: 500,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
+  }
 }

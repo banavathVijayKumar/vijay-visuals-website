@@ -9,13 +9,13 @@
 import { requireOwner } from '../_auth';
 import type { PagesContext } from '../_shared';
 import { json } from '../_shared';
-import { verifyRazorpayAuth } from './_shared';
+import { verifyRazorpayPreviewAuth } from './_shared';
 
 async function handleVerifyAuth(context: PagesContext): Promise<Response> {
   const auth = await requireOwner(context.request, context.env);
   if (!auth.ok) return auth.response;
 
-  const verification = await verifyRazorpayAuth(context.env, context.request);
+  const verification = await verifyRazorpayPreviewAuth(context.env);
   return json(verification.result, verification.httpCode);
 }
 

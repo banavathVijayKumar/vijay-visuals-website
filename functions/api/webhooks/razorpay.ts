@@ -6,12 +6,11 @@
 // - Production is blocked before any secret is read or any database call is made.
 // ============================================================================
 
-import { CINEBHARAT_PLAN_CODE, isRazorpayTestPackageCode, isTemplatePlanCode } from '../_planTiers';
+import { CINEBHARAT_PLAN_CODE } from '../_planTiers';
 import type { PagesContext } from '../_shared';
 import { errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
 import { provisionCineBharatAfterPaidPayment, type ProvisionCineBharatResult } from '../cinebharat/_core';
 import {
-  ensureWebsiteForPaidTemplateOrder,
   hasDurableWebsitePackageEntitlement,
   isPaidOneTimeWebsitePackage,
   provisionPaidWebsitePackage,
@@ -27,6 +26,7 @@ import {
   isRazorpayPreviewRequest,
   verifyRazorpayWebhookSignature,
 } from '../razorpay/_shared';
+import { finalizeRazorpayPlatformRefund } from '../_tenantAccess';
 
 interface LedgerRow {
   id: number;
@@ -101,64 +101,30 @@ async function retryActivationEmailForPaidPackage(
   });
 }
 
-/**
- * Secret-free diagnostics for webhook rejection gates. Only the gate name,
- * HTTP status, safe enum fields, and the deployment hostname are emitted —
- * never request bodies, signatures, secrets, keys, or customer details.
- */
-function logWebhookRejection(
-  context: PagesContext,
-  gate: string,
-  httpStatus: number,
-  fields: Record<string, string | boolean> = {}
-): void {
-  let hostname = 'unknown';
-  try {
-    hostname = new URL(context.request.url).hostname;
-  } catch {
-    hostname = 'unknown';
-  }
-  console.warn(
-    JSON.stringify({
-      event: 'razorpay_webhook_rejected',
-      gate,
-      httpStatus,
-      host: hostname,
-      ...fields,
-    })
-  );
-}
-
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!isRazorpayRequest(context.env, context.request)) {
-    logWebhookRejection(context, 'host_not_allowed', 410);
     return errorJson('Razorpay webhook is unavailable on this host.', 410);
   }
 
   const status = getRazorpayPreviewStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
-    logWebhookRejection(context, 'test_key_blocked', 410, { mode: status.mode });
     return json({ status: 'test_key_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
   if (status.mode === 'live' && !isRazorpayProductionRequest(context.env, context.request)) {
-    logWebhookRejection(context, 'live_host_blocked', 410, { mode: status.mode });
     return json(
       { status: 'live_host_blocked', message: 'Razorpay Live Mode webhooks are accepted only on the Production host.' },
       410
     );
   }
   if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
-    logWebhookRejection(context, 'setup_required', 503, { mode: status.mode, configured: status.configured });
     return json({ status: 'setup_required', message: status.message }, 503);
   }
   if (!context.env.DB) {
-    logWebhookRejection(context, 'db_unbound', 503, { mode: status.mode });
     return errorJson('Database binding is not configured.', 503);
   }
 
   const signatureHeader = (context.request.headers.get('x-razorpay-signature') || '').trim();
   if (!signatureHeader) {
-    logWebhookRejection(context, 'missing_signature', 401, { mode: status.mode });
     return errorJson('Missing x-razorpay-signature header.', 401);
   }
 
@@ -169,7 +135,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     signatureHeader
   );
   if (!signatureValid) {
-    logWebhookRejection(context, 'invalid_signature', 401, { mode: status.mode });
     return errorJson('Invalid Razorpay webhook signature.', 401);
   }
 
@@ -181,23 +146,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   const eventType = sanitizeText(String(event.event || 'unknown'), 80) || 'unknown';
-  const payloadObj = (event?.payload as Record<string, unknown> | undefined) || undefined;
-  const paymentEntity = payloadObj?.payment as Record<string, unknown> | undefined;
-  const paymentDetails = paymentEntity?.entity as Record<string, unknown> | undefined;
-  const orderEntity = (payloadObj?.order as Record<string, unknown> | undefined)?.entity as
+  const paymentEntity = (event?.payload as Record<string, unknown> | undefined)?.payment as
     | Record<string, unknown>
     | undefined;
-  const refundEntity = payloadObj?.refund as Record<string, unknown> | undefined;
-  const refundDetails = refundEntity?.entity as Record<string, unknown> | undefined;
-  const refundId = sanitizeText(String(refundDetails?.id || ''), 120);
+  const paymentDetails = paymentEntity?.entity as Record<string, unknown> | undefined;
+  const orderEntity = ((event?.payload as Record<string, unknown> | undefined)?.order as
+    | Record<string, unknown>
+    | undefined)?.entity as Record<string, unknown> | undefined;
+  const refundEntity = ((event?.payload as Record<string, unknown> | undefined)?.refund as
+    | Record<string, unknown>
+    | undefined)?.entity as Record<string, unknown> | undefined;
   const orderId = sanitizeText(String(paymentDetails?.order_id || orderEntity?.id || ''), 120);
-  const paymentId = sanitizeText(
-    String(paymentDetails?.id || refundDetails?.payment_id || ''),
-    120
-  );
+  const paymentId = sanitizeText(String(paymentDetails?.id || ''), 120);
   const headerEventId = (context.request.headers.get('x-razorpay-event-id') || '').trim();
   const eventId = sanitizeText(
-    headerEventId || `${eventType}:${refundId || paymentId || orderId || 'unknown'}`,
+    headerEventId || `${eventType}:${paymentId || orderId || 'unknown'}`,
     200
   );
 
@@ -211,17 +174,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
         .bind(orderId)
         .first<LedgerRow>()
-    : paymentId
-      ? await context.env.DB.prepare(
-          `SELECT id, owner_id, website_id, purpose, plan_code, plan_name,
-                  billing_cycle, status, razorpay_payment_id, amount_inr,
-                  gst_amount_inr, currency, notes_json
-           FROM platform_payments
-           WHERE razorpay_payment_id = ? LIMIT 1`
-        )
-          .bind(paymentId)
-          .first<LedgerRow>()
-      : null;
+    : null;
 
   const isCreditEvent = eventType === 'payment.captured' || eventType === 'order.paid';
 
@@ -380,59 +333,27 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       } catch {
         cinebharatInstall = { ok: false, reason: 'webhook_auto_install_deferred' };
       }
-    } else if (entitlementApplied && isRazorpayTestPackageCode(ledger.plan_code || '')) {
-      // TEST ONLY packages: activation is the verified paid ledger itself.
-      // Test payments must never provision website/package entitlements.
-      await writeAuditLog(context.env, {
-        actorId: ledger.owner_id || 'system',
-        actorRole: 'system',
-        action: 'razorpay_test_package_activated',
-        targetType: 'platform_payments',
-        targetId: String(ledger.id),
-        details: {
-          orderId,
-          paymentId,
-          planCode: ledger.plan_code,
-          amountInr: Number(ledger.amount_inr || 0),
-          testOnly: true,
-        },
-      });
-    } else if (entitlementApplied && ledger.owner_id && (ledger.website_id || isTemplatePlanCode(ledger.plan_code || ''))) {
+    } else if (entitlementApplied && ledger.website_id && ledger.owner_id) {
       const ownerId = ledger.owner_id;
+      const websiteId = ledger.website_id;
       let provisioningResult: Awaited<ReturnType<typeof provisionPaidWebsitePackage>> | null =
         null;
-      let provisionedWebsiteId = String(ledger.website_id || '').trim();
 
       try {
-        if (!provisionedWebsiteId && isTemplatePlanCode(ledger.plan_code || '')) {
-          provisionedWebsiteId =
-            (await ensureWebsiteForPaidTemplateOrder(context.env, {
-              platformPaymentId: ledger.id,
-              ownerId,
-              planCode: ledger.plan_code || '',
-              planName: ledger.plan_name,
-              orderId,
-              razorpayPaymentId: paymentId,
-              notesJson: ledger.notes_json,
-              existingWebsiteId: ledger.website_id,
-            })) || '';
-        }
-        if (provisionedWebsiteId) {
-          provisioningResult = await provisionPaidWebsitePackage(context.env, {
-            entityType: 'platform_package',
-            purpose: ledger.purpose,
-            billingCycle: ledger.billing_cycle,
-            planCode: ledger.plan_code,
-            referenceId: ledger.plan_code,
-            websiteId: provisionedWebsiteId,
-            ownerId,
-            orderId,
-            razorpayPaymentId: paymentId,
-            platformPaymentId: ledger.id,
-            source: 'razorpay_webhook',
-            publishWebsite: false,
-          });
-        }
+        provisioningResult = await provisionPaidWebsitePackage(context.env, {
+          entityType: 'platform_package',
+          purpose: ledger.purpose,
+          billingCycle: ledger.billing_cycle,
+          planCode: ledger.plan_code,
+          referenceId: ledger.plan_code,
+          websiteId,
+          ownerId,
+          orderId,
+          razorpayPaymentId: paymentId,
+          platformPaymentId: ledger.id,
+          source: 'razorpay_webhook',
+          publishWebsite: false,
+        });
       } catch (error) {
         await writeAuditLog(context.env, {
           actorId: ownerId,
@@ -453,7 +374,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       // was actually created/re-read. Recurring or non-package flows never send
       // this package-activation mail.
       if (
-        provisionedWebsiteId &&
         provisioningResult?.handled &&
         provisioningResult.oneTimePackage &&
         provisioningResult.entitlementId
@@ -464,7 +384,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         try {
           activationEmail = await sendPackageActivationEmail(context.env, {
             ownerId,
-            websiteId: provisionedWebsiteId,
+            websiteId,
             platformPaymentId: ledger.id,
             orderId,
             paymentId,
@@ -494,53 +414,63 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       }
     }
   } else if (eventType === 'payment.failed' && orderId && ledger) {
-    const failRes = await context.env.DB.prepare(
+    await context.env.DB.prepare(
       `UPDATE platform_payments
        SET status = 'failed', updated_at = datetime('now')
        WHERE razorpay_order_id = ? AND status = 'created'`
     )
       .bind(orderId)
       .run();
-    if (changesOf(failRes) > 0 && ledger.owner_id) {
-      await writeAuditLog(context.env, {
-        actorId: ledger.owner_id,
-        actorRole: 'system',
-        action: 'razorpay_webhook_payment_failed',
-        targetType: 'platform_payments',
-        targetId: String(ledger.id),
-        details: { eventId, orderId, paymentId, mode: status.mode },
-      });
-    }
-  } else if (eventType.startsWith('refund.') && ledger) {
-    let refundUpdated = false;
-    if (orderId) {
-      const refRes = await context.env.DB.prepare(
+  } else if (eventType.startsWith('refund.') && orderId && ledger) {
+    // Only a provider-confirmed processed refund is terminal. Created/failed
+    // refund events are informational and must not rewrite a captured payment
+    // or revoke its entitlement.
+    const isRefundProcessed =
+      eventType === 'refund.processed' || eventType === 'payment.refund.processed';
+    if (isRefundProcessed) {
+      await context.env.DB.prepare(
         `UPDATE platform_payments
          SET status = 'refunded', updated_at = datetime('now')
          WHERE razorpay_order_id = ? AND status = 'paid'`
       )
         .bind(orderId)
         .run();
-      refundUpdated = changesOf(refRes) > 0;
-    } else if (paymentId) {
-      const refRes = await context.env.DB.prepare(
-        `UPDATE platform_payments
-         SET status = 'refunded', updated_at = datetime('now')
-         WHERE razorpay_payment_id = ? AND status = 'paid'`
-      )
-        .bind(paymentId)
-        .run();
-      refundUpdated = changesOf(refRes) > 0;
-    }
-    if (refundUpdated && ledger.owner_id) {
-      await writeAuditLog(context.env, {
-        actorId: ledger.owner_id,
-        actorRole: 'system',
-        action: 'razorpay_webhook_refund_recorded',
-        targetType: 'platform_payments',
-        targetId: String(ledger.id),
-        details: { eventId, eventType, orderId, paymentId, refundId, mode: status.mode },
-      });
+
+      try {
+        const refundAmountPaise = Number(refundEntity?.amount);
+        const refundAmountInr = Number.isFinite(refundAmountPaise)
+          ? Math.round(refundAmountPaise / 100)
+          : Number.NaN;
+        const refundPaymentId = sanitizeText(
+          String(refundEntity?.payment_id || paymentId || ''),
+          120
+        );
+        const pendingRefund = refundPaymentId
+          ? await context.env.DB.prepare(
+              `SELECT razorpay_refund_id FROM refunds
+               WHERE razorpay_payment_id = ? AND status = 'requested'
+               ORDER BY id DESC LIMIT 1`
+            )
+              .bind(refundPaymentId)
+              .first<{ razorpay_refund_id: string }>()
+          : null;
+        await finalizeRazorpayPlatformRefund(context.env, {
+          paymentId: ledger.id,
+          orderId,
+          merchantRefundId: pendingRefund?.razorpay_refund_id || '',
+          razorpayRefundId: sanitizeText(String(refundEntity?.id || ''), 120),
+          amountInr: refundAmountInr,
+          reason: 'Razorpay refund webhook',
+          providerStatus: 'SUCCESS',
+          actorId: 'razorpay_webhook',
+        });
+      } catch (revocationError) {
+        // Partial refunds and amount mismatches land here: the ledger update
+        // above already recorded the refund, entitlement revocation is
+        // skipped (finalizer enforces exact captured amount), and the
+        // webhook must still ack so the provider does not retry-storm.
+        console.error('Webhook refund entitlement revocation failed:', revocationError);
+      }
     }
   }
 
@@ -554,9 +484,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
     ...(cinebharatInstall ? { cinebharatInstall } : {}),
     message: entitlementApplied
-      ? status.mode === 'live'
-        ? 'Verified Razorpay Live webhook applied the payment entitlement.'
-        : 'Verified Razorpay webhook applied the Test payment entitlement.'
+      ? 'Verified Razorpay webhook applied the Test payment entitlement.'
       : 'Verified Razorpay webhook recorded. No new entitlement was applied.',
   });
 }

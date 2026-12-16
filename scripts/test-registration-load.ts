@@ -5,6 +5,10 @@
 // ============================================================================
 
 import { describe, it, assert, beforeAll, afterAll } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PagesContext } from '../functions/_shared';
 import { onRequestPost as sendOtp } from '../functions/api/auth/otp/send.ts';
 import { onRequestPost as verifyOtp } from '../functions/api/auth/otp/verify.ts';
@@ -61,10 +65,53 @@ function createMockContext(request: MockRequest, env: MockEnv): PagesContext {
   } as PagesContext;
 }
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const originalFetch = globalThis.fetch;
+
+function createMockD1(): any {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec(fs.readFileSync(path.resolve(__dirname, '..', 'cloudflare', 'd1', 'schema.sql'), 'utf8'));
+  const migrationsDir = path.resolve(__dirname, '..', 'cloudflare', 'd1', 'migrations');
+  for (const file of fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
+    db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
+  }
+  return {
+    prepare(sql: string) {
+      let values: any[] = [];
+      return {
+        bind(...bound: any[]) {
+          values = bound.map((v) => (v === undefined ? null : v));
+          return this;
+        },
+        async first(colName?: string): Promise<any> {
+          const row = db.prepare(sql).get(...values) as any;
+          if (!row) return null;
+          return colName ? row[colName] : row;
+        },
+        async all(): Promise<{ results: any[]; success: boolean }> {
+          return { results: db.prepare(sql).all(...values) as any[], success: true };
+        },
+        async run(): Promise<{ success: boolean; meta: any }> {
+          const info = db.prepare(sql).run(...values);
+          return { success: true, meta: { last_row_id: info.lastInsertRowid, changes: info.changes } };
+        },
+      };
+    },
+  };
+}
+
 async function setupTestEnv(): Promise<MockEnv> {
-  // Use the existing test setup approach
-  const { env: testEnv } = await import('./test-master-consolidated.ts');
-  return testEnv as MockEnv;
+  // Local in-memory D1 with all migrations applied + fake provider keys.
+  // Resend HTTP calls are stubbed in beforeAll; no real email is sent.
+  return {
+    DB: createMockD1(),
+    SUPABASE_URL: 'https://test-auth.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+    RESEND_API_KEY: 're_test_key',
+    APP_BASE_URL: 'https://preview.example.test',
+  } as MockEnv;
 }
 
 function generateTestEmails(count: number, prefix = 'loadtest'): string[] {
@@ -154,6 +201,20 @@ describe('Customer Registration Load Test', () => {
 
   beforeAll(async () => {
     env = await setupTestEnv();
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      if (url.includes('api.resend.com/emails')) {
+        return new Response(JSON.stringify({ id: 'resend-local-test' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+  });
+
+  afterAll(() => {
+    globalThis.fetch = originalFetch;
   });
 
   describe('100 concurrent signups', () => {

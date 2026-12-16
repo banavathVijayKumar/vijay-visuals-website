@@ -479,29 +479,3 @@ export async function completePasswordReset(
     return { ok: false, code: 'PROVIDER_ERROR', message: PASSWORD_UPDATE_FAILED_MESSAGE };
   }
 }
-
-/**
- * Dispatches password-reset completion to the active recovery mechanism:
- * - OTP-verified reset token -> server-side /api/auth/password/reset-complete
- * - Supabase recovery email session -> completePasswordRecovery(client, ...)
- */
-export async function submitPasswordReset(params: {
-  email: unknown;
-  resetToken: unknown;
-  client: PasswordRecoveryClient | null | undefined;
-  password: unknown;
-  confirmPassword: unknown;
-  fetchImpl?: PasswordResetFetch;
-}): Promise<RecoveryActionResult | CompletePasswordResetResult> {
-  const token = String(params.resetToken || '').trim();
-  if (token) {
-    return completePasswordReset(
-      params.email,
-      token,
-      params.password,
-      params.confirmPassword,
-      params.fetchImpl
-    );
-  }
-  return completePasswordRecovery(params.client, params.password, params.confirmPassword);
-}

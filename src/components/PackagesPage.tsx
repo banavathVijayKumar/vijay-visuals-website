@@ -1,7 +1,8 @@
-import React from 'react';
-import { ArrowRight, Check, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Check, ShieldCheck, Sparkles } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { getPackageDetail, PACKAGE_DETAILS } from '../lib/packageDetails';
+import { apiFetch } from '../lib/api';
 import type { AppView } from '../types/platform';
 
 interface PackagesPageProps {
@@ -16,8 +17,58 @@ const PACKAGE_ORDER = [
   'ecommerce-website',
 ];
 
+interface FreeStartLimits {
+  maxWebsites: number;
+  maxCustomDomains: number;
+  maxProducts: number;
+  maxStaff: number;
+  storageQuotaMb: number;
+  monthlyAiCredits: number;
+}
+
+interface FreeStartPlan {
+  code: string;
+  name: string;
+  priceInr: number;
+  gstPercent: number;
+  totalInr: number;
+  limits: FreeStartLimits;
+}
+
 export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) {
   const t = getI18n(lang);
+  const [freePlan, setFreePlan] = useState<FreeStartPlan | null>(null);
+  const [freePlanLoaded, setFreePlanLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ packages: FreeStartPlan[] }>('/api/platform/pricing/packages', { method: 'GET' })
+      .then((data) => {
+        if (!active) return;
+        const plan = (data?.packages || []).find((entry) => entry.code === 'free-start');
+        setFreePlan(plan || null);
+      })
+      .catch(() => {
+        if (active) setFreePlan(null);
+      })
+      .finally(() => {
+        if (active) setFreePlanLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const freeLimitRows = freePlan
+    ? [
+        `${freePlan.limits.maxWebsites} mobile-responsive website`,
+        `${freePlan.limits.maxProducts} catalog products`,
+        `${freePlan.limits.maxStaff} staff accounts`,
+        `${freePlan.limits.storageQuotaMb} MB media storage`,
+        `${freePlan.limits.monthlyAiCredits} AI credits / month`,
+        `${freePlan.limits.maxCustomDomains} custom domain`,
+      ]
+    : [];
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#060609] text-[#E8E8ED] flex flex-col">
@@ -38,8 +89,68 @@ export function PackagesPage({ lang, onNavigate, onNotify }: PackagesPageProps) 
 
       <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 py-12">
         <p className="text-sm text-[#8E8EA2] mb-10">
-          Transparent one-time pricing. Three simple packages. No hidden fees.
+          Start free, then upgrade to one of three transparent one-time packages. No hidden fees.
         </p>
+
+        <section className="mb-8 rounded-xl border border-emerald-500/30 bg-[#0A1410] p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <Sparkles className="w-3.5 h-3.5" />
+                Free Start Plan
+              </span>
+              <h2 className="mt-3 text-xl font-bold text-white">
+                {freePlan?.name || 'Free Start Package'}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#B8B8C8]">
+                Build and publish a starter business website at no cost. Upgrade to Starter, Gold or
+                Premium at any time as your catalogue, staff or domain needs grow.
+              </p>
+              <div className="mt-4 flex items-baseline gap-2">
+                <span className="text-3xl font-bold text-emerald-300">₹0</span>
+                <span className="text-xs text-[#8E8EA2]">
+                  {freePlan && freePlan.gstPercent > 0
+                    ? `+ GST ${freePlan.gstPercent}%`
+                    : 'GST not applicable'}
+                </span>
+              </div>
+            </div>
+            <div className="w-full max-w-md">
+              {!freePlanLoaded ? (
+                <div className="h-28 animate-pulse rounded-lg border border-[#242433] bg-[#101018]" />
+              ) : freePlan ? (
+                <ul className="grid grid-cols-1 gap-2 text-xs text-[#C5C5D6] sm:grid-cols-2">
+                  {freeLimitRows.map((row) => (
+                    <li key={row} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-3 w-3 shrink-0 text-emerald-300" />
+                      <span>{row}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[#8E8EA2]">
+                  Free plan limits are unavailable right now. The paid packages below are unchanged.
+                </p>
+              )}
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('builder')}
+                  className="flex-1 rounded-lg bg-emerald-500 px-3 py-2.5 text-xs font-bold text-[#08080A] hover:brightness-110"
+                >
+                  Start Free
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('package-detail', 'starter-website')}
+                  className="flex-1 rounded-lg border border-[#2A2A38] bg-[#101018] px-3 py-2.5 text-xs font-semibold text-[#C5C5D6] hover:text-white"
+                >
+                  Compare upgrades
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
           {PACKAGE_ORDER.map((code) => {

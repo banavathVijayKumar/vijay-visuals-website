@@ -382,8 +382,8 @@ test('category and template count claims match source data', () => {
   const seedSource = read('src/db/seed.ts');
   assert.equal(planSource.includes('35 industry templates'), false);
   assert.equal(seedSource.includes('16 industry templates'), false);
-  assert.match(planSource, /16 broad industry groups and 36 ready-to-customize templates/);
-  assert.match(seedSource, /16 broad industry groups and 36 ready-to-customize templates/);
+  assert.match(planSource, /16 broad industry groups and 49 ready-to-customize templates/);
+  assert.match(seedSource, /16 broad industry groups and 49 ready-to-customize templates/);
   // Commercial values are asserted only to catch accidental price edits.
   assert.match(planSource, /priceInr: 14999/);
 

@@ -1,6 +1,6 @@
 // ============================================================================
 // TEMPLATE DEMO SYSTEM — DEDICATED REGRESSION SUITE
-// Phase 4 & 5 verification: 36 template demo rendering, API routing,
+// Phase 4 & 5 verification: 49 template demo rendering, API routing,
 // slug consistency, Owner controls, tenant isolation, security.
 // Local, mocked, no remote writes.
 // ============================================================================
@@ -58,6 +58,19 @@ const CANONICAL_DEMO_SLUGS: Record<string, string> = {
   'legal-financial': 'nyaya-legal',
   'digital-marketing': 'elevate-marketing',
   'custom-business': 'custom-portal',
+  'laundry-dry-cleaning': 'dhobi-laundry',
+  'pet-grooming': 'paws-tails-grooming',
+  'car-wash-detailing': 'shine-auto-care',
+  'interior-design-studio': 'sylvan-spaces',
+  'architecture-firm': 'apex-architects',
+  'event-planning': 'royal-events',
+  'catering-service': 'spicetrail-catering',
+  'food-truck': 'streetbite-truck',
+  'ice-cream-parlour': 'frosty-spoon',
+  'sweet-shop': 'mishti-hub',
+  'tea-stall': 'chai-point',
+  'juice-bar': 'fresh-squeeze',
+  'coffee-shop': 'bean-brew-cafe',
 };
 
 const DEMO_SLUG_TO_TEMPLATE: Record<string, string> = Object.fromEntries(
@@ -103,10 +116,10 @@ function assertThrows(fn: () => void, msg?: string) {
 // PHASE 4: TEMPLATE DEMO RENDERING VERIFICATION
 // ============================================================================
 
-console.log('\n=== PHASE 4: Template Demo Rendering — All 36 Templates ===\n');
+console.log('\n=== PHASE 4: Template Demo Rendering — All 49 Templates ===\n');
 
-test('all 36 templates have canonical demo_slug defined', () => {
-  assertEqual(TEMPLATES_DATA.length, 36);
+test('all 49 templates have canonical demo_slug defined', () => {
+  assertEqual(TEMPLATES_DATA.length, 49);
   for (const template of TEMPLATES_DATA) {
     assert(template.demo_slug, `Missing demo_slug for ${template.id}`);
     assert(typeof template.demo_slug === 'string');
@@ -115,13 +128,13 @@ test('all 36 templates have canonical demo_slug defined', () => {
   }
 });
 
-test('all 36 canonical demo_slugs are unique', () => {
+test('all 49 canonical demo_slugs are unique', () => {
   const slugs = TEMPLATES_DATA.map((t) => t.demo_slug);
   const unique = new Set(slugs);
-  assertEqual(unique.size, 36);
+  assertEqual(unique.size, 49);
 });
 
-test('all 36 template IDs have corresponding visual specs', () => {
+test('all 49 template IDs have corresponding visual specs', () => {
   for (const template of TEMPLATES_DATA) {
     const visual = getTemplateVisual(template.id);
     assert(visual, `No visual for ${template.id}`);
@@ -159,7 +172,7 @@ test('first 4 priority templates render correct visual identity', () => {
   }
 });
 
-test('all 36 templates have distinct visual identities (no duplicate business names)', () => {
+test('all 49 templates have distinct visual identities (no duplicate business names)', () => {
   const names = new Set<string>();
   for (const template of TEMPLATES_DATA) {
     const visual = getTemplateVisual(template.id);
@@ -224,7 +237,7 @@ test('CANONICAL_DEMO_SLUGS matches TEMPLATES_DATA exactly', () => {
   for (const template of TEMPLATES_DATA) {
     assertEqual(CANONICAL_DEMO_SLUGS[template.id], template.demo_slug);
   }
-  assertEqual(Object.keys(CANONICAL_DEMO_SLUGS).length, 36);
+  assertEqual(Object.keys(CANONICAL_DEMO_SLUGS).length, 49);
 });
 
 test('DEMO_SLUG_TO_TEMPLATE reverse mapping is correct', () => {

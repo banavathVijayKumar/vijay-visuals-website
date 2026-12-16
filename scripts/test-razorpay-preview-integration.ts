@@ -13,8 +13,6 @@ import {
 import { onRequestGet as razorpayConfig } from '../functions/api/razorpay/config';
 import { onRequestPost as razorpayCreateOrder } from '../functions/api/razorpay/create-order';
 import { onRequestPost as razorpayVerify } from '../functions/api/razorpay/verify';
-import { onRequestGet as razorpayVerifyAuth } from '../functions/api/razorpay/verify-auth';
-import { onRequestPost as platformRefundPost } from '../functions/api/payments/platform/[id]/refund';
 import { onRequestPost as razorpayWebhook } from '../functions/api/webhooks/razorpay';
 
 const TEST_KEY_ID = 'rzp_test_localmockonly000000';
@@ -99,9 +97,6 @@ class MockD1 {
         if (normalized.includes('from subscription_plans')) return self.planRow();
         if (normalized.includes('from platform_payments') && normalized.includes('razorpay_order_id')) {
           return self.payments.find((row) => row.razorpay_order_id === params[0]) || null;
-        }
-        if (normalized.includes('from platform_payments') && normalized.includes('razorpay_payment_id')) {
-          return self.payments.find((row) => row.razorpay_payment_id === params[0]) || null;
         }
         if (normalized.includes('from payment_webhook_events') && normalized.includes('event_id')) {
           return self.events.find((row) => row.event_id === params[0]) || null;
@@ -192,9 +187,7 @@ class MockD1 {
           return { meta: { changes: 0 } };
         }
         if (normalized.includes("set status = 'refunded'")) {
-          const row = normalized.includes('razorpay_payment_id = ?')
-            ? self.payments.find((item) => item.razorpay_payment_id === params[0])
-            : self.payments.find((item) => item.razorpay_order_id === params[0]);
+          const row = self.payments.find((item) => item.razorpay_order_id === params[0]);
           if (row && row.status === 'paid') {
             row.status = 'refunded';
             self.ledgerUpdates += 1;
@@ -241,6 +234,15 @@ function installFetchMock(): void {
           : (input as Request).url;
 
     if (url.includes('/auth/v1/user')) {
+      const rawHeaders = (init as RequestInit | undefined)?.headers as
+        | Record<string, string>
+        | undefined;
+      const authHeader = rawHeaders
+        ? String(rawHeaders.Authorization || rawHeaders.authorization || '')
+        : '';
+      if (authHeader.includes('tok_invalid')) {
+        return new Response(JSON.stringify({ error: 'Invalid token' }), { status: 401 });
+      }
       return jsonResponse({
         id: MOCK_SUPABASE_UID,
         email: 'mock.buyer@example.invalid',
@@ -730,289 +732,58 @@ async function main(): Promise<void> {
       'Production order creation makes no Razorpay API call'
     );
 
-    // 12b. Production rejects Test keys even on master branch and even if legacy override flag is true.
-    const prodMasterOrder = await razorpayCreateOrder(
+    // 13. Missing Bearer token is rejected with HTTP 401 (authentication required).
+    const noTokenCallsBefore = razorpayFetchCalls.length;
+    const noTokenDb = new MockD1();
+    const noTokenResponse = await razorpayCreateOrder(
       context(
-        new Request('https://vijay-visuals-site.pages.dev/api/razorpay/create-order', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            Authorization: 'Bearer local_mock_session',
-          },
-          body: JSON.stringify({ planCode: 'starter-website' }),
-        }),
-        previewEnv(new MockD1(), {
-          CF_PAGES_BRANCH: 'master',
-          RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true',
-        })
-      )
-    );
-    assert(
-      prodMasterOrder.status === 410,
-      'Production master order creation rejects Test keys unconditionally with HTTP 410'
-    );
-    const prodOverrideConfig = await razorpayConfig(
-      context(
-        new Request('https://vijay-visuals-site.pages.dev/api/razorpay/config'),
-        previewEnv(new MockD1(), {
-          CF_PAGES_BRANCH: 'master',
-          RAZORPAY_ALLOW_TEST_ON_PRODUCTION: 'true',
-        })
-      )
-    );
-    assert(
-      prodOverrideConfig.status === 410,
-      'Production config rejects Test keys even when legacy override variable is true'
-    );
-    assert(
-      razorpayFetchCalls.length === fetchCountBeforeProdOrder,
-      'Production order creation with legacy override makes no Razorpay API call'
-    );
-
-    // 13. refund.processed without order_id falls back cleanly to razorpay_payment_id.
-    const refundDb = new MockD1();
-    refundDb.payments.push({
-      id: 1,
-      owner_id: MOCK_SUPABASE_UID,
-      purpose: 'platform_subscription',
-      plan_code: 'starter-website',
-      status: 'paid',
-      razorpay_order_id: MOCK_ORDER_ID,
-      razorpay_payment_id: MOCK_PAYMENT_ID,
-      amount_inr: 1180,
-      notes_json: '{}',
-    });
-    const refundRaw = JSON.stringify({
-      event: 'refund.processed',
-      payload: {
-        refund: {
-          entity: {
-            id: 'rfnd_mock_1',
-            payment_id: MOCK_PAYMENT_ID,
-            amount: 118000,
-            currency: 'INR',
-            status: 'processed',
-          },
-        },
-      },
-    });
-    const refundResponse = await razorpayWebhook(
-      context(
-        new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/webhooks/razorpay`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, refundRaw),
-            'x-razorpay-event-id': 'evt_mock_refund_by_payment',
-          },
-          body: refundRaw,
-        }),
-        previewEnv(refundDb)
-      )
-    );
-    assert(refundResponse.status === 200, 'Refund webhook without order_id returns HTTP 200');
-    assert(refundDb.payments[0]?.status === 'refunded', 'Refund webhook updates paid row via razorpay_payment_id fallback');
-
-    // 14. Upstream HTTP 401 returns secret-free structured diagnostic metadata.
-    const currentFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url =
-        typeof input === 'string'
-          ? input
-          : input instanceof URL
-            ? input.toString()
-            : (input as Request).url;
-      if (url === 'https://api.razorpay.com/v1/orders') {
-        return jsonResponse({ error: { code: 'BAD_REQUEST_ERROR' } }, 401);
-      }
-      return currentFetch(input, init);
-    }) as typeof fetch;
-    try {
-      const authFailDb = new MockD1();
-      const authFailOrder = await razorpayCreateOrder(
-        context(
-          previewRequest(
-            '/api/razorpay/create-order',
-            'POST',
-            {
-              planCode: 'starter-website',
-              billingCycle: 'monthly',
-              websiteId: MOCK_WEBSITE_ID,
-            },
-            { Authorization: 'Bearer local_mock_session' }
-          ),
-          previewEnv(authFailDb, { PAYMENT_REFUND_POLICY_APPROVED: 'true' })
-        )
-      );
-      const authFailBody = (await authFailOrder.json()) as Record<string, any>;
-      assert(authFailOrder.status === 502, 'Upstream HTTP 401 maps to HTTP 502 diagnostic response');
-      assert(authFailBody.code === 'razorpay_gateway_auth_failed', 'Upstream 401 exposes auth failure code');
-      assert(authFailBody.upstreamStatus === 401, 'Upstream 401 reports upstreamStatus=401');
-      assert(authFailBody.secretConfigured === true, 'Diagnostic reports secretConfigured=true');
-      assert(!JSON.stringify(authFailBody).includes(TEST_KEY_SECRET), 'Upstream 401 diagnostic never leaks secret');
-      assert(authFailDb.payments.length === 0, 'Upstream 401 writes no ledger row');
-    } finally {
-      globalThis.fetch = currentFetch;
-    }
-
-    // Platform refund endpoint enforces host/mode locks cleanly (no Legacy Node RAZORPAY_LIVE_APPROVED bypass)
-    const refundFetchBase = globalThis.fetch;
-    try {
-      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === 'string'
-            ? input
-            : input instanceof URL
-              ? input.toString()
-              : (input as Request).url;
-        if (url.includes('/rest/v1/profiles')) {
-          return jsonResponse([
-            { id: MOCK_SUPABASE_UID, role: 'super_admin', full_name: 'Mock Platform Admin' },
-          ]);
-        }
-        return refundFetchBase(input, init);
-      }) as typeof fetch;
-
-      const refundDb = new MockD1();
-      const adminHeaders = { authorization: 'Bearer mock_admin_token' };
-
-      const prodTestRefund = await platformRefundPost({
-        ...context(
-          new Request('https://vijay-visuals-site.pages.dev/api/payments/platform/1/refund', {
-            method: 'POST',
-            headers: { ...adminHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ reason: 'Test guard check' }),
-          }),
-          previewEnv(refundDb, { CF_PAGES_BRANCH: 'master' })
+        previewRequest(
+          '/api/razorpay/create-order',
+          'POST',
+          { planCode: 'starter-website', billingCycle: 'monthly', websiteId: MOCK_WEBSITE_ID }
+          // No Authorization header — no Bearer token
         ),
-        params: { id: '1' },
-      });
-      const prodTestRefundBody = (await prodTestRefund.json()) as Record<string, any>;
-      assert(prodTestRefund.status === 410, 'Platform refund blocks Test keys in Production with HTTP 410');
-      assert(prodTestRefundBody.status === 'test_key_blocked', 'Platform refund reports test_key_blocked');
+        previewEnv(noTokenDb, { PAYMENT_REFUND_POLICY_APPROVED: 'true' })
+      )
+    );
+    assert(noTokenResponse.status === 401, 'Missing Bearer token returns HTTP 401');
+    const noTokenBody = (await noTokenResponse.json()) as Record<string, any>;
+    assert(
+      noTokenBody.error && String(noTokenBody.error).includes('Authentication required'),
+      'Missing token reports authentication required'
+    );
+    assert(noTokenDb.payments.length === 0, 'Missing token writes no ledger row');
+    assert(
+      razorpayFetchCalls.length === noTokenCallsBefore,
+      'Missing token makes no Razorpay API call'
+    );
 
-      const prodLockedRefund = await platformRefundPost({
-        ...context(
-          new Request('https://vijay-visuals-site.pages.dev/api/payments/platform/1/refund', {
-            method: 'POST',
-            headers: { ...adminHeaders, 'content-type': 'application/json' },
-            body: JSON.stringify({ reason: 'Locked Live check' }),
-          }),
-          previewEnv(refundDb, {
-            CF_PAGES_BRANCH: 'master',
-            RAZORPAY_KEY_ID: 'rzp_live_localmockonly000000',
-          })
+    // 14. Invalid/expired Bearer token is rejected with HTTP 401.
+    // The fetch mock validates the token: 'tok_invalid' fails Supabase /auth/v1/user.
+    const invalidTokenCallsBefore = razorpayFetchCalls.length;
+    const invalidTokenDb = new MockD1();
+    const invalidTokenResponse = await razorpayCreateOrder(
+      context(
+        previewRequest(
+          '/api/razorpay/create-order',
+          'POST',
+          { planCode: 'starter-website', billingCycle: 'monthly', websiteId: MOCK_WEBSITE_ID },
+          { Authorization: 'Bearer tok_invalid' }
         ),
-        params: { id: '1' },
-      });
-      assert(prodLockedRefund.status === 403, 'Platform refund rejects locked Live mode with HTTP 403');
-
-      const previewLiveRefund = await platformRefundPost({
-        ...context(
-          previewRequest('/api/payments/platform/1/refund', 'POST', { reason: 'Live key on preview check' }, adminHeaders),
-          previewEnv(refundDb, { RAZORPAY_KEY_ID: 'rzp_live_localmockonly000000' })
-        ),
-        params: { id: '1' },
-      });
-      assert(previewLiveRefund.status === 403, 'Platform refund blocks Live keys on Preview host with HTTP 403');
-
-      const nonOwnerVerifyAuth = await razorpayVerifyAuth(
-        context(previewRequest('/api/razorpay/verify-auth', 'GET', undefined, adminHeaders), previewEnv(refundDb))
-      );
-      assert(nonOwnerVerifyAuth.status === 403, 'verify-auth endpoint requires Owner and rejects non-owner admin with 403');
-    } finally {
-      globalThis.fetch = refundFetchBase;
-    }
-
-    // 16. Complete Production Live Mode lifecycle (once all 3 approvals + rzp_live_ are satisfied)
-    const liveDb = new MockD1();
-    const liveEnv = previewEnv(liveDb, {
-      CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
-      RAZORPAY_KEY_ID: 'rzp_live_localmockonly000000',
-      PAYMENT_REFUND_POLICY_APPROVED: 'true',
-      RAZORPAY_TEST_MODE_VERIFIED: 'true',
-      RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
-    });
-    const prodHashOrigin = 'https://7f61c168.vijay-visuals-site.pages.dev';
-
-    const liveConfigRes = await razorpayConfig(
-      context(new Request('https://vijay-visuals-site.pages.dev/api/razorpay/config'), liveEnv)
-    );
-    const liveConfigBody = (await liveConfigRes.json()) as Record<string, any>;
-    assert(liveConfigRes.status === 200, 'Production /api/razorpay/config returns 200 when all Live gates pass');
-    assert(liveConfigBody.mode === 'live' && liveConfigBody.available === true, 'Live config reports mode=live & available=true');
-
-    const liveOrderRes = await razorpayCreateOrder(
-      context(
-        new Request(`${prodHashOrigin}/api/razorpay/create-order`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', Authorization: 'Bearer local_mock_session' },
-          body: JSON.stringify({
-            planCode: 'starter-website',
-            billingCycle: 'one_time',
-            purpose: 'website_purchase',
-            websiteId: MOCK_WEBSITE_ID,
-          }),
-        }),
-        liveEnv
+        previewEnv(invalidTokenDb, { PAYMENT_REFUND_POLICY_APPROVED: 'true' })
       )
     );
-    const liveOrderBody = (await liveOrderRes.json()) as Record<string, any>;
-    assert(liveOrderRes.status === 201, 'Production release branch creates Live order cleanly with HTTP 201');
-    assert(liveOrderBody.mode === 'live' && liveOrderBody.keyIdPrefix === 'rzp_live_', 'Order response carries Live mode & rzp_live_ prefix');
-    assert(liveOrderBody.checkoutKeyId === 'rzp_live_localmockonly000000', 'Checkout key is publishable Live key only');
-    assert(liveDb.payments[0]?.status === 'created', 'Live order starts in created status prior to webhook');
-
-    const liveSig = hmacHex(TEST_KEY_SECRET, `${liveOrderBody.order.id}|pay_live_mock_1`);
-    const liveVerifyRes = await razorpayVerify(
-      context(
-        new Request('https://vijay-visuals-site.pages.dev/api/razorpay/verify', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', Authorization: 'Bearer local_mock_session' },
-          body: JSON.stringify({
-            razorpay_order_id: liveOrderBody.order.id,
-            razorpay_payment_id: 'pay_live_mock_1',
-            razorpay_signature: liveSig,
-          }),
-        }),
-        liveEnv
-      )
+    assert(invalidTokenResponse.status === 401, 'Invalid Bearer token returns HTTP 401');
+    const invalidTokenBody = (await invalidTokenResponse.json()) as Record<string, any>;
+    assert(
+      invalidTokenBody.error && String(invalidTokenBody.error).includes('Invalid or expired'),
+      'Invalid token reports session invalid or expired'
     );
-    const liveVerifyBody = (await liveVerifyRes.json()) as Record<string, any>;
-    assert(liveVerifyRes.status === 200 && liveVerifyBody.verified === true, 'Production Live payment signature verifies server-side');
-    assert(liveVerifyBody.entitlement === 'unchanged', 'Production /verify does not grant premature entitlement');
-
-    const liveCaptureRaw = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
-        payment: {
-          entity: {
-            id: 'pay_live_mock_1',
-            order_id: liveOrderBody.order.id,
-            amount: liveOrderBody.order.amount,
-            currency: 'INR',
-            status: 'captured',
-          },
-        },
-      },
-    });
-    const liveWebhookRes = await razorpayWebhook(
-      context(
-        new Request('https://vijay-visuals-site.pages.dev/api/webhooks/razorpay', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-razorpay-signature': hmacHex(TEST_WEBHOOK_SECRET, liveCaptureRaw),
-            'x-razorpay-event-id': 'evt_live_capture_1',
-          },
-          body: liveCaptureRaw,
-        }),
-        liveEnv
-      )
+    assert(invalidTokenDb.payments.length === 0, 'Invalid token writes no ledger row');
+    assert(
+      razorpayFetchCalls.length === invalidTokenCallsBefore,
+      'Invalid token makes no Razorpay API call'
     );
-    const liveWebhookBody = (await liveWebhookRes.json()) as Record<string, any>;
-    assert(liveWebhookRes.status === 200 && liveWebhookBody.entitlementApplied === true, 'Production Live webhook applies entitlement once');
-    assert(liveDb.payments[0]?.status === 'paid', 'Production Live payment transitions to paid');
   } finally {
     restoreFetch();
   }

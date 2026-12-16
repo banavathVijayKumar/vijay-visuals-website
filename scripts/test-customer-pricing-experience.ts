@@ -182,10 +182,7 @@ it('Test Mode checkout readiness is fetched from server; not hardcoded', () => {
   assert.ok(pricingLib.includes('merchantApprovalVerified: false'));
   assert.ok(pricingLib.includes('livePaymentAuthorizationVerified: false'));
   for (const surface of [packageGuide, studio, builder]) {
-    assert.ok(
-      surface.includes('isCheckoutEnabledForHost(paymentReadiness)'),
-      'Missing host-aware checkout readiness guard'
-    );
+    assert.ok(surface.includes('paymentReadiness.testReady'), 'Missing test-readiness guard');
   }
   for (const surface of [packageGuide, studio, builder]) {
     assert.ok(surface.includes('PACKAGE_CHECKOUT_BLOCKED_LABEL'), 'Missing shared blocked checkout label');
@@ -405,9 +402,12 @@ it('₹14,999 package advertises only verified e-commerce behaviour', () => {
   assert.ok(!seed.includes('GST invoice generator'));
 });
 
-it('all 49 template claims (36 paid + 13 free) avoid unsupported delivery, certification and AI promises', () => {
-  assert.equal((templatesData.match(/badge: '/g) ?? []).length, 49);
-  assert.equal((templatesData.match(/description: '/g) ?? []).length, 49);
+it('all catalogue template claims avoid unsupported delivery, certification and AI promises', () => {
+  const badgeCount = (templatesData.match(/badge: '/g) ?? []).length;
+  const freeBadgeCount = (templatesData.match(/badge: 'Free'/g) ?? []).length;
+  assert.equal(badgeCount, 49);
+  assert.equal(freeBadgeCount, 13);
+  assert.equal((templatesData.match(/description: '/g) ?? []).length, badgeCount);
   assert.ok(templatesData.includes('TEMPLATE_CLAIM_DISCLOSURE'));
   assert.ok(marketplace.includes('Design scope:'));
   const forbidden = [

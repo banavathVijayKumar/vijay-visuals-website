@@ -29,6 +29,22 @@ export interface EdgeRazorpayStatus {
 }
 
 export function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): EdgeRazorpayStatus {
+  if (!env) {
+    return {
+      configured: false,
+      mode: 'unconfigured',
+      keyIdPrefix: '',
+      webhookConfigured: false,
+      routeEnabled: false,
+      readiness: {
+        refundPolicyApproved: false,
+        testModeVerified: false,
+        livePaymentAuthorized: false,
+      },
+      message: 'Razorpay environment is not available.',
+    };
+  }
+
   const keyId = envValue(env, 'RAZORPAY_KEY_ID');
   const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
   const webhookSecret = envValue(env, 'RAZORPAY_WEBHOOK_SECRET');

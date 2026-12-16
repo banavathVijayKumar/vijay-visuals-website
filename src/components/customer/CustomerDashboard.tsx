@@ -46,6 +46,7 @@ import {
   CreditCard as CreditCardIcon,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { useAuth } from '../../hooks/useAuth';
 import { PackageLimitEngine } from './PackageLimitEngine';
 import { TenantRecord } from '../../types/platform';
 
@@ -332,15 +333,33 @@ export function CustomerDashboard({
     totalOrders: 0,
     totalRevenue: 0,
   });
+  const { profile, loading: authLoading, openAuthModal } = useAuth();
+  const isAuthed = Boolean(profile);
   const [websites, setWebsites] = useState<WebsiteData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<string>('overview');
   const [userPackage, setUserPackage] = useState<string>('free-start');
+  const [draftCreating, setDraftCreating] = useState(false);
+  const [draftCreated, setDraftCreated] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftResult, setDraftResult] = useState<{
+    websiteId: string;
+    publicSlug: string;
+    businessName: string;
+    status: string;
+    publishedAt: string | null;
+  } | null>(null);
 
   const tierOf = (code: string): number => PACKAGE_TIER_ORDER[code] ?? 0;
 
   const loadDashboard = useCallback(async () => {
+    // Never call the private customer API without a verified session.
+    if (authLoading) return;
+    if (!isAuthed) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -372,11 +391,58 @@ export function CustomerDashboard({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authLoading, isAuthed]);
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  const createFreeDraft = useCallback(async () => {
+    if (draftCreating || draftCreated) return;
+    setDraftCreating(true);
+    setDraftError(null);
+
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        message: string;
+        draft: {
+          websiteId: string;
+          ownerId: string;
+          publicSlug: string;
+          businessName: string;
+          status: string;
+          publishedAt: string | null;
+          createdAt: string;
+          updatedAt: string;
+          templateId: string;
+        };
+      }>('/api/customer/website-draft/create', {
+        method: 'POST',
+        body: JSON.stringify({
+          business_name: 'My Clothing Store',
+          template_id: 'tpl-clothing-store',
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(res.message || 'Draft creation failed.');
+      }
+
+      setDraftCreated(true);
+      setDraftResult({
+        websiteId: res.draft.websiteId,
+        publicSlug: res.draft.publicSlug,
+        businessName: res.draft.businessName,
+        status: res.draft.status,
+        publishedAt: res.draft.publishedAt,
+      });
+    } catch (err: any) {
+      setDraftError(err.message || 'Draft creation failed.');
+    } finally {
+      setDraftCreating(false);
+    }
+  }, [draftCreating, draftCreated]);
 
   const currentTier = useMemo(() => tierOf(userPackage), [userPackage]);
   const currentSection = DASHBOARD_SECTIONS.find((s) => s.id === activeSection);
@@ -412,6 +478,28 @@ export function CustomerDashboard({
     );
   }
 
+  if (!authLoading && !isAuthed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-white px-6">
+        <div className="text-center max-w-sm">
+          <div className="w-12 h-12 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center mx-auto mb-4 text-[#D4AF37]">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h3 className="text-gray-900 font-semibold mb-2">Sign in to view your dashboard</h3>
+          <p className="text-[#6B6B80] text-sm mb-6">
+            Your websites, orders, and package details are private. Sign in with your customer account to continue.
+          </p>
+          <button
+            onClick={() => openAuthModal('signin')}
+            className="px-5 py-2.5 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors"
+          >
+            Sign in
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const t = (en: string, te: string) => (lang === 'te' ? te : en);
 
   return (
@@ -425,6 +513,108 @@ export function CustomerDashboard({
         >
           {t('New Website', 'కొత్త వెబ్‌సైట్')}
         </button>
+      </div>
+
+      {/* Mobile content */}
+      <div className="md:hidden overflow-y-auto px-4 py-4">
+        {/* Create Free Draft action */}
+        {!draftCreated && isAuthed ? (
+          <div className="mb-6">
+            <button
+              onClick={createFreeDraft}
+              disabled={draftCreating}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#D4AF37] text-[#08080A] font-bold text-sm uppercase tracking-wide disabled:opacity-50 hover:bg-[#ECC86A] transition-colors"
+            >
+              {draftCreating ? (
+                <span className="flex items-center gap-2">
+                  <svg className="w-4 h-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                  </svg>
+                  Creating draft…
+                </span>
+              ) : (
+                'Create My Free Draft'
+              )}
+            </button>
+            {draftError && (
+              <p className="mt-2 text-xs text-[#B00020]">{draftError}</p>
+            )}
+            {draftCreated && draftResult && (
+              <div className="mt-3 p-3 rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-sm">
+                <p className="text-[#D4AF37] font-semibold mb-1">Draft Created</p>
+                <p className="text-gray-900 text-xs mb-1">{draftResult.businessName}</p>
+                <p className="text-[#6B6B80] text-xs">
+                  ID: {draftResult.websiteId} · Slug: {draftResult.publicSlug} · Status: {draftResult.status}
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
+          draftCreated && draftResult && (
+            <div className="mb-6 p-3 rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-sm">
+              <p className="text-[#D4AF37] font-semibold mb-1">Draft Created</p>
+              <p className="text-gray-900 text-xs mb-1">{draftResult.businessName}</p>
+              <p className="text-[#6B6B80] text-xs">
+                ID: {draftResult.websiteId} · Slug: {draftResult.publicSlug} · Status: {draftResult.status}
+              </p>
+            </div>
+          )
+        )}
+
+        {/* Customer profile card - Role, Email, Package */}
+        <div className="rounded-xl border border-gray-200 bg-white/50 p-4 mb-6 max-w-full overflow-hidden">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-lg bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] font-bold text-sm">
+              {String(profile?.name || profile?.email?.split('@')[0] || 'C').slice(0, 2).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-gray-900 truncate">{profile?.name || 'Customer'}</p>
+              <p className="text-xs text-[#8E8EA2] truncate">{profile?.email}</p>
+            </div>
+            <div className="shrink-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold text-[#D4AF37] bg-[#D4AF37]/10 border border-[#D4AF37]/20">
+                {profile?.role || 'customer'}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-4 pt-3 border-t border-gray-200">
+            <div className="flex-1 min-w-0">
+              <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{t('Current Package', 'ప్రస్తుత ప్యాకేజీ')}</p>
+              <p className="text-sm font-medium text-gray-900 truncate">{tierLabel(userPackage).en}</p>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{t('Websites', 'వెబ్‌సైట్లు')}</p>
+              <p className="text-sm font-medium text-gray-900">{stats.totalWebsites}</p>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{t('Published', 'ప్రకటించబడినవి')}</p>
+              <p className="text-sm font-medium text-gray-900">{stats.publishedWebsites}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Dashboard sections */}
+        {currentSection && isSectionLocked(currentSection) ? (
+          <LockedSectionCard
+            section={currentSection}
+            currentPackage={tierLabel(userPackage).en}
+            onUpgrade={onUpgrade || (() => setActiveSection('package'))}
+          />
+        ) : (
+          <DashboardSectionContent
+            sectionId={currentSection!.id}
+            stats={stats}
+            websites={websites}
+            lang={lang}
+            setActiveSection={setActiveSection}
+            onOpenStorefront={onOpenStorefront}
+            onOpenEditor={onOpenEditor}
+            onOpenBuilder={onOpenBuilder}
+            onUpgrade={onUpgrade}
+            currentTier={currentTier}
+          />
+        )}
       </div>
 
       {/* Desktop layout */}

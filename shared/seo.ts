@@ -407,14 +407,15 @@ export function buildHreflangLinks(
   ];
 }
 
-export function buildPlatformStructuredData(includeFaq = true): string {
+export function buildPlatformStructuredData(includeFaq = true, origin?: string): string {
+  const siteOrigin = origin || OFFICIAL_SITE_URL;
   const graph: Array<Record<string, unknown>> = [
     {
       '@type': 'Organization',
       name: 'Vijay Visuals',
       slogan: 'Made in India. Built for the World. Empowering Every Business to Go Digital.',
-      url: `${OFFICIAL_SITE_URL}/`,
-      logo: `${OFFICIAL_SITE_URL}/pwa-512x512.png`,
+      url: `${siteOrigin}/`,
+      logo: `${siteOrigin}/pwa-512x512.png`,
       telephone: '+91-93813-62201',
       email: 'vk66278@gmail.com',
       address: {
@@ -427,7 +428,7 @@ export function buildPlatformStructuredData(includeFaq = true): string {
     {
       '@type': 'WebApplication',
       name: 'Vijay Visuals Business Platform',
-      url: `${OFFICIAL_SITE_URL}/`,
+      url: `${siteOrigin}/`,
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
       inLanguage: [...SEO_READY_LANGUAGES],
@@ -437,12 +438,12 @@ export function buildPlatformStructuredData(includeFaq = true): string {
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Studio', item: `${OFFICIAL_SITE_URL}/` },
+        { '@type': 'ListItem', position: 1, name: 'Studio', item: `${siteOrigin}/` },
         {
           '@type': 'ListItem',
           position: 2,
           name: 'Marketplace',
-          item: `${OFFICIAL_SITE_URL}/marketplace`,
+          item: `${siteOrigin}/marketplace`,
         },
       ],
     },
@@ -483,7 +484,7 @@ export function getPlatformSeoMeta(
       canonicalUrl,
       robots: 'index, follow',
       hreflang,
-      structuredData: buildPlatformStructuredData(false),
+      structuredData: buildPlatformStructuredData(false, origin),
       lang,
       dir: getLanguageMeta(lang).dir,
       indexable: true,
@@ -497,7 +498,7 @@ export function getPlatformSeoMeta(
       canonicalUrl,
       robots: 'index, follow',
       hreflang,
-      structuredData: buildPlatformStructuredData(true),
+      structuredData: buildPlatformStructuredData(true, origin),
       lang,
       dir: getLanguageMeta(lang).dir,
       indexable: true,

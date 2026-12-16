@@ -962,7 +962,7 @@ export async function finalizeRazorpayPlatformRefund(
          updated_at = datetime('now')
      WHERE razorpay_order_id = ?`
   )
-    .bind(refundId, platformNotes, `rzp_${input.orderId}`)
+    .bind(refundId, platformNotes, input.orderId)
     .run();
 
   if (payment?.subscription_id) {

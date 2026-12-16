@@ -1,6 +1,9 @@
-// Fetch no-cost Pexels License photography for the 36 template visual kits.
+// Fetch no-cost Pexels License photography for the template visual kits.
 // Search metadata and image bytes are fetched with curl. Local asset writes only.
 // No DB, payment, activation, deploy, commit or repo action.
+// Usage: npx tsx scripts/fetch-template-photos.ts [templateId ...]
+//   With template IDs, fetches only those kits and merges them into the
+//   existing provenance (existing kits and photo choices are preserved).
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -51,6 +54,19 @@ const QUERIES: Record<string, string> = {
   'legal-financial': 'law office corporate advisory',
   'digital-marketing': 'digital marketing office team',
   'custom-business': 'modern office desk workspace team',
+  'laundry-dry-cleaning': 'laundry washing machine folded clothes service',
+  'pet-grooming': 'dog grooming salon bath pet',
+  'car-wash-detailing': 'car wash detailing foam cleaning',
+  'interior-design-studio': 'modern home interior design studio living room',
+  'architecture-firm': 'modern architecture building design exterior',
+  'event-planning': 'event planning wedding venue decoration celebration',
+  'catering-service': 'catering buffet food service event',
+  'food-truck': 'food truck street food serving',
+  'ice-cream-parlour': 'ice cream parlour scoop dessert',
+  'sweet-shop': 'indian sweets mithai shop colorful',
+  'tea-stall': 'indian tea stall chai cup street',
+  'juice-bar': 'fresh juice bar oranges smoothie',
+  'coffee-shop': 'coffee shop cafe interior latte',
 };
 
 const BLOCKED_TERMS = [
@@ -115,7 +131,12 @@ async function fetchSearchPhotos(query: string): Promise<PexelsPhoto[]> {
   const { stdout: html } = await execFileAsync('curl.exe', [
     '-L', '--fail', '--silent', '--show-error',
     '-A', USER_AGENT,
-    '-H', 'Accept: text/html,application/xhtml+xml',
+    '-H', 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+    '-H', 'Accept-Language: en-US,en;q=0.9',
+    '-H', 'Sec-Fetch-Dest: document',
+    '-H', 'Sec-Fetch-Mode: navigate',
+    '-H', 'Sec-Fetch-Site: none',
+    '-H', 'Upgrade-Insecure-Requests: 1',
     url,
   ], { encoding: 'utf8', maxBuffer: 24 * 1024 * 1024 });
 
@@ -182,6 +203,7 @@ async function downloadPhoto(sourceUrl: string, target: string, width: number, h
 }
 
 async function main(): Promise<void> {
+  const requestedIds = process.argv.slice(2);
   const provenance: Provenance = {
     generatedAt: new Date().toISOString(),
     provider: 'Pexels',
@@ -191,7 +213,24 @@ async function main(): Promise<void> {
     templates: {},
   };
   const usedIds = new Set<string>();
-  const ids = Object.keys(QUERIES);
+  let ids = Object.keys(QUERIES);
+
+  if (requestedIds.length > 0) {
+    const unknown = requestedIds.filter((id) => !QUERIES[id]);
+    if (unknown.length) throw new Error(`Unknown template IDs: ${unknown.join(', ')}`);
+    ids = requestedIds;
+    try {
+      const existing = JSON.parse(await readFile(PROVENANCE_PATH, 'utf8')) as Provenance;
+      provenance.templates = existing.templates || {};
+      provenance.generatedAt = existing.generatedAt || provenance.generatedAt;
+      for (const entry of Object.values(provenance.templates)) {
+        for (const photo of entry.photos || []) usedIds.add(photo.photoId);
+      }
+      console.log(`Subset mode: preserving ${Object.keys(provenance.templates).length} existing kits, fetching ${ids.length}.`);
+    } catch {
+      console.log('Subset mode: no existing provenance found, starting fresh.');
+    }
+  }
 
   for (const [index, templateId] of ids.entries()) {
     const targetDir = path.join(TEMPLATE_DIR, templateId);

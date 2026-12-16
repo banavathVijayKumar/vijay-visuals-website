@@ -273,8 +273,8 @@ try {
   });
 
   await test('source guards for SEC-F7/F8/F9/SEC-09 exist in allowed files', () => {
-    const overview = fs.readFileSync('functions/api/admin/overview.ts', 'utf8');
-    const portal = fs.readFileSync('functions/api/delivery/portal.ts', 'utf8');
+    const overview = fs.readFileSync('functions/api/admin/overview.ts', 'utf8').replace(/\r\n/g, '\n');
+    const portal = fs.readFileSync('functions/api/delivery/portal.ts', 'utf8').replace(/\r\n/g, '\n');
     assert.match(overview, /const stableId = String\(u\.id \|\| ''\)/);
     assert.match(overview, /id: stableId,\r?\n\s+uid: stableId,/);
     assert.match(overview, /id: String\(p\.code \|\| ''\)/);

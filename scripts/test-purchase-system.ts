@@ -562,9 +562,9 @@ console.log('\n--- Test Group 12: Gemini AI Secret Handling & Graceful Fallback 
 }
 
 // ----------------------------------------------------------------------------
-// Test Group 13: 36 Industry Templates & 16 Business Categories Integrity [DISK]
+// Test Group 13: 49 Industry Templates & 16 Business Categories Integrity [DISK]
 // ----------------------------------------------------------------------------
-console.log('\n--- Test Group 13: 36 Industry Templates & 16 Business Categories Integrity ---');
+console.log('\n--- Test Group 13: 49 Industry Templates & 16 Business Categories Integrity ---');
 {
   const projectRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1')), '..');
   const templatesFile = path.join(projectRoot, 'src/lib/templatesData.ts');
@@ -575,7 +575,7 @@ console.log('\n--- Test Group 13: 36 Industry Templates & 16 Business Categories
 
   // Count template IDs in templatesData.ts
   const templateMatches = templatesContent.match(/id:\s*['"][a-z0-9-]+['"]/g) || [];
-  assert(templateMatches.length === 36, `Exactly 36 industry templates defined (found ${templateMatches.length})`);
+  assert(templateMatches.length === 49, `Exactly 49 industry templates defined (found ${templateMatches.length})`);
 
   // Count categories in content.ts
   const categoryMatches = contentText.match(/id:\s*'[a-z_]+',\s*label:/g) || [];

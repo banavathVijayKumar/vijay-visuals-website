@@ -50,6 +50,19 @@ const VALID_DEMO_SLUGS: Record<string, string> = {
   'nyaya-legal': 'legal-financial',
   'elevate-marketing': 'digital-marketing',
   'custom-portal': 'custom-business',
+  'dhobi-laundry': 'laundry-dry-cleaning',
+  'paws-tails-grooming': 'pet-grooming',
+  'shine-auto-care': 'car-wash-detailing',
+  'sylvan-spaces': 'interior-design-studio',
+  'apex-architects': 'architecture-firm',
+  'royal-events': 'event-planning',
+  'spicetrail-catering': 'catering-service',
+  'streetbite-truck': 'food-truck',
+  'frosty-spoon': 'ice-cream-parlour',
+  'mishti-hub': 'sweet-shop',
+  'chai-point': 'tea-stall',
+  'fresh-squeeze': 'juice-bar',
+  'bean-brew-cafe': 'coffee-shop',
 };
 
 export async function onRequestOptions(): Promise<Response> {

@@ -527,11 +527,11 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     demo_slug: 'custom-portal',
   },
   // ---------- Free tier templates (13) ----------
-  // 37. Laundry & Dry Cleaning
+  // 36. Laundry & Dry Cleaning
   {
     id: 'laundry-dry-cleaning',
     name: 'Dhobi Express Laundry & Dry Cleaning',
-    name_te: 'ధోబీ ఎక్స్‌ప్రెస్ లాండ్రీ & డ్రై క్లీనింగ్',
+    name_te: 'సమเศర్ష్ లాండ్‌రీ & డ్రై క్లీనింగ్',
     name_hi: 'धोबी एक्सप्रेस लॉन्ड्री एवं ड्राई क्लीनिंग',
     category: 'Laundry & Dry Cleaning',
     description: 'Editable laundry service layout with price list, pickup/delivery zones and enquiry form.',
@@ -541,11 +541,11 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     features: ['Service price list', 'Pickup/delivery zones', 'Enquiry form', 'Contact & location'],
     demo_slug: 'dhobi-laundry',
   },
-  // 38. Pet Grooming
+  // 37. Pet Grooming
   {
     id: 'pet-grooming',
     name: 'Paws & Tails Pet Grooming Studio',
-    name_te: 'పావ్స్ & టెయిల్స్ పెట్ గ్రూమింగ్ స్టూడియో',
+    name_te: 'పావ్స్ & టెయిల్స్ పెంపకът ప్రోటో',
     name_hi: 'पॉज एंड टेल्स पेट ग्रूमिंग स्टूडियो',
     category: 'Pet Grooming',
     description: 'Editable pet care layout with grooming packages, booking form and gallery.',
@@ -555,11 +555,11 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     features: ['Grooming packages', 'Booking form', 'Pet gallery', 'Contact & location'],
     demo_slug: 'paws-tails-grooming',
   },
-  // 39. Car Wash & Detailing
+  // 38. Car Wash & Detailing
   {
     id: 'car-wash-detailing',
     name: 'Shine Auto Car Wash & Detailing',
-    name_te: 'షైన్ ఆటో కార్ వాష్ & డీటెయిలింగ్',
+    name_te: 'షైన్ ఆوتو కార్ వాష్ & డిటేలింగ్',
     name_hi: 'शाइन ऑटो कार वॉश एंड डिटेलिंग',
     category: 'Car Wash & Detailing',
     description: 'Editable car care layout with wash packages, detailing services and booking form.',
@@ -569,35 +569,35 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     features: ['Wash packages', 'Detailing services', 'Booking form', 'Contact & location'],
     demo_slug: 'shine-auto-care',
   },
-  // 40. Interior Design Studio
+  // 39. Interior Design Studio
   {
     id: 'interior-design-studio',
     name: 'Sylvan Spaces Interior Design Studio',
-    name_te: 'సిల్వన్ స్పేసెస్ ఇంటీరియర్ డిజైన్ స్టూడియో',
+    name_te: 'సిల్వన్ స్పేస్‌ల Inneren డిజైన్ స్టూడియో',
     name_hi: 'सिल्वन स्पेसेस इंटीरियर डिज़ाइन स्टूडियो',
     category: 'Interior Design Studio',
     description: 'Editable interior design layout with project gallery, mood boards and enquiry form.',
     badge: 'Free',
     accent_color: '#6D4C41',
-    preview_bg: 'from-stone-900/70 to-amber-950/40',
+    preview_bg: 'from-brown-900/70 to-orange-900/40',
     features: ['Project gallery', 'Mood boards', 'Service packages', 'Enquiry form'],
     demo_slug: 'sylvan-spaces',
   },
-  // 41. Architecture Firm
+  // 40. Architecture Firm
   {
     id: 'architecture-firm',
     name: 'Apex Architectural Design Firm',
-    name_te: 'అపెక్స్ ఆర్కిటెక్చరల్ డిజైన్ ఫర్మ్',
+    name_te: 'ఆపెక్స్ Arhiectural డిజైన్ firm',
     name_hi: 'एपेक्स आर्किटेक्चरल डिज़ाइन फर्म',
     category: 'Architecture Firm',
     description: 'Editable architecture layout with project portfolio, floor plans and contact form.',
     badge: 'Free',
     accent_color: '#263238',
-    preview_bg: 'from-slate-900/70 to-zinc-900/40',
+    preview_bg: 'from-blue-grey-900/70 to-slate-900/40',
     features: ['Project portfolio', 'Floor plans', 'Service list', 'Contact form'],
     demo_slug: 'apex-architects',
   },
-  // 42. Event Planning
+  // 41. Event Planning
   {
     id: 'event-planning',
     name: 'Royal Events Event Planning & Management',
@@ -611,21 +611,21 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     features: ['Event packages', 'Photo gallery', 'Booking enquiry', 'Contact & location'],
     demo_slug: 'royal-events',
   },
-  // 43. Catering Service
+  // 42. Catering Service
   {
     id: 'catering-service',
     name: 'SpiceTrail Catering Service',
-    name_te: 'స్పైస్‌ట్రైల్ కేటరింగ్ సర్వీస్',
+    name_te: 'స్పైస్త్రైల్ కేటరింగ్ సర్వీస్',
     name_hi: 'स्पाइसट्रेल कैटरिंग सर्विस',
     category: 'Catering Service',
     description: 'Editable catering layout with menu, event packages and enquiry form.',
     badge: 'Free',
     accent_color: '#FF5722',
-    preview_bg: 'from-orange-950/70 to-red-950/40',
+    preview_bg: 'from-orange-900/70 to-deep-orange-900/40',
     features: ['Menu showcase', 'Event packages', 'Enquiry form', 'Contact & location'],
     demo_slug: 'spicetrail-catering',
   },
-  // 44. Food Truck
+  // 43. Food Truck
   {
     id: 'food-truck',
     name: 'StreetBite Food Truck & Mobile Eats',
@@ -635,15 +635,15 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     description: 'Editable food truck layout with menu, location schedule and enquiry form.',
     badge: 'Free',
     accent_color: '#FF6F00',
-    preview_bg: 'from-orange-950/70 to-amber-950/40',
+    preview_bg: 'from-orange-900/70 to-amber-900/40',
     features: ['Menu items', 'Location schedule', 'Enquiry form', 'Contact'],
     demo_slug: 'streetbite-truck',
   },
-  // 45. Ice Cream Parlour
+  // 44. Ice Cream Parlour
   {
     id: 'ice-cream-parlour',
     name: 'Frosty Spoon Ice Cream Parlour',
-    name_te: 'ఫ్రాస్టీ స్పూన్ ఐస్‌క్రీమ్ పార్లర్',
+    name_te: 'ఫ్రాస్టీ స్పూన్ ఐスカريم్ పార్లర్',
     name_hi: 'फ्रॉस्टी स्पून आइसक्रीम पार्लर',
     category: 'Ice Cream Parlour',
     description: 'Editable ice cream parlour layout with flavors, gallery and enquiry form.',
@@ -653,7 +653,7 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     features: ['Flavor menu', 'Photo gallery', 'Enquiry form', 'Contact & location'],
     demo_slug: 'frosty-spoon',
   },
-  // 46. Sweet Shop / Mithai
+  // 45. Sweet Shop / Mithai
   {
     id: 'sweet-shop',
     name: 'Mishti Hub Sweet Shop & Mithai',
@@ -663,11 +663,11 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     description: 'Editable sweet shop layout with product catalog, prices and enquiry form.',
     badge: 'Free',
     accent_color: '#FFA000',
-    preview_bg: 'from-amber-950/70 to-orange-950/40',
+    preview_bg: 'from-amber-900/70 to-orange-900/40',
     features: ['Product catalog', 'Prices & availability', 'Enquiry form', 'Contact & location'],
     demo_slug: 'mishti-hub',
   },
-  // 47. Tea Stall / Chai Shop
+  // 46. Tea Stall / Chai Shop
   {
     id: 'tea-stall',
     name: 'Chai Point Tea Stall & Snacks',
@@ -677,35 +677,35 @@ export const TEMPLATES_DATA: BusinessTemplate[] = [
     description: 'Editable tea stall layout with beverage menu, prices and enquiry form.',
     badge: 'Free',
     accent_color: '#5D4037',
-    preview_bg: 'from-stone-900/70 to-orange-950/40',
+    preview_bg: 'from-brown-900/70 to-orange-900/40',
     features: ['Beverage menu', 'Snack items', 'Enquiry form', 'Contact & location'],
     demo_slug: 'chai-point',
   },
-  // 48. Juice Bar
+  // 47. Juice Bar
   {
     id: 'juice-bar',
     name: 'Fresh Squeeze Juice Bar & Smoothies',
-    name_te: 'ఫ్రెష్ స్క్వీజ్ జ్యూస్ బార్ & స్మూతీస్',
+    name_te: 'ఫ్రెష్ స్కీవ్్ జ్యూస్ బార్ & స్మూ ersetzt',
     name_hi: 'फ्रेश स्क्वीज़ जूस बार एंड स्मूदीज़',
     category: 'Juice Bar',
     description: 'Editable juice bar layout with drink menu, prices and enquiry form.',
     badge: 'Free',
     accent_color: '#00C853',
-    preview_bg: 'from-green-950/70 to-emerald-950/40',
+    preview_bg: 'from-green-900/70 to-light-green-900/40',
     features: ['Drink menu', 'Prices & sizes', 'Enquiry form', 'Contact & location'],
     demo_slug: 'fresh-squeeze',
   },
-  // 49. Coffee Shop
+  // 48. Coffee Shop
   {
     id: 'coffee-shop',
     name: 'Bean & Brew Coffee Shop & Cafe',
-    name_te: 'బీన్ & బ్రూ కాఫీ షాప్ & కేఫ్',
+    name_te: 'బీన్ & బ్రెవ్ కాఫీ షాప్ & కాఫే',
     name_hi: 'बीन एंड ब्रू कॉफी शॉप एंड कैफे',
     category: 'Coffee Shop',
     description: 'Editable coffee shop layout with coffee menu, gallery and enquiry form.',
     badge: 'Free',
     accent_color: '#3E2723',
-    preview_bg: 'from-stone-900/70 to-amber-950/40',
+    preview_bg: 'from-brown-900/70 to-orange-900/40',
     features: ['Coffee menu', 'Photo gallery', 'Enquiry form', 'Contact & location'],
     demo_slug: 'bean-brew-cafe',
   },

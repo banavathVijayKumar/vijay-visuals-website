@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Mail, Phone, Send, ShieldCheck } from 'lucide-react';
 import { Lang, getI18n, CONTACT_INFO } from '../data/content';
 import { apiFetch } from '../lib/api';
+import { useAuth } from '../hooks/useAuth';
 import { CustomerSupportCenter } from './CustomerSupportCenter';
 
 const SupportIcon = (props: any) => (
@@ -39,6 +40,7 @@ const SUPPORT_CATEGORIES = [
 
 export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps) {
   const t = getI18n(lang);
+  const { profile, ownedTenants, loading: authLoading, openAuthModal } = useAuth();
   const [category, setCategory] = useState<string>('general_assistance');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -226,11 +228,33 @@ export function ContactSupportPage({ lang, onNavigate }: ContactSupportPageProps
               <p className="text-sm text-[#8E8EA2] mb-4">
                 Manage and track your existing support tickets in the Customer Support Center.
               </p>
-              <CustomerSupportCenter
-                tenantId={0}
-                userRole="customer"
-                onNotify={() => {}}
-              />
+              {authLoading ? (
+                <p className="text-sm text-[#8E8EA2]">Checking your account…</p>
+              ) : !profile ? (
+                <div>
+                  <p className="text-sm text-[#8E8EA2] mb-4">
+                    Sign in to view and manage your existing support tickets. Signed-out visitors can still send a new request with the form.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signin')}
+                    className="rounded-lg bg-[#D4AF37] px-4 py-2 text-sm font-bold text-[#08080A] hover:bg-[#ECC86A] transition-colors"
+                  >
+                    Sign in to view tickets
+                  </button>
+                </div>
+              ) : ownedTenants.length > 0 ? (
+                <CustomerSupportCenter
+                  tenantId={ownedTenants[0].id}
+                  websiteId={ownedTenants[0].slug}
+                  userRole={profile.role}
+                  onNotify={() => {}}
+                />
+              ) : (
+                <p className="text-sm text-[#8E8EA2]">
+                  Your account has no published website yet, so there are no ticket threads to manage here. Support requests sent with the form are still delivered to our team.
+                </p>
+              )}
             </div>
           </section>
         </div>

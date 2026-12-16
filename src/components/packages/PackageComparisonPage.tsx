@@ -3,6 +3,8 @@ import { ArrowRight, Check, Crown, Layers, Mail, Phone, Rocket, ShoppingCart, Sm
 import { Lang } from '../../data/content';
 import { formatInr } from '../../lib/customerPricing';
 import { getAllPackageCodes, getPackageDetail, PackageDetail } from '../../lib/packageDetails';
+import { FREE_TEMPLATE_COUNT } from '../../lib/freeTemplateCatalog';
+import { TEMPLATES_DATA } from '../../lib/templatesData';
 
 interface PackageComparisonPageProps {
   lang: Lang;
@@ -11,13 +13,13 @@ interface PackageComparisonPageProps {
 }
 
 const COMPARISON_PACKAGE_ORDER: string[] = [
-  'starter-preview',
   'starter-website',
   'business-website',
   'ecommerce-website',
-  'website-pwa',
-  'enterprise-ai',
 ];
+
+const PREMIUM_TEMPLATE_COUNT = TEMPLATES_DATA.filter((template) => template.badge !== 'Free').length;
+const TOTAL_TEMPLATE_COUNT = FREE_TEMPLATE_COUNT + PREMIUM_TEMPLATE_COUNT;
 
 const FEATURE_ROWS: Array<{
   key: string;
@@ -36,9 +38,7 @@ const FEATURE_ROWS: Array<{
     labelEn: 'Website Pages',
     labelTe: 'వెబ్‌సైట్ పేజీలు',
     getValue: (d) => {
-      if (d.code === 'starter-preview') return '1 page (draft)';
       if (d.code === 'starter-website' || d.code === 'business-website') return 'Up to 7';
-      if (d.code === 'enterprise-ai') return 'Unlimited';
       return 'Up to 10';
     },
   },
@@ -46,11 +46,7 @@ const FEATURE_ROWS: Array<{
     key: 'templates',
     labelEn: 'Template Access',
     labelTe: 'టెంప్లేట్ యాక్సెస్',
-    getValue: (d) => {
-      if (d.code === 'starter-preview') return 'One Basic template (₹50)';
-      if (d.code === 'starter-website') return 'Basic + Standard tiers';
-      return 'All 5 tiers (₹50–₹1,499)';
-    },
+    getValue: () => 'Free templates included · premium templates optional',
   },
   {
     key: 'catalogue',
@@ -80,32 +76,25 @@ const FEATURE_ROWS: Array<{
     key: 'pwa',
     labelEn: 'Installable PWA',
     labelTe: 'ఇన్‌స్టాల్ చేయగల PWA',
-    getValue: (d) => d.code === 'website-pwa' || d.code === 'enterprise-ai',
+    getValue: () => false,
   },
   {
     key: 'revisions',
     labelEn: 'Revision Rounds',
     labelTe: 'రివిజన్ రౌండ్స్',
-    getValue: (d) => {
-      if (d.code === 'starter-preview') return 'One minor revision';
-      if (d.code === 'enterprise-ai') return 'Unlimited (quoted)';
-      return '2 agreed rounds';
-    },
+    getValue: () => '2 agreed rounds',
   },
   {
     key: 'support',
     labelEn: 'Support Period',
     labelTe: 'సపోర్ట్ కాలపరిమితి',
-    getValue: (d) => {
-      if (d.code === 'enterprise-ai') return 'Dedicated + SLA';
-      return '30 days';
-    },
+    getValue: () => '30 days',
   },
   {
     key: 'admin',
     labelEn: 'Admin Dashboard',
     labelTe: 'ఐస్ డాష్‌బోర్డ్',
-    getValue: (d) => d.code === 'enterprise-ai',
+    getValue: () => false,
   },
 ];
 
@@ -220,22 +209,22 @@ export function PackageComparisonPage({ lang, onBack, onSelectPackage }: Package
           </div>
 
           <div className="border-t border-[#20202E] bg-[#0D0D14] p-6">
-            <h2 className="text-lg font-bold text-white mb-3">{translate(lang, 'Template Price Tiers', 'టెంప్లేట్ ధర టైర్లు')}</h2>
-            <p className="text-sm text-[#A3A3B5] mb-4">{translate(lang, 'All 35 templates across 5 price tiers. Template prices are one-time and subject to Owner approval.', 'అన్ని 35 టెంప్లేట్లు 5 ధర టైర్లలో. టెంప్లేట్ ధరలు ఒకసారి చెల్లించాలి మరియు యజమాని ఆమోదానికి లోబడి ఉంటాయి.')}</p>
-            <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {[
-                { tier: 'Basic', price: 50, count: 10, color: '#10B981' },
-                { tier: 'Standard', price: 199, count: 10, color: '#3B82F6' },
-                { tier: 'Professional', price: 499, count: 7, color: '#8B5CF6' },
-                { tier: 'Premium', price: 999, count: 5, color: '#F59E0B' },
-                { tier: 'Advanced E-Commerce', price: 1499, count: 3, color: '#EF4444' },
-              ].map((t) => (
-                <div key={t.tier} className="rounded-xl border border-[#242433] bg-[#101018] p-4">
+            <h2 className="text-lg font-bold text-white mb-3">{translate(lang, 'Template Catalogue & Package Prices', 'టెంప్లేట్ కేటలాగ్ మరియు ప్యాకేజీ ధరలు')}</h2>
+            <p className="text-sm text-[#A3A3B5] mb-4">
+              {translate(
+                lang,
+                `${TOTAL_TEMPLATE_COUNT} industry templates: ${FREE_TEMPLATE_COUNT} free designs included with eligible packages and ${PREMIUM_TEMPLATE_COUNT} premium designs available as optional one-time additions. The three website packages above are the only packages shown; prices are one-time and exclude any tax calculated at checkout.`,
+                `${TOTAL_TEMPLATE_COUNT} పరిశ్రమ టెంప్లేట్లు: అర్హత ఉన్న ప్యాకేజీలతో ${FREE_TEMPLATE_COUNT} ఉచిత డిజైన్లు మరియు ఐచ్ఛిక వన్-టైమ్ యాడ్-ఆన్లుగా ${PREMIUM_TEMPLATE_COUNT} ప్రీమియం డిజైన్లు. పైన చూపిన మూడు వెబ్‌సైట్ ప్యాకేజీలు మాత్రమే ఉన్నాయి; ధరలు వన్-టైమ్ మరియు చెక్అవుట్‌లో లెక్కించబడే పన్ను మినహా.`
+              )}
+            </p>
+            <div className="grid sm:grid-cols-3 gap-3">
+              {details.map((detail) => (
+                <div key={detail.code} className="rounded-xl border border-[#242433] bg-[#101018] p-4">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold text-white">{t.tier}</span>
-                    <span className={`text-xs font-bold ${t.color}`}>₹{t.price}</span>
+                    <span className="text-xs font-bold text-white">{detail.nameEn}</span>
+                    <span className="text-xs font-bold text-[#D4AF37]">{detail.priceEn}</span>
                   </div>
-                  <p className="text-xs text-[#8E8EA2]">{t.count} templates</p>
+                  <p className="text-xs text-[#8E8EA2]">{translate(lang, 'One-time website package', 'వన్-టైమ్ వెబ్‌సైట్ ప్యాకేజీ')}</p>
                 </div>
               ))}
             </div>

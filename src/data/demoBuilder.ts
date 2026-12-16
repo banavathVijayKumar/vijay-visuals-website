@@ -435,18 +435,20 @@ export const TEMPLATE_TO_DEMO_CATEGORY: Record<string, DemoCategoryId> = {
   'legal-financial': 'professional_services',
   'digital-marketing': 'freelancer',
   'custom-business': 'other',
+  // Free-tier templates (13) — mapped explicitly so they cannot silently
+  // fall back to the generic 'other' category in Demo Business.
   'laundry-dry-cleaning': 'professional_services',
-  'pet-grooming': 'wholesale',
+  'pet-grooming': 'professional_services',
   'car-wash-detailing': 'automobile',
   'interior-design-studio': 'freelancer',
-  'architecture-firm': 'real_estate',
+  'architecture-firm': 'professional_services',
   'event-planning': 'professional_services',
   'catering-service': 'restaurant',
   'food-truck': 'restaurant',
   'ice-cream-parlour': 'restaurant',
   'sweet-shop': 'restaurant',
   'tea-stall': 'restaurant',
-  'juice-bar': 'grocery',
+  'juice-bar': 'restaurant',
   'coffee-shop': 'restaurant',
 };
 

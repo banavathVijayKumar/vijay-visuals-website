@@ -95,11 +95,15 @@ test('PremiumHomepage featured template Eye button stores template intent', () =
 });
 
 test('PremiumHomepage handleBuyTemplate no longer uses setTimeout', () => {
-  const src = readSrc('src/components/PremiumHomepage.tsx').replace(/\r\n/g, '\n');
-  // Extract handleBuyTemplate function body only
+  const src = readSrc('src/components/PremiumHomepage.tsx');
+  // Extract handleBuyTemplate function body only. Locate the next function so the
+  // assertion works with both LF and CRLF checkouts.
   const buyTemplateStart = src.indexOf('const handleBuyTemplate = (templateId: string) => {');
-  const buyTemplateEnd = src.indexOf('};\n\n  const handleBuyPackage', buyTemplateStart);
-  const buyTemplateBody = src.slice(buyTemplateStart, buyTemplateEnd);
+  const buyPackageStart = src.indexOf('const handleBuyPackage', buyTemplateStart);
+  const buyTemplateBody = src.slice(
+    buyTemplateStart,
+    buyPackageStart > buyTemplateStart ? buyPackageStart : undefined
+  );
   assertNotContains(buyTemplateBody, 'setTimeout', 'no setTimeout in handleBuyTemplate');
   assertContains(buyTemplateBody, "sessionStorage.setItem('vv_marketplace_template', templateId)", 'sessionStorage template intent');
 });
@@ -160,9 +164,10 @@ test('navigateToTemplateSales uses pushState + popstate', () => {
 // Test group 5: Mobile viewport - no pointer-events blockers on key buttons
 // ---------------------------------------------------------------------------
 
-test('TemplateMarketplace Buy Now button is not disabled by default', () => {
+test('TemplateMarketplace free cards use the builder while premium cards keep sales-page routing', () => {
   const src = readSrc('src/components/TemplateMarketplace.tsx');
-  assertContains(src, 'navigateToTemplateSales(template.id)', 'Buy Now calls navigateToTemplateSales');
+  assertContains(src, 'onUseTemplate(template.templateId);', 'free card Use Template routes to builder');
+  assertContains(src, 'navigateToTemplateSales(template.templateId);', 'premium card Buy Now routes to sales page');
 });
 
 test('TemplateMarketplace premium detail and purchase modals use the catalogue slug', () => {

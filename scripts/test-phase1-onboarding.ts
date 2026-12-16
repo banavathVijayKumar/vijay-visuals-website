@@ -96,9 +96,9 @@ check(
 );
 
 // ============================================================================
-// 2. TEMPLATES — 36 templates available
+// 2. TEMPLATES — 49 templates available
 // ============================================================================
-console.log('\n--- Templates: 36 available layouts ---');
+console.log('\n--- Templates: 49 available layouts ---');
 
 const templatesData = read('src/lib/templatesData.ts');
 const templateMatches = templatesData.match(/\/\/ \d+\./g) || [];
@@ -106,8 +106,8 @@ const templateIds = templatesData.match(/id:\s*'([^']+)'/g) || [];
 const uniqueIds = new Set(templateIds.map((m) => m.replace(/id:\s*'/, '').replace(/'$/, '')));
 
 check(
-  '36 templates defined in TEMPLATES_DATA',
-  uniqueIds.size === 36,
+  '49 templates defined in TEMPLATES_DATA',
+  uniqueIds.size === 49,
   `found ${uniqueIds.size} unique template IDs`
 );
 

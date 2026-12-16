@@ -3,7 +3,8 @@
 // Server-side password reset request gate for Cloudflare Pages.
 // - D1-backed atomic cooldown/hourly limit keyed by a hash of the email
 // - Redirect is chosen ONLY from a strict server-side origin allowlist
-// - Calls Supabase GoTrue /auth/v1/recover with the existing anon key only
+// - Generates a 6-digit OTP and sends it via Resend (Production) or Gmail OAuth (Preview)
+// - Never shows success when email delivery fails
 // - No client-provided redirect origin is ever forwarded
 // - Always returns a generic response to prevent account enumeration
 // ============================================================================
@@ -11,6 +12,7 @@
 import {
   PagesContext,
   checkRateLimit,
+  errorJson,
   getClientIp,
   handleOptions,
   json,
@@ -29,6 +31,16 @@ import {
   resolveSupabaseBootstrap,
   STABLE_PREVIEW_ORIGIN,
 } from '../../_previewSupabase';
+import {
+  ensureOtpTable,
+  generateSalt,
+  generateSecureNumericOtp,
+  hashOtp,
+  MAX_OTP_ATTEMPTS,
+  OTP_EXPIRY_MINUTES,
+  RESEND_COOLDOWN_SECONDS,
+} from '../_otpShared';
+import { sendTransactionalEmail, buildOtpEmailHtml, getCustomerOtpSender } from '../../_email';
 
 const GENERIC_RESET_MESSAGE =
   'If an account exists for this email, password reset instructions have been sent. Please check your inbox.';
@@ -36,7 +48,6 @@ const GENERIC_UNAVAILABLE_MESSAGE =
   'Password reset is unavailable right now. Please try again later.';
 const GENERIC_INVALID_MESSAGE = 'Please enter a valid email address.';
 
-/** Exact application origins approved by the operator. Never derived from the client. */
 const ALLOWED_ORIGINS_ENV = 'PASSWORD_RESET_ALLOWED_ORIGINS';
 
 function isValidEmail(raw: unknown): boolean {
@@ -47,7 +58,6 @@ function isValidEmail(raw: unknown): boolean {
 function requestHostname(request?: Request): string {
   if (!request) return '';
   try {
-    // SECURITY: use only the TLS-verified request URL, never Host/Forwarded headers.
     return new URL(request.url).hostname.toLowerCase().replace(/\.$/, '');
   } catch {
     return '';
@@ -60,9 +70,6 @@ export function approvedOrigins(
 ): string[] {
   const hostname = requestHostname(request);
 
-  // Stable Preview host OR any preview-* Pages deployment: use the stable
-  // preview origin as the callback URL. The Supabase Auth project is
-  // configured with this exact origin in its redirect allowlist.
   if (hostname && (isStablePreviewHost(hostname) || isPreviewPagesHost(hostname))) {
     return [STABLE_PREVIEW_ORIGIN];
   }
@@ -79,13 +86,9 @@ export function approvedOrigins(
       if (parsed.username || parsed.password) continue;
       if (parsed.pathname !== '/' || parsed.search || parsed.hash) continue;
       if (!origins.includes(parsed.origin)) origins.push(parsed.origin);
-    } catch {
-      // Invalid entries are ignored; a missing/empty allowlist fails closed.
-    }
+    } catch {}
   }
 
-  // Non-Preview environments remain env-driven, but the requesting host must
-  // itself be an approved origin. Unapproved/lookalike hosts fail closed.
   if (!hostname) return origins;
   const hostMatch = origins.find((origin) =>
     new URL(origin).hostname.toLowerCase().replace(/\.$/, '') === hostname
@@ -101,12 +104,8 @@ export function serverApprovedCallbackUrl(
   return origins.length ? `${origins[0]}/` : '';
 }
 
-export function configuredSupabase(
-  env: PagesContext['env'],
-  request?: Request
-): { url: string; anonKey: string } {
-  // Same resolver as /api/auth/config and the browser runtime config endpoint.
-  const bootstrap = resolveSupabaseBootstrap(env, request);
+export function configuredSupabase(env: PagesContext['env']): { url: string; anonKey: string } {
+  const bootstrap = resolveSupabaseBootstrap(env);
   return {
     url: bootstrap.url.trim().replace(/\/+$/, ''),
     anonKey: bootstrap.anonKey.trim(),
@@ -119,32 +118,40 @@ export async function onRequestOptions(): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
+  if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
   try {
-    // The only client field consumed is the email. `redirectTo` is intentionally ignored.
     const body = await parseJsonBody<{ email?: string }>(request);
     const email = sanitizeText(body?.email || '', 254).trim().toLowerCase();
     if (!isValidEmail(email)) {
       return json({ ok: false, code: 'INVALID_EMAIL', message: GENERIC_INVALID_MESSAGE }, 400);
     }
 
-    // Required configuration is checked BEFORE consuming a rate-limit allowance.
     const callbackUrl = serverApprovedCallbackUrl(env, request);
-    const { url, anonKey } = configuredSupabase(env, request);
-    if (!callbackUrl || !url || !anonKey || isStalePreviewSupabaseUrl(url)) {
+    if (!callbackUrl) {
       return json(
-        {
-          ok: false,
-          code: 'PROVIDER_UNAVAILABLE',
-          message: GENERIC_UNAVAILABLE_MESSAGE,
-          remainingSeconds: 0,
-        },
+        { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
         503
       );
     }
 
-    // Per-IP throttle complements the per-email limiter so one caller cannot
-    // target many distinct mailboxes. Fail closed via the shared helper.
+    // Resend must be configured for password reset email delivery (Production)
+    // Preview can also use Gmail OAuth if Resend is not configured
+    const resendApiKey = String((env as Record<string, unknown>)?.RESEND_API_KEY || '').trim();
+    const hasResend = resendApiKey.length > 0;
+    
+    const gmailClientId = String((env as Record<string, unknown>)?.GMAIL_OAUTH_CLIENT_ID || '').trim();
+    const gmailRefreshToken = String((env as Record<string, unknown>)?.GMAIL_OAUTH_REFRESH_TOKEN || '').trim();
+    const gmailSenderEmail = String((env as Record<string, unknown>)?.GMAIL_SENDER_EMAIL || '').trim();
+    const hasGmailOAuth = gmailClientId && gmailRefreshToken && gmailSenderEmail;
+
+    if (!hasResend && !hasGmailOAuth) {
+      return json(
+        { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+        503
+      );
+    }
+
     const clientIp = getClientIp(request);
     const ipLimit = await checkRateLimit(env, `password_reset_ip:${clientIp || 'unknown'}`, 20, 3600);
     if (!ipLimit.allowed) {
@@ -156,14 +163,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       rateLimit = await authorizePasswordResetRequest(env, email);
     } catch (error) {
       if (error instanceof PasswordResetRateLimitUnavailableError) {
-        console.error('Password reset rate limit unavailable:', error.message);
         return json(
-          {
-            ok: false,
-            code: 'RATE_LIMIT_UNAVAILABLE',
-            message: GENERIC_UNAVAILABLE_MESSAGE,
-            remainingSeconds: 0,
-          },
+          { ok: false, code: 'RATE_LIMIT_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
           503
         );
       }
@@ -175,63 +176,105 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         {
           ok: false,
           code: rateLimit.code,
-          message:
-            rateLimit.code === 'HOURLY_LIMIT'
-              ? 'Too many reset requests. Please try again later.'
-              : `Please wait ${rateLimit.remainingSeconds} seconds before requesting another reset link.`,
+          message: rateLimit.code === 'HOURLY_LIMIT' ? 'Too many reset requests. Please try again later.' : `Please wait ${rateLimit.remainingSeconds} seconds before requesting another reset link.`,
           remainingSeconds: rateLimit.remainingSeconds,
         },
         429
       );
     }
 
-    let providerOk = false;
     try {
-      const response = await fetch(`${url}/auth/v1/recover`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-        },
-        body: JSON.stringify({ email, redirect_to: callbackUrl }),
-      });
-      providerOk = response.ok;
-      await response.body?.cancel().catch(() => undefined);
-    } catch (error) {
-      console.error('Password reset provider request failed:', error instanceof Error ? error.message : error);
+      await ensureOtpTable(env.DB);
+    } catch {
+      return json(
+        { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: rateLimit.remainingSeconds },
+        503
+      );
     }
 
-    if (!providerOk) {
+    const rawOtp = generateSecureNumericOtp();
+    const salt = generateSalt();
+    const otpHash = await hashOtp(rawOtp, salt);
+
+    const metadataJson = JSON.stringify({
+      purpose: 'password_recovery',
+      callbackUrl,
+    });
+
+    let otpWriteOk = true;
+    try {
+      await env.DB.prepare(
+        `UPDATE auth_email_otps SET consumed_at = datetime('now') WHERE email = ? AND purpose = ? AND consumed_at IS NULL`
+      ).bind(email, 'password_recovery').run();
+
+      await env.DB.prepare(
+        `INSERT INTO auth_email_otps (email, otp_hash, salt, purpose, metadata_json, attempts, max_attempts, expires_at, resend_available_at, created_at, ip_address)
+         VALUES (?, ?, ?, ?, ?, 0, ${MAX_OTP_ATTEMPTS}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${OTP_EXPIRY_MINUTES} minutes'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${RESEND_COOLDOWN_SECONDS} seconds'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?)`
+      ).bind(email, otpHash, salt, 'password_recovery', metadataJson, clientIp).run();
+    } catch {
+      otpWriteOk = false;
+    }
+
+    if (!otpWriteOk) {
       return json(
-        {
-          ok: false,
-          code: 'PROVIDER_ERROR',
-          message: GENERIC_UNAVAILABLE_MESSAGE,
-          remainingSeconds: rateLimit.remainingSeconds,
-        },
-        502
+        { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: rateLimit.remainingSeconds },
+        503
+      );
+    }
+
+    const emailHtml = buildOtpEmailHtml(rawOtp, OTP_EXPIRY_MINUTES);
+    const emailText = `Your password reset code is ${rawOtp}. This code expires in ${OTP_EXPIRY_MINUTES} minutes. Never share this code with anyone.`;
+
+    // Send via Resend (Production) or Gmail OAuth (Preview fallback)
+    let sendResult;
+    if (hasResend) {
+      const otpSender = getCustomerOtpSender(env);
+      sendResult = await sendTransactionalEmail(env, {
+        to: email,
+        subject: 'Your password reset code — VIJAY VISUALS',
+        html: emailHtml,
+        text: emailText,
+        eventType: 'password_recovery_otp',
+        audience: 'customer',
+        tenantBrandName: otpSender.name,
+        verifiedSenderEmail: otpSender.email,
+        verifiedSenderDomain: otpSender.email.split('@')[1] || '',
+        idempotencyKey: `pw_reset_otp_${email}_${Date.now()}`,
+      });
+    } else {
+      // Preview fallback to Gmail OAuth
+      const { sendGmailOAuthMessage } = await import('../../_gmailOAuth');
+      sendResult = await sendGmailOAuthMessage(env, {
+        to: email,
+        subject: 'Your password reset code — VIJAY VISUALS',
+        html: emailHtml,
+        text: emailText,
+      });
+    }
+
+    if (!sendResult.ok) {
+      if (otpWriteOk) {
+        try {
+          await env.DB.prepare(
+            `UPDATE auth_email_otps SET consumed_at = datetime('now') WHERE email = ? AND purpose = ? AND consumed_at IS NULL`
+          ).bind(email, 'password_recovery').run();
+        } catch {}
+      }
+      
+      return json(
+        { ok: false, code: 'EMAIL_DELIVERY_FAILED', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: rateLimit.remainingSeconds },
+        503
       );
     }
 
     return json(
-      {
-        ok: true,
-        code: 'SUCCESS',
-        message: GENERIC_RESET_MESSAGE,
-        remainingSeconds: rateLimit.remainingSeconds,
-      },
+      { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: rateLimit.remainingSeconds },
       200
     );
   } catch (error) {
     console.error('Password reset request failed:', error instanceof Error ? error.message : error);
     return json(
-      {
-        ok: false,
-        code: 'PROVIDER_ERROR',
-        message: GENERIC_UNAVAILABLE_MESSAGE,
-        remainingSeconds: 0,
-      },
+      { ok: false, code: 'PROVIDER_ERROR', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
       500
     );
   }

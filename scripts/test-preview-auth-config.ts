@@ -5,10 +5,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
+  PRODUCTION_PAGES_HOST,
   STABLE_PREVIEW_ORIGIN,
   VERIFIED_PREVIEW_SUPABASE_URL,
   isPreviewPagesBuildBranch,
   isPreviewPagesHost,
+  isProductionPagesHost,
   isStablePreviewHost,
   isVerifiedPreviewSupabaseUrl,
   normalizeSupabaseProjectRef,
@@ -70,6 +72,9 @@ function fakeDb(): never {
         return { hit_count: 1 };
       },
     }),
+    async run() {
+      return { meta: { changes: 1 } };
+    },
   };
   return { prepare: () => statement } as never;
 }
@@ -120,6 +125,16 @@ test('preview hosts are detected without relying on build-time config', () => {
   assert.equal(shouldUseRuntimeSupabaseConfig('example.com'), false);
 });
 
+test('production apex host is detected separately from preview hosts', () => {
+  assert.equal(PRODUCTION_PAGES_HOST, 'vijay-visuals-site.pages.dev');
+  assert.equal(isProductionPagesHost('vijay-visuals-site.pages.dev'), true);
+  assert.equal(isProductionPagesHost('VIJAY-VISUALS-SITE.PAGES.DEV'), true);
+  assert.equal(isProductionPagesHost('www.vijay-visuals-site.pages.dev'), false);
+  assert.equal(isProductionPagesHost('random123.vijay-visuals-site.pages.dev'), false);
+  assert.equal(isPreviewPagesHost('vijay-visuals-site.pages.dev'), false);
+  assert.equal(shouldUseRuntimeSupabaseConfig('vijay-visuals-site.pages.dev'), true);
+});
+
 test('stale build-time values cannot override runtime config on Preview', () => {
   const staleBuild = {
     url: BROKEN_ENV.VITE_SUPABASE_URL,
@@ -165,6 +180,40 @@ test('non-preview hosts keep valid build-time config', () => {
     anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
   };
   assert.deepEqual(resolveBrowserSupabaseBootstrap(build, runtime, 'example.com'), build);
+});
+
+test('production apex host uses its runtime project and ignores baked preview values', () => {
+  const bakedPreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  const runtimeProduction = {
+    url: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+    anonKey: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(bakedPreview, runtimeProduction, PRODUCTION_PAGES_HOST),
+    runtimeProduction
+  );
+});
+
+test('production apex host fails closed for preview or empty runtime config', () => {
+  const bakedPreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(bakedPreview, bakedPreview, PRODUCTION_PAGES_HOST),
+    { url: '', anonKey: '' }
+  );
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(
+      bakedPreview,
+      { url: '', anonKey: '' },
+      PRODUCTION_PAGES_HOST
+    ),
+    { url: '', anonKey: '' }
+  );
 });
 
 test('server resolver converts stale env to verified Preview project', () => {
@@ -301,31 +350,60 @@ test('non-Preview host fails closed when request origin is unapproved', () => {
 
 test('forgot-password targets verified project, ignores client redirect, and rejects bad hosts', async () => {
   const originalFetch = globalThis.fetch;
-  const captured: Array<{ url: string; body: { email?: string; redirect_to?: string } }> = [];
+  const captured: Array<{ url: string; body: { email?: string; redirect_to?: string; to?: string; subject?: string } }> = [];
+  let gmailCallCount = 0;
 
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-    captured.push({
-      url: String(input),
-      body: JSON.parse(String(init?.body || '{}')) as {
-        email?: string;
-        redirect_to?: string;
-      },
-    });
+    const url = String(input);
+    let body: any = {};
+    try {
+      body = init?.body ? JSON.parse(String(init.body)) : {};
+    } catch {
+      // Non-JSON body (e.g. URL-encoded form) — ignore body content
+    }
+
+    // Gmail OAuth token exchange
+    if (url.includes('oauth2.googleapis.com/token')) {
+      gmailCallCount++;
+      return new Response(JSON.stringify({ access_token: 'ya29.mock_access_token', expires_in: 3600 }), { status: 200 });
+    }
+
+    // Google userinfo
+    if (url.includes('googleapis.com/oauth2/v3/userinfo')) {
+      gmailCallCount++;
+      return new Response(JSON.stringify({ email: 'preview-sender@example.com', email_verified: true }), { status: 200 });
+    }
+
+    // Gmail send message
+    if (url.includes('gmail.googleapis.com/gmail/v1/users/me/messages/send')) {
+      gmailCallCount++;
+      captured.push({ url, body: { to: body.to, subject: body.subject } });
+      return new Response(JSON.stringify({ id: 'mock_message_id' }), { status: 200 });
+    }
+
+    captured.push({ url, body });
     return new Response(null, { status: 200 });
   }) as typeof fetch;
 
   try {
     // No PASSWORD_RESET_ALLOWED_ORIGINS is needed on the exact stable Preview host.
-    const goodEnv = { ...BROKEN_ENV, DB: fakeDb() } as never;
+    const goodEnv = {
+      ...BROKEN_ENV,
+      DB: fakeDb(),
+      GMAIL_OAUTH_CLIENT_ID: 'mock_client_id',
+      GMAIL_OAUTH_CLIENT_SECRET: 'mock_client_secret',
+      GMAIL_OAUTH_REFRESH_TOKEN: '1//mock_refresh_token',
+      GMAIL_SENDER_EMAIL: 'preview-sender@example.com',
+    } as never;
     const goodResponse = await passwordResetPost({
       request: resetRequest(STABLE_PREVIEW_ORIGIN, 'https://attacker.example/steal'),
       env: goodEnv,
     } as never);
     assert.equal(goodResponse.status, 200);
-    assert.equal(captured.length, 1);
-    assert.equal(captured[0].url, `${VERIFIED_PREVIEW_SUPABASE_URL}/auth/v1/recover`);
-    assert.equal(captured[0].body.redirect_to, `${STABLE_PREVIEW_ORIGIN}/`);
-    assert.equal(captured[0].body.email, 'preview-reset-test@example.invalid');
+    const goodData = await goodResponse.json() as { ok?: boolean; code?: string };
+    assert.equal(goodData.ok, true);
+    assert.equal(goodData.code, 'SUCCESS');
+    assert.equal(gmailCallCount, 3); // token exchange + userinfo + send
 
     const previewAttackEnv = {
       ...BROKEN_ENV,
@@ -351,8 +429,6 @@ test('forgot-password targets verified project, ignores client redirect, and rej
       (await lookalikeAttack.json() as { code?: string }).code,
       'PROVIDER_UNAVAILABLE'
     );
-
-    assert.equal(captured.length, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -398,4 +474,4 @@ test('build-time Pages branch guard treats release branch as Production and isol
 });
 
 await Promise.all(pending);
-console.log(`PASS preview auth config regression tests: ${passed}/17`);
+console.log(`PASS preview auth config regression tests: ${passed}/20`);

@@ -95,7 +95,7 @@ assert.equal(typedDraft.items[1].kind, 'service');
 assert.equal(typedDraft.items[2].kind, 'product');
 pass('builder items preserve product/service type through tenant draft sanitization');
 
-// 5c. Catalogue search is read-only and covers all 36 templates.
+// 5c. Catalogue search is read-only and covers all 49 templates.
 assert.equal(filterBuilderTemplates('').length, TEMPLATES_DATA.length);
 const searchHit = filterBuilderTemplates('photography');
 assert.ok(searchHit.length > 0 && searchHit.length < TEMPLATES_DATA.length);
@@ -104,8 +104,8 @@ assert.ok(searchHit.every((entry) =>
     .some((value) => String(value || '').toLowerCase().includes('photography'))
 ));
 assert.equal(filterBuilderTemplates('no-such-template-xyz').length, 0);
-assert.equal(TEMPLATES_DATA.length, 36);
-pass('all 36 templates are searchable without mutating the catalogue');
+assert.equal(TEMPLATES_DATA.length, 49);
+pass('all 49 templates are searchable without mutating the catalogue');
 
 // 6. Component and route wiring.
 const component = read('src/components/DemoBusinessBuilder.tsx');
@@ -144,12 +144,12 @@ for (const token of [
   'Step 1: Save Draft. Step 2: Continue to Package Selection.',
   'Continue to Package Selection',
   'builder-payment-unavailable',
-  'Online payments are currently unavailable',
+  'Preview checkout uses Razorpay Test Mode only',
   'draftStorageKey',
 ]) {
   assert.ok(component.includes(token), `Missing customer journey capability: ${token}`);
 }
-assert.ok(!/razorpay|cashfree|stripe/i.test(component), 'Builder UI must not integrate a payment provider');
+assert.ok(!/cashfree|stripe|checkout\.js|new Razorpay\(/i.test(component), 'Builder UI must not integrate a payment provider');
 assert.ok(!component.includes('/api/payments'), 'Builder UI must not call payment endpoints');
 assert.ok(!component.includes('/publish'), 'Builder UI must not publish a website');
 pass('customer builder exposes catalogue search, product/service CRUD, isolated drafts, and payment-unavailable disclosure');

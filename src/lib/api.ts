@@ -5,7 +5,11 @@ import { getSupabaseClient } from './supabase';
  * Preserves the existing GitHub Supabase authentication system — zero Firebase Auth.
  */
 export async function getAuthAccessToken(): Promise<string | null> {
-  const client = getSupabaseClient();
+  let client = getSupabaseClient();
+  if (!client) {
+    const { initSupabaseClient } = await import('./supabase');
+    client = await initSupabaseClient();
+  }
   if (!client) return null;
   try {
     const { data } = await client.auth.getSession();

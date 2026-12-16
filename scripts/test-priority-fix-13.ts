@@ -224,6 +224,7 @@ const originalFetch = globalThis.fetch;
 let resendPayload: any = null;
 let whatsappPayload: any = null;
 let recoverCalls: Array<{ email: string; redirectTo: string }> = [];
+let gmailCalls: Array<{ type: string; to?: string; subject?: string }> = [];
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input);
@@ -231,6 +232,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     const payload = JSON.parse(String(init?.body || '{}')) as { email?: string; redirect_to?: string };
     recoverCalls.push({ email: payload.email || '', redirectTo: payload.redirect_to || '' });
     return new Response('{}', { status: 200 });
+  }
+  if (url.includes('oauth2.googleapis.com/token')) {
+    gmailCalls.push({ type: 'token_exchange' });
+    return new Response(JSON.stringify({ access_token: 'ya29.mock_access_token', expires_in: 3600 }), { status: 200 });
+  }
+  if (url.includes('googleapis.com/oauth2/v3/userinfo')) {
+    gmailCalls.push({ type: 'userinfo' });
+    return new Response(JSON.stringify({ email: 'preview-sender@example.com', email_verified: true }), { status: 200 });
+  }
+  if (url.includes('gmail.googleapis.com/gmail/v1/users/me/messages/send')) {
+    gmailCalls.push({ type: 'send', to: undefined, subject: undefined });
+    return new Response(JSON.stringify({ id: 'mock_message_id' }), { status: 200 });
   }
   if (url.includes('/auth/v1/user')) {
     const auth = new Headers(init?.headers || {}).get('Authorization') || '';
@@ -318,8 +331,15 @@ async function runPasswordResetBoundaryTests(): Promise<void> {
 
   await it('client redirect value is not even sent to the first-party endpoint', async () => {
     recoverCalls = [];
+    gmailCalls = [];
     const { d1 } = createD1();
-    const env = coreEnv(d1, { PASSWORD_RESET_ALLOWED_ORIGINS: 'https://preview.example.test' });
+    const env = coreEnv(d1, {
+      PASSWORD_RESET_ALLOWED_ORIGINS: 'https://preview.example.test',
+      GMAIL_OAUTH_CLIENT_ID: 'test_client',
+      GMAIL_OAUTH_CLIENT_SECRET: 'test_secret',
+      GMAIL_OAUTH_REFRESH_TOKEN: '1//test_refresh',
+      GMAIL_SENDER_EMAIL: 'preview-sender@example.com',
+    });
     let capturedBody: any = null;
     const result = await requestPasswordReset(
       null,
@@ -333,8 +353,13 @@ async function runPasswordResetBoundaryTests(): Promise<void> {
     );
     assert.equal(result.ok, true);
     assert.deepEqual(Object.keys(capturedBody).sort(), ['email']);
-    assert.equal(recoverCalls.length, 1);
-    assert.equal(recoverCalls[0].redirectTo, 'https://preview.example.test/');
+    // No Supabase /auth/v1/recover call — uses Gmail OAuth OTP instead
+    assert.equal(recoverCalls.length, 0);
+    // Gmail OAuth was used: token exchange + userinfo + send
+    assert.equal(gmailCalls.length, 3);
+    assert.equal(gmailCalls[0].type, 'token_exchange');
+    assert.equal(gmailCalls[1].type, 'userinfo');
+    assert.equal(gmailCalls[2].type, 'send');
   });
 
   await it('missing allowlist fails closed without consuming quota or calling Supabase', async () => {
@@ -360,12 +385,19 @@ async function runPasswordResetBoundaryTests(): Promise<void> {
 
   await it('missing rate-limit table fails closed as unavailable', async () => {
     recoverCalls = [];
+    gmailCalls = [];
     const brokenD1 = {
       prepare() {
         throw new Error('no such table: password_reset_rate_limits');
       },
     } as unknown as D1Database;
-    const env = coreEnv(brokenD1, { PASSWORD_RESET_ALLOWED_ORIGINS: 'https://preview.example.test' });
+    const env = coreEnv(brokenD1, {
+      PASSWORD_RESET_ALLOWED_ORIGINS: 'https://preview.example.test',
+      GMAIL_OAUTH_CLIENT_ID: 'test_client',
+      GMAIL_OAUTH_CLIENT_SECRET: 'test_secret',
+      GMAIL_OAUTH_REFRESH_TOKEN: '1//test_refresh',
+      GMAIL_SENDER_EMAIL: 'preview-sender@example.com',
+    });
     const response = await resetRequestEndpoint(
       makeContext(env, { email: 'missing-table@example.invalid' }, undefined, 'POST')
     );

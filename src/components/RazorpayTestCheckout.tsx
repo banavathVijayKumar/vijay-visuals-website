@@ -44,6 +44,8 @@ interface RazorpayTestCheckoutProps {
   disabled?: boolean;
   disabledReason?: string;
   onVerified?: (result: RazorpayVerifyResult, order: RazorpayServerOrder) => void;
+  /** Called when the Supabase session is missing or expired and the user must sign in again. */
+  onAuthRequired?: () => void;
 }
 
 function errorMessage(error: unknown): string {
@@ -61,6 +63,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   disabled = false,
   disabledReason,
   onVerified,
+  onAuthRequired,
 }) => {
   const { supabaseUser, profile, loading: authLoading, openAuthModal } = useAuth();
   const isAuthenticated = Boolean(supabaseUser && profile);
@@ -160,6 +163,13 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       setStatus('ready');
     } catch (err) {
       if (!isCurrent()) return;
+      const errorMsg = err instanceof Error ? err.message : '';
+      const isAuthError = /authentication required|invalid or expired|session token|bearer token/i.test(errorMsg);
+      if (isAuthError) {
+        setError('Session expired or missing. Please sign in again to continue checkout.');
+        onAuthRequired?.();
+        return;
+      }
       setError(errorMessage(err));
       setStatus('failed');
     }
@@ -180,6 +190,13 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       onVerified?.(result, prepared.order);
     } catch (err) {
       if (!isCurrent()) return;
+      const errorMsg = err instanceof Error ? err.message : '';
+      const isAuthError = /authentication required|invalid or expired|session token|bearer token/i.test(errorMsg);
+      if (isAuthError) {
+        setError('Session expired or missing. Please sign in again to continue checkout.');
+        onAuthRequired?.();
+        return;
+      }
       if (err instanceof RazorpayCheckoutDismissedError) {
         setStatus('dismissed');
         return;

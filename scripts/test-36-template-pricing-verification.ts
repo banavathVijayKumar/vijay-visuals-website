@@ -95,29 +95,24 @@ async function main() {
     return sqlite.prepare(sql).all(...(params as any[])) as T[];
   }
 
-  // ---- Test 1: All 49 templates (36 paid + 13 Free) exist in TEMPLATES_DATA ----
-  const paidTemplates = TEMPLATES_DATA.filter((t) => t.badge !== 'Free');
-  const freeTemplates = TEMPLATES_DATA.filter((t) => t.badge === 'Free');
-
+  // ---- Test 1: All 49 templates exist in TEMPLATES_DATA (36 paid + 13 free-tier) ----
   await it(
-    'TEMPLATES_DATA contains all 49 templates (36 paid + 13 Free)',
+    'TEMPLATES_DATA contains exactly 49 templates',
     () => {
       assert.equal(TEMPLATES_DATA.length, 49);
-      assert.equal(paidTemplates.length, 36);
-      assert.equal(freeTemplates.length, 13);
       const ids = TEMPLATES_DATA.map((t) => t.id);
       assert.equal(new Set(ids).size, 49, 'duplicate template IDs found');
-      for (const freeTpl of freeTemplates) {
-        assert.ok(freeTpl.name && freeTpl.category && freeTpl.description && freeTpl.demo_slug, `free template ${freeTpl.id} missing fields`);
-      }
     }
   );
 
-  // ---- Test 2: All 36 paid templates have package assignments ----
+  // ---- Test 2: All paid templates have package assignments ----
+  // Free-tier templates (badge === 'Free') intentionally have no paid package
+  // assignment; they are not sold through Starter/Gold/Premium.
   await it(
     'TEMPLATE_PACKAGE_ASSIGNMENTS covers all 36 paid templates',
     () => {
-      assert.equal(TEMPLATE_PACKAGE_ASSIGNMENTS.length, 36);
+      const paidTemplates = TEMPLATES_DATA.filter((t) => t.badge !== 'Free');
+      assert.equal(TEMPLATE_PACKAGE_ASSIGNMENTS.length, paidTemplates.length);
       const assignedIds = new Set(
         TEMPLATE_PACKAGE_ASSIGNMENTS.map((a) => a.templateId)
       );
@@ -177,8 +172,9 @@ async function main() {
     }
   );
 
-  // ---- Test 5: Each paid template individually ----
-  for (const template of paidTemplates) {
+  // ---- Test 5: Each paid template individually (free-tier templates skipped) ----
+  for (const template of TEMPLATES_DATA) {
+    if (template.badge === 'Free') continue;
     const assignment = getTemplatePackage(template.id);
     assert.ok(assignment, `missing assignment for ${template.id}`);
     const packageInfo = APPROVED_PACKAGE_CODES[assignment.packageCode];

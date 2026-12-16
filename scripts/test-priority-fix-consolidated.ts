@@ -149,6 +149,7 @@ const originalFetch = globalThis.fetch;
 let resendPayload: any = null;
 let recoverMode: 'ok' | 'error' = 'ok';
 let recoverCalls: Array<{ email: string; redirectTo: string }> = [];
+let gmailSentMessages: Array<{ to: string; decoded: string }> = [];
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input);
@@ -172,6 +173,36 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
       return new Response(JSON.stringify({ message: 'provider rejected request' }), { status: 400 });
     }
     return new Response('{}', { status: 200 });
+  }
+  // Password-reset OTP delivery uses Gmail OAuth (token exchange -> userinfo sender
+  // verification -> Gmail send). Mock all three Google endpoints locally.
+  if (url.includes('oauth2.googleapis.com/token')) {
+    if (recoverMode === 'error') {
+      return new Response(
+        JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked. provider-secret-text' }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+  if (url.includes('googleapis.com/oauth2/v3/userinfo')) {
+    return new Response(
+      JSON.stringify({ sub: 'test-subject', email: 'support@vijayvisuals.example.test', email_verified: true }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+  if (url.includes('gmail.googleapis.com/gmail/v1/users/me/messages/send')) {
+    const payload = JSON.parse(String(init?.body || '{}')) as { raw?: string };
+    const decoded = payload.raw ? Buffer.from(payload.raw, 'base64url').toString('utf8') : '';
+    const toMatch = decoded.match(/^To:\s*(.+)$/m);
+    gmailSentMessages.push({ to: (toMatch?.[1] || '').trim().toLowerCase(), decoded });
+    return new Response(JSON.stringify({ id: 'gmail-test-message' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
   if (url.includes('/auth/v1/user')) {
     if (!subject) return new Response('{}', { status: 401 });
@@ -376,6 +407,10 @@ function configuredResetEnv(): CloudflareEnv {
     SUPABASE_URL: 'https://supabase.invalid',
     SUPABASE_ANON_KEY: 'anon-test-key',
     PASSWORD_RESET_ALLOWED_ORIGINS: 'https://preview.example.test',
+    GMAIL_OAUTH_CLIENT_ID: '123456789012-testclient.apps.googleusercontent.com',
+    GMAIL_OAUTH_CLIENT_SECRET: 'test-client-secret',
+    GMAIL_OAUTH_REFRESH_TOKEN: '1//test-refresh-token-local',
+    GMAIL_SENDER_EMAIL: 'support@vijayvisuals.example.test',
   };
 }
 
@@ -384,7 +419,7 @@ async function runPasswordRecoveryTests(): Promise<void> {
 
   await it('successful requests for registered and unregistered emails receive identical generic responses', async () => {
     recoverMode = 'ok';
-    recoverCalls = [];
+    gmailSentMessages = [];
     const env = configuredResetEnv();
     const registeredEmail = uniqueResetEmail('registered');
     const unknownEmail = uniqueResetEmail('unknown');
@@ -394,24 +429,26 @@ async function runPasswordRecoveryTests(): Promise<void> {
     assert.equal(b.ok, true);
     assert.equal(a.message, b.message);
     assert.equal(a.message, PASSWORD_RESET_GENERIC_MESSAGE);
-    assert.deepEqual(recoverCalls.map((call) => call.email), [registeredEmail, unknownEmail]);
-    assert.deepEqual(recoverCalls.map((call) => call.redirectTo), [
-      'https://preview.example.test/',
-      'https://preview.example.test/',
-    ]);
-    assert.equal(recoverCalls.some((call) => call.redirectTo.includes('attacker')), false);
+    // OTP flow: the server generates and emails an OTP for any syntactically
+    // valid address; the identical generic response prevents enumeration.
+    assert.deepEqual(gmailSentMessages.map((call) => call.to), [registeredEmail, unknownEmail]);
+    assert.equal(gmailSentMessages.some((call) => call.decoded.includes('attacker')), false);
+    const otpRow = (await env.DB!.prepare(
+      "SELECT COUNT(*) AS n FROM auth_email_otps WHERE purpose = 'password_recovery' AND consumed_at IS NULL"
+    ).first()) as any;
+    assert.equal(Number(otpRow.n), 2);
   });
 
   await it('failed provider requests never expose raw provider text or claim success', async () => {
     recoverMode = 'error';
-    recoverCalls = [];
+    gmailSentMessages = [];
     const result = await callResetRequest(configuredResetEnv(), uniqueResetEmail('provider-failure'));
     recoverMode = 'ok';
     assert.equal(result.ok, false);
     assert.equal(result.message, AUTH_PROVIDER_ERROR_MESSAGE);
     assert.equal(result.message.includes('rejected'), false);
-    assert.equal(result.message.includes('sent'), false);
-    assert.equal(recoverCalls.length, 1);
+    assert.equal(result.message.includes('provider-secret-text'), false);
+    assert.equal(gmailSentMessages.length, 0);
   });
 
   await it('missing provider configuration never reports fake success', async () => {
@@ -534,16 +571,24 @@ async function runPasswordRecoveryTests(): Promise<void> {
 
   await it('arbitrary client redirect origins are ignored', async () => {
     recoverMode = 'ok';
-    recoverCalls = [];
+    gmailSentMessages = [];
+    const env = configuredResetEnv();
+    const email = uniqueResetEmail('redirect');
     const result = await callResetRequest(
-      configuredResetEnv(),
-      uniqueResetEmail('redirect'),
+      env,
+      email,
       'https://attacker.example.test/callback?next=admin'
     );
     assert.equal(result.ok, true);
-    assert.equal(recoverCalls.length, 1);
-    assert.equal(recoverCalls[0].redirectTo, 'https://preview.example.test/');
-    assert.equal(recoverCalls[0].redirectTo.includes('attacker'), false);
+    assert.equal(gmailSentMessages.length, 1);
+    assert.equal(gmailSentMessages[0].decoded.includes('attacker'), false);
+    const otpRow = (await env.DB!.prepare(
+      "SELECT metadata_json FROM auth_email_otps WHERE email = ? AND purpose = 'password_recovery' ORDER BY id DESC LIMIT 1"
+    ).bind(email).first()) as any;
+    assert.ok(otpRow, 'OTP row must exist for the reset request');
+    const metadata = JSON.parse(String(otpRow.metadata_json));
+    assert.equal(metadata.callbackUrl, 'https://preview.example.test/');
+    assert.equal(String(metadata.callbackUrl).includes('attacker'), false);
   });
 
   await it('failed session revocation reports the limitation honestly', async () => {
@@ -561,7 +606,7 @@ async function runPasswordRecoveryTests(): Promise<void> {
 
   await it('concurrent reset requests consume only one allowance', async () => {
     recoverMode = 'ok';
-    recoverCalls = [];
+    gmailSentMessages = [];
     const env = configuredResetEnv();
     const email = uniqueResetEmail('concurrent');
     const results = await Promise.all(
@@ -569,8 +614,8 @@ async function runPasswordRecoveryTests(): Promise<void> {
     );
     assert.equal(results.filter((result) => result.ok).length, 1);
     assert.equal(results.filter((result) => result.rateLimitCode === 'COOLDOWN').length, 4);
-    assert.equal(recoverCalls.length, 1);
-    assert.equal(recoverCalls[0].redirectTo, 'https://preview.example.test/');
+    assert.equal(gmailSentMessages.length, 1);
+    assert.equal(gmailSentMessages[0].decoded.includes('attacker'), false);
   });
 }
 

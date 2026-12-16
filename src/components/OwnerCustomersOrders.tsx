@@ -5,6 +5,7 @@ import {
   Clock,
   CreditCard,
   Filter,
+  Lock,
   Package,
   Phone,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Lang, getI18n } from '../data/content';
 import { apiFetch } from '../lib/api';
+import { useAuth } from '../hooks/useAuth';
 
 interface OwnerCustomer {
   id: number;
@@ -46,6 +48,8 @@ interface OwnerCustomersOrdersProps {
 
 export function OwnerCustomersOrders({ lang, onNavigate, onNotify }: OwnerCustomersOrdersProps) {
   const t = getI18n(lang);
+  const { profile, isPlatformOwner, loading: authLoading, openAuthModal } = useAuth();
+  const canView = Boolean(profile) && isPlatformOwner;
   const [customers, setCustomers] = useState<OwnerCustomer[]>([]);
   const [orders, setOrders] = useState<OwnerOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,6 +58,11 @@ export function OwnerCustomersOrders({ lang, onNavigate, onNotify }: OwnerCustom
   const [statusFilter, setStatusFilter] = useState('all');
 
   const loadOwnerData = useCallback(async () => {
+    // Never call owner-only APIs until the server-verified Owner flag is known.
+    if (authLoading || !canView) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const [customersRes, ordersRes] = await Promise.all([
@@ -67,7 +76,7 @@ export function OwnerCustomersOrders({ lang, onNavigate, onNotify }: OwnerCustom
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authLoading, canView]);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -93,6 +102,49 @@ export function OwnerCustomersOrders({ lang, onNavigate, onNotify }: OwnerCustom
       (statusFilter === 'all' || o.status === statusFilter)
     );
   }, [orders, searchQuery, statusFilter]);
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#060609]">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#D4AF37]/30 border-t-[#D4AF37]" />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#060609] px-6">
+        <div className="max-w-md text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-[#4A1A1A] bg-[#2E1A1A] text-[#F8AFAF]">
+            <Lock className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-white">Owner access required</h1>
+          <p className="mt-2 text-sm text-[#8E8EA2]">
+            The Customers &amp; Orders directory is restricted to the verified platform Owner.
+            {profile ? ' This account does not hold Owner access.' : ' Sign in with the Owner account to continue.'}
+          </p>
+          <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
+            {!profile && (
+              <button
+                type="button"
+                onClick={() => openAuthModal('signin')}
+                className="rounded-lg bg-[#D4AF37] px-4 py-2 text-sm font-bold text-[#08080A] hover:bg-[#ECC86A] transition-colors"
+              >
+                Sign in
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('studio')}
+              className="rounded-lg border border-[#2A2A38] bg-[#101018] px-4 py-2 text-sm font-semibold text-[#C5C5D6] hover:text-white transition-colors"
+            >
+              Back to Home
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
@@ -191,12 +243,12 @@ export function OwnerCustomersOrders({ lang, onNavigate, onNotify }: OwnerCustom
                     <option value="all">All Status</option>
                     <option value="placed">Placed</option>
                     <option value="confirmed">Confirmed</option>
-                    <option value="paid">Paid</option>
-                    <option value="shipped">Shipped</option>
+                    <option value="packed">Packed</option>
+                    <option value="out_for_delivery">Out for Delivery</option>
                     <option value="delivered">Delivered</option>
                     <option value="cancelled">Cancelled</option>
-                    <option value="failed">Failed</option>
-                    <option value="refunded">Refunded</option>
+                    <option value="return_requested">Return Requested</option>
+                    <option value="returned">Returned</option>
                   </select>
                   <button
                     type="button"

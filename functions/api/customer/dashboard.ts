@@ -31,24 +31,29 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (!rl.allowed) return rateLimitResponse(rl, 'Dashboard request rate limit exceeded. Please slow down.');
 
   // Fetch all websites owned by this user
-  const websitesRes = await env.DB.prepare(
-    `SELECT website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
-     FROM customer_website_publications
-     WHERE owner_id = ? OR owner_id = ?
-     ORDER BY updated_at DESC`
-  )
-    .bind(userId, authSub)
-    .all<{
-      website_id: string;
-      owner_id: string;
-      public_slug: string;
-      business_name: string;
-      website_json: string;
-      status: string;
-      published_at: string | null;
-      created_at: string;
-      updated_at: string;
-    }>();
+  let websitesRes: { results: any[]; meta?: any };
+  try {
+    websitesRes = await env.DB.prepare(
+      `SELECT website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
+       FROM customer_website_publications
+       WHERE owner_id = ? OR owner_id = ?
+       ORDER BY updated_at DESC`
+    )
+      .bind(userId, authSub)
+      .all<{
+        website_id: string;
+        owner_id: string;
+        public_slug: string;
+        business_name: string;
+        website_json: string;
+        status: string;
+        published_at: string | null;
+        created_at: string;
+        updated_at: string;
+      }>();
+  } catch {
+    websitesRes = { results: [], meta: {} };
+  }
 
   const websites = (websitesRes.results || []).map((row) => {
     let parsed: Record<string, any> = {};
