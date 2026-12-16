@@ -5,16 +5,17 @@
 // to confirm the webhook has processed the payment and granted entitlement.
 // ============================================================================
 
-import { isTemplatePlanCode } from '../_planTiers';
+import { isRazorpayTestPackageCode, isTemplatePlanCode } from '../_planTiers';
 import { requireUser } from '../_auth';
 import { checkDurablePackageEntitlement } from '../_tenantAccess';
-import { CloudflareEnv, PagesContext, errorJson, json, sanitizeText } from '../_shared';
+import { CloudflareEnv, PagesContext, errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
 import {
   buildRazorpayBasicAuthHeader,
   getRazorpayPreviewStatus,
   isRazorpayPreviewRequest,
   isRazorpayProductionRequest,
 } from '../razorpay/_shared';
+import { getPaymentReadiness } from '../payments/_readiness';
 
 interface ActivationRequest {
   razorpayOrderId: string;
@@ -33,18 +34,23 @@ interface ActivationResponse {
 }
 
 /**
- * Queries the Razorpay API for payment status by order ID. Returns the latest
- * payment object if one exists, otherwise null. Enforces strict Preview/Production
- * host and mode boundaries.
+ * Queries the Razorpay API for payment status by order ID and matches the
+ * exact expected payment ID. Enforces strict Preview/Production host,
+ * mode, and Live readiness boundaries.
  */
 async function fetchRazorpayPaymentStatus(
   env: CloudflareEnv,
   request: Request,
-  orderId: string
-): Promise<{ id: string; status: string; amount: number; currency: string } | null> {
+  orderId: string,
+  expectedPaymentId: string
+): Promise<{ id: string; orderId: string; status: string; amount: number; currency: string } | null> {
   const status = getRazorpayPreviewStatus(env);
+  const readiness = getPaymentReadiness(env);
   const previewAllowed = isRazorpayPreviewRequest(env, request) && status.mode === 'test';
-  const productionAllowed = isRazorpayProductionRequest(env, request) && status.mode === 'live';
+  const productionAllowed =
+    isRazorpayProductionRequest(env, request) &&
+    status.mode === 'live' &&
+    readiness.readyForLivePayments;
   if (!status.configured || (!previewAllowed && !productionAllowed)) return null;
 
   const authorization = buildRazorpayBasicAuthHeader(env);
@@ -64,13 +70,18 @@ async function fetchRazorpayPaymentStatus(
     if (!response.ok) return null;
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     const items = Array.isArray(data?.items) ? data.items : [];
-    if (items.length === 0) return null;
-    const latest = items[items.length - 1];
+    const matched = items.find(
+      (entry) => String((entry as Record<string, unknown>)?.id || '').trim() === expectedPaymentId
+    ) as Record<string, unknown> | undefined;
+    if (!matched) return null;
+    const itemOrderId = String(matched.order_id || '').trim();
+    if (itemOrderId && itemOrderId !== orderId) return null;
     return {
-      id: String(latest.id || ''),
-      status: String(latest.status || ''),
-      amount: Number(latest.amount || 0),
-      currency: String(latest.currency || 'INR'),
+      id: String(matched.id || ''),
+      orderId: itemOrderId || orderId,
+      status: String(matched.status || ''),
+      amount: Number(matched.amount ?? NaN),
+      currency: String(matched.currency || ''),
     };
   } catch {
     return null;
@@ -79,7 +90,7 @@ async function fetchRazorpayPaymentStatus(
 
 /**
  * Applies webhook-equivalent entitlement provisioning inline when Razorpay
- * API confirms the payment was captured but the webhook was missed.
+ * API confirms the exact captured payment matches server order amount/currency.
  */
 async function applyVerifiedPaymentEntitlement(
   context: PagesContext,
@@ -99,8 +110,8 @@ async function applyVerifiedPaymentEntitlement(
     notes_json?: string | null;
   },
   paymentId: string,
-  _amountInr: number,
-  _currency: string
+  providerAmountPaise: number,
+  providerCurrency: string
 ): Promise<{ entitlementApplied: boolean; activationStatus: string; status: string; websiteId?: string | null }> {
   const { env } = context;
   if (!env.DB) {
@@ -111,6 +122,51 @@ async function applyVerifiedPaymentEntitlement(
     };
   }
 
+  if (isRazorpayTestPackageCode(payment.plan_code || '')) {
+    return {
+      entitlementApplied: false,
+      activationStatus: 'test_package_blocked',
+      status: 'TEST ONLY packages never activate website entitlements.',
+      websiteId: payment.website_id,
+    };
+  }
+
+  const expectedPaise = Number.isFinite(Number(payment.amount_inr))
+    ? Math.round(Number(payment.amount_inr) * 100)
+    : NaN;
+  const expectedCurrency = sanitizeText(String(payment.currency || 'INR'), 12).toUpperCase();
+  const actualCurrency = sanitizeText(String(providerCurrency || ''), 12).toUpperCase();
+  if (
+    !Number.isFinite(expectedPaise) ||
+    expectedPaise <= 0 ||
+    !Number.isFinite(providerAmountPaise) ||
+    providerAmountPaise !== expectedPaise ||
+    !actualCurrency ||
+    actualCurrency !== expectedCurrency
+  ) {
+    await writeAuditLog(env, {
+      actorId: ownerId,
+      actorRole: 'system',
+      action: 'razorpay_package_activation_rejected',
+      targetType: 'platform_payments',
+      targetId: String(payment.id),
+      details: {
+        orderId: payment.razorpay_order_id,
+        paymentId,
+        expectedPaise,
+        providerAmountPaise,
+        expectedCurrency,
+        actualCurrency,
+      },
+    });
+    return {
+      entitlementApplied: false,
+      activationStatus: 'amount_or_currency_mismatch',
+      status: 'Payment amount or currency did not match the server order.',
+      websiteId: payment.website_id,
+    };
+  }
+
   // Provision entitlement using the same path as the webhook
   const {
     ensureWebsiteForPaidTemplateOrder,
@@ -118,13 +174,14 @@ async function applyVerifiedPaymentEntitlement(
     isPaidOneTimeWebsitePackage,
   } = await import('../payments/_websitePackageProvisioning');
 
-  // Update ledger to 'paid' (idempotent)
+  // Update ledger to 'paid' atomically and persist the verified payment ID for refunds/audits.
   const update = await env.DB.prepare(
     `UPDATE platform_payments
-     SET status = 'paid', signature_verified = 1, paid_at = datetime('now'), updated_at = datetime('now')
+     SET razorpay_payment_id = ?, status = 'paid', signature_verified = 1,
+         paid_at = datetime('now'), updated_at = datetime('now')
      WHERE razorpay_order_id = ? AND status <> 'paid'`
   )
-    .bind(payment.razorpay_order_id)
+    .bind(paymentId, payment.razorpay_order_id)
     .run();
   const entitlementApplied = Number(update?.meta?.changes || 0) > 0;
 
@@ -178,6 +235,19 @@ async function applyVerifiedPaymentEntitlement(
         publishWebsite: false,
       });
       if (provisionResult.handled && provisionResult.oneTimePackage) {
+        await writeAuditLog(env, {
+          actorId: ownerId,
+          actorRole: 'system',
+          action: 'razorpay_package_activation_fallback',
+          targetType: 'platform_payments',
+          targetId: String(payment.id),
+          details: {
+            orderId: payment.razorpay_order_id,
+            paymentId,
+            websiteId: resolvedWebsiteId,
+            planCode: payment.plan_code,
+          },
+        });
         return {
           entitlementApplied: true,
           activationStatus: 'active',
@@ -354,9 +424,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     // Case 2: Signature verified but ledger still 'created' — webhook may have been missed.
     // Query Razorpay API directly to confirm payment capture before marking paid.
     if (signatureVerified && !isPaid) {
-      const razorpayPayment = await fetchRazorpayPaymentStatus(env, request, payment.razorpay_order_id);
-      if (razorpayPayment && razorpayPayment.status === 'captured') {
-        const result = await applyVerifiedPaymentEntitlement(context, auth.user.id, payment, razorpayPayment.id, razorpayPayment.amount, razorpayPayment.currency);
+      const razorpayPayment = await fetchRazorpayPaymentStatus(
+        env,
+        request,
+        payment.razorpay_order_id,
+        razorpayPaymentId
+      );
+      if (razorpayPayment && String(razorpayPayment.status).toLowerCase() === 'captured') {
+        const result = await applyVerifiedPaymentEntitlement(
+          context,
+          auth.user.id,
+          payment,
+          razorpayPayment.id,
+          razorpayPayment.amount,
+          razorpayPayment.currency
+        );
         const resolvedWebsiteId = result.websiteId || payment.website_id;
         if (result.entitlementApplied && result.activationStatus === 'active' && resolvedWebsiteId) {
           const website = await env.DB.prepare(

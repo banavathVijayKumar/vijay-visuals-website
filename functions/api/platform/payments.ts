@@ -16,6 +16,7 @@ import {
   sanitizeText,
 } from '../_shared';
 import { getTrimmedEnvVar } from '../payments/_sellerGateway';
+import { getRazorpayPreviewStatus } from '../razorpay/_shared';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
@@ -37,17 +38,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     .bind(websiteId)
     .first();
 
-  const razorpayConfigured = Boolean(
-    getTrimmedEnvVar(env, 'RAZORPAY_KEY_ID') && getTrimmedEnvVar(env, 'RAZORPAY_KEY_SECRET')
-  );
-  const isProduction = (getTrimmedEnvVar(env, 'RAZORPAY_ENV') || 'sandbox').toLowerCase() === 'production';
+  const razorpayStatus = getRazorpayPreviewStatus(env);
 
   return json({
     flow1PlatformBilling: {
       provider: 'razorpay',
       recipient: 'Vijay Visuals',
-      gatewayConfigured: razorpayConfigured,
-      mode: !razorpayConfigured ? 'setup_required' : isProduction ? 'production' : 'sandbox',
+      gatewayConfigured: razorpayStatus.configured,
+      mode: razorpayStatus.mode,
     },
     flow2SellerStorePayouts: {
       provider: 'razorpay_split',

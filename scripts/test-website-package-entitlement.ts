@@ -1329,6 +1329,127 @@ try {
       1
     );
   });
+
+  await it('package-activation fallback validates payment id, amount, currency, TEST SKU block, and records razorpay_payment_id', async () => {
+    const fbUser = 'owner_pkg_fallback';
+    const fbWebsite = 'web_pkg_fallback';
+    const fbOrderSlug = 'fallback_order_1';
+    const fbOrder = `rzp_${fbOrderSlug}`;
+    const fbPayment = 'pay_fallback_1';
+    seedUser(fbUser, 'fallback_owner@example.invalid');
+    seedWebsite(fbWebsite, fbUser, 'fallback-site');
+    const fbLedgerId = seedCreatedPlatformPayment(fbWebsite, fbUser, fbOrderSlug);
+    db.prepare('UPDATE platform_payments SET signature_verified = 1 WHERE id = ?')
+      .bind(fbLedgerId)
+      .run();
+
+    const testSkuOrder = 'rzp_fallback_test_sku';
+    const testSkuPayment = 'pay_fallback_test_sku';
+    db.prepare(
+      `INSERT INTO platform_payments
+        (website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+         base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+         razorpay_order_id, signature_verified, status, notes_json, created_at, updated_at)
+       VALUES (?, ?, 'platform_subscription', 'razorpay-test-01', 'TEST ONLY ₹1', 'one_time',
+               1, 0, 0, 1, 'INR', ?, 1, 'created', '{}', datetime('now'), datetime('now'))`
+    )
+      .bind(fbWebsite, fbUser, testSkuOrder)
+      .run();
+
+    let mockItems: Array<Record<string, unknown>> = [];
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : (input as Request).url;
+      if (url.includes('/v1/orders/') && url.endsWith('/payments')) {
+        return new Response(JSON.stringify({ items: mockItems }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return baseFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      authUserId = fbUser;
+      const callActivation = (orderId: string, paymentId: string) =>
+        customerPackageActivation({
+          request: new Request(`https://${RAZORPAY_PREVIEW_HOST}/api/customer/package-activation`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              Authorization: 'Bearer mock_preview_session',
+            },
+            body: JSON.stringify({ razorpayOrderId: orderId, razorpayPaymentId: paymentId }),
+          }),
+          env: emailEnv,
+          params: {},
+          next: async () => new Response(null, { status: 204 }),
+        } as any);
+
+      // 1. Mismatched payment ID in /v1/orders/:id/payments is refused
+      mockItems = [{ id: 'pay_other_user', order_id: fbOrder, status: 'captured', amount: 353900, currency: 'INR' }];
+      const wrongIdBody = (await (await callActivation(fbOrder, fbPayment)).json()) as any;
+      assert.equal(wrongIdBody.activated, false);
+      assert.equal(wrongIdBody.activationStatus, 'payment_not_captured');
+
+      // 2. Partial / mismatched amount is refused
+      mockItems = [{ id: fbPayment, order_id: fbOrder, status: 'captured', amount: 100, currency: 'INR' }];
+      const badAmtBody = (await (await callActivation(fbOrder, fbPayment)).json()) as any;
+      assert.equal(badAmtBody.activated, false);
+      assert.equal(badAmtBody.activationStatus, 'amount_or_currency_mismatch');
+
+      // 3. Mismatched currency is refused
+      mockItems = [{ id: fbPayment, order_id: fbOrder, status: 'captured', amount: 353900, currency: 'USD' }];
+      const badCurBody = (await (await callActivation(fbOrder, fbPayment)).json()) as any;
+      assert.equal(badCurBody.activated, false);
+      assert.equal(badCurBody.activationStatus, 'amount_or_currency_mismatch');
+
+      // 4. TEST ONLY SKU never activates website entitlements
+      mockItems = [{ id: testSkuPayment, order_id: testSkuOrder, status: 'captured', amount: 100, currency: 'INR' }];
+      const testSkuBody = (await (await callActivation(testSkuOrder, testSkuPayment)).json()) as any;
+      assert.equal(testSkuBody.activated, false);
+      assert.equal(testSkuBody.activationStatus, 'test_package_blocked');
+
+      assert.equal(
+        (db.prepare('SELECT status FROM platform_payments WHERE id = ?').bind(fbLedgerId).get() as any)?.status,
+        'created'
+      );
+
+      // 5. Exact captured payment matching id, order_id, amount, currency succeeds and persists razorpay_payment_id
+      mockItems = [{ id: fbPayment, order_id: fbOrder, status: 'captured', amount: 353900, currency: 'INR' }];
+      const okBody = (await (await callActivation(fbOrder, fbPayment)).json()) as any;
+      assert.equal(okBody.activated, true);
+      assert.equal(okBody.activationStatus, 'active');
+
+      const ledgerAfter = db
+        .prepare('SELECT status, razorpay_payment_id FROM platform_payments WHERE id = ?')
+        .bind(fbLedgerId)
+        .get() as any;
+      assert.equal(ledgerAfter?.status, 'paid');
+      assert.equal(ledgerAfter?.razorpay_payment_id, fbPayment);
+      assert.equal(
+        count(
+          `SELECT COUNT(*) AS c FROM tenant_lifetime_entitlements WHERE website_id = ? AND status = 'active'`,
+          fbWebsite
+        ),
+        1
+      );
+      assert.equal(
+        count(
+          `SELECT COUNT(*) AS c FROM vv_audit_log WHERE action = 'razorpay_package_activation_fallback' AND entity_id = ?`,
+          String(fbLedgerId)
+        ),
+        1
+      );
+    } finally {
+      globalThis.fetch = baseFetch;
+    }
+  });
 } finally {
   globalThis.fetch = originalFetch;
 }
