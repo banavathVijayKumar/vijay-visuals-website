@@ -326,6 +326,12 @@ await insertUser(db, staffA.id, staffA.authSubject, staffA.email, 'admin');
 await insertWebsite(db, 'web-alice-001', boA.id, "Alice's Boutique", 'alices-boutique', 'published');
 await insertWebsite(db, 'web-bob-001', boB.id, "Bob's Gadgets", 'bobs-gadgets', 'published');
 
+// Business plan allows two custom domains; used by the domain-connect regression below.
+db.prepare(
+  `INSERT INTO tenant_subscriptions (website_id, owner_id, plan_code, status)
+   VALUES ('web-alice-001', ?, 'business', 'active')`
+).run(boA.id);
+
 // Insert products
 await insertProduct(db, 'web-alice-001', boA.id, 'Alice Silk Saree', 2499, 10);
 await insertProduct(db, 'web-alice-001', boA.id, 'Alice Cotton Kurta', 1299, 5);
@@ -813,10 +819,11 @@ await it('Android AAB generation returns 503 when android_app_jobs table is miss
 
 pendingTest('Android AAB actual AAB file generation', 'Requires Android SDK + Play Console integration — not available in local Preview');
 
-await it('Domain verification token is generated server-side', async () => {
+await it('Domain verification token is generated server-side and primary is unique', async () => {
   const ctx = makeContext(env, boA.token, {} as any, 'POST', {
     websiteId: 'web-alice-001',
     domain: 'verify-test.in',
+    isPrimary: true,
   }, apiPath('/api/domains/connect'));
   const res = await connectDomain(ctx);
   assert.equal(res.status, 201);
@@ -824,6 +831,25 @@ await it('Domain verification token is generated server-side', async () => {
   assert.equal(body.ok, true);
   assert.ok(body.domain.verificationToken, 'Verification token must be generated');
   assert.equal(body.domain.status, 'pending_dns', 'Domain should be pending DNS verification');
+  assert.equal(body.domain.isPrimary, true);
+  assert.equal(
+    (db.prepare('SELECT is_primary FROM tenant_domains WHERE domain_name = ?').get('verify-test.in') as any).is_primary,
+    1
+  );
+  assert.equal(
+    (db.prepare('SELECT is_primary FROM tenant_domains WHERE domain_name = ?').get('alicesboutique.in') as any).is_primary,
+    0
+  );
+});
+
+await it('Domain connect enforces the plan custom-domain limit', async () => {
+  const ctx = makeContext(env, boA.token, {} as any, 'POST', {
+    websiteId: 'web-alice-001',
+    domain: 'third-domain.in',
+  }, apiPath('/api/domains/connect'));
+  const res = await connectDomain(ctx);
+  assert.equal(res.status, 403);
+  assert.match((await res.json() as any).error, /allows up to 2 custom domain/i);
 });
 
 pendingTest('Actual DNS verification + SSL provisioning', 'Requires external DNS provider + certificate authority — not available in local Preview');

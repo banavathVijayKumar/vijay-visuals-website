@@ -17,6 +17,7 @@ import { onRequestPatch as securePod } from '../functions/api/delivery/orders/[i
 import { onRequestPatch as availabilityPatch } from '../functions/api/delivery/partners/[id]/availability';
 import { onRequestPatch as ownerPatch } from '../functions/api/owner/orders/[id]';
 import { onRequestPost as commercePost } from '../functions/api/platform/commerce';
+import { onRequestPost as shippingPost } from '../functions/api/platform/shipping';
 import {
   onRequestGet as customerOtpGet,
   onRequestPost as customerOtpPost,
@@ -265,6 +266,25 @@ await test('legacy POD and direct delivered mutations cannot complete a delivery
   );
   assert.equal(count('SELECT COUNT(*) AS n FROM finance_ledger'), 0);
   assert.equal(count('SELECT COUNT(*) AS n FROM notification_logs'), 0);
+});
+
+await test('platform shipping cannot mark delivered with a caller-supplied proof string', async () => {
+  const res = await shippingPost(
+    ctx(req('https://local.invalid/api/platform/shipping', tokens.owner, 'POST', {
+      action: 'update_status',
+      websiteId: 'site-1',
+      orderId: 20,
+      status: 'delivered',
+      verifiedDeliverySource: 'carrier tracking proof supplied by caller',
+    }))
+  );
+  assert.equal(res.status, 403);
+  assert.match((await res.json() as any).error, /secure POD/i);
+  assert.equal(
+    (db.prepare('SELECT order_status FROM store_orders WHERE id = ?').get(20) as any).order_status,
+    'out_for_delivery'
+  );
+  assert.equal(count('SELECT COUNT(*) AS n FROM finance_ledger'), 0);
 });
 
 await test('wrong rider and cross-order OTP cannot be used as proof', async () => {
