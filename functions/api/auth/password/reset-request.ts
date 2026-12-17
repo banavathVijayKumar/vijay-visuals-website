@@ -156,10 +156,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         if (supabaseUrl && supabaseAnonKey) {
           const encodedEmail = encodeURIComponent(email);
           const encodedRedirect = encodeURIComponent(callbackUrl);
-          await fetch(
-            `${supabaseUrl}/auth/v1/otp?email=${encodedEmail}&data=${encodeURIComponent(
-              JSON.stringify({ redirect_to: callbackUrl })
-            )}&redirect_to=${encodedRedirect}`,
+          const otpRes = await fetch(
+            `${supabaseUrl}/auth/v1/recover?email=${encodedEmail}&redirect_to=${encodedRedirect}`,
             {
               method: 'POST',
               headers: {
@@ -168,9 +166,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
               },
             }
           );
+          if (!otpRes.ok) {
+            return json(
+              { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+              503
+            );
+          }
+        } else {
+          return json(
+            { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+            503
+          );
         }
       } catch {
-        // Supabase native reset failed; fall through to generic response.
+        return json(
+          { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+          503
+        );
       }
       return json(
         { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: 0 },
