@@ -24,6 +24,7 @@ import {
 } from '../lib/paymentDisplay';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { PLUGIN_CATALOG } from '../data/content';
+import { DRAFT_REFUND_CANCELLATION_POLICY } from './PolicyView';
 import {
   AppointmentRecord,
   CrmLeadRecord,
@@ -63,6 +64,12 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
   const [sectionError, setSectionError] = useState<string | null>(null);
   const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
   const checkoutEnabled = isCheckoutEnabledForHost(paymentReadiness);
+  const [refundPolicyApproval, setRefundPolicyApproval] = useState<{
+    status: 'idle' | 'loading' | 'success' | 'error';
+    approvalId?: string;
+    policyHash?: string;
+    message?: string;
+  }>({ status: 'idle' });
 
   // Payments & Settlements State
   const [gatewayStatus, setGatewayStatus] = useState<{
@@ -334,6 +341,123 @@ export const OwnerOperationsSuite: React.FC<OwnerOperationsSuiteProps> = ({
               Webhook: {gatewayStatus?.webhookConfigured ? 'Verified Secret Set' : 'Secret Pending'}
             </span>
           </div>
+        </div>
+
+        {/* Refund Policy Approval */}
+        <div className="rounded-xl border border-[#222230] bg-[#0D0D13] p-6 space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+              <span>Owner Refund Policy Approval</span>
+            </h3>
+            <p className="text-[11px] text-[#8E8EA2] mt-1">
+              Approve the current Refund, Cancellation &amp; Payment Policy to unblock Production Live checkout.
+              Live payments remain blocked until this genuine Owner approval is recorded.
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#222230] bg-[#09090D] p-4 space-y-3">
+            <p className="text-xs font-semibold text-white uppercase tracking-[0.1em]">
+              Refund Policy Content (exact, server-hashed on approval)
+            </p>
+            <div className="rounded border border-[#1F1F2D] bg-[#060609] p-3 text-xs text-[#A3A3B5] overflow-x-auto whitespace-pre-wrap max-h-48 overflow-y-auto">
+              {DRAFT_REFUND_CANCELLATION_POLICY.sections.map(
+                (s: { heading: string; points: string[] }, si: number) => (
+                  <React.Fragment key={si}>
+                    <div className="font-semibold text-[#D4AF37]">{s.heading}</div>
+                    {s.points.map((p: string, pi: number) => (
+                      <div key={pi} className="ml-2">
+                        • {p}
+                      </div>
+                    ))}
+                  </React.Fragment>
+                )
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-[#8E8EA2]">
+              <span className="font-mono-tabular">
+                {paymentReadiness.refundPolicyApproved
+                  ? 'Approved'
+                  : 'Not yet approved'}
+              </span>
+              {paymentReadiness.refundPolicyApproved && (
+                <span className="px-2 py-0.5 rounded bg-emerald-950/30 border border-emerald-500/40 text-emerald-300 text-[10px]">
+                  Active
+                </span>
+              )}
+            </div>
+            <button
+              onClick={async () => {
+                setRefundPolicyApproval({ status: 'loading' });
+                try {
+                  const policyContent = JSON.stringify(DRAFT_REFUND_CANCELLATION_POLICY, null, 2);
+                  const res = await apiFetch<{
+                    approvalId: string;
+                    policyHash: string;
+                    policyVersion: string;
+                    approvedAt: string;
+                    isReplay: boolean;
+                    message: string;
+                  }>('/api/owner/refund-policy/approve', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      policyContent,
+                      policyVersion: 'v1.0-20261217',
+                      policyTitle: 'Refund, Cancellation & Payment Policy',
+                    }),
+                  });
+                setRefundPolicyApproval({
+                  status: 'success',
+                  approvalId: res.approvalId,
+                  policyHash: res.policyHash,
+                  message: res.message,
+                });
+                setPaymentReadiness((prev) => ({ ...prev, refundPolicyApproved: true }));
+                } catch (err: any) {
+                  setRefundPolicyApproval({
+                    status: 'error',
+                    message: err?.message || 'Approval failed.',
+                  });
+                }
+              }}
+              disabled={refundPolicyApproval.status === 'loading'}
+              className={`px-4 py-2 rounded border font-medium text-xs ${
+                paymentReadiness.refundPolicyApproved
+                  ? 'border-[#222230] bg-[#09090D] text-[#6B6B85] cursor-not-allowed'
+                  : 'border-emerald-500/50 bg-emerald-950/20 hover:bg-emerald-950/40 text-emerald-300'
+              }`}
+            >
+              {refundPolicyApproval.status === 'loading'
+                ? 'Recording Approval...'
+                : paymentReadiness.refundPolicyApproved
+                  ? 'Already Approved'
+                  : 'Approve Refund Policy'}
+            </button>
+          </div>
+
+          {refundPolicyApproval.status === 'success' && (
+            <div className="rounded border border-emerald-500/40 bg-emerald-950/20 p-3 space-y-1">
+              <p className="text-xs font-semibold text-emerald-300">
+                Approval Recorded
+              </p>
+              <p className="text-[10px] text-[#A3A3B5] font-mono-tabular">
+                Approval ID: {refundPolicyApproval.approvalId}
+              </p>
+              <p className="text-[10px] text-[#A3A3B5] font-mono-tabular">
+                Policy Hash: {refundPolicyApproval.policyHash}
+              </p>
+              <p className="text-[10px] text-[#A3A3B5]">{refundPolicyApproval.message}</p>
+            </div>
+          )}
+          {refundPolicyApproval.status === 'error' && (
+            <div className="rounded border border-red-500/40 bg-red-950/20 p-3 space-y-1">
+              <p className="text-xs font-semibold text-red-300">Approval Failed</p>
+              <p className="text-[10px] text-[#B06B6B]">{refundPolicyApproval.message}</p>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

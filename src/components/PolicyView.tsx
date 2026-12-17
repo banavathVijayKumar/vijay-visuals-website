@@ -33,7 +33,7 @@ interface PolicyPage {
 export const DRAFT_POLICY_STATUS = 'Policy status: Approved — Preview';
 
 /** Owner-approved refund and cancellation policy for Preview use. */
-const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
+export const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
   title: 'Refund, Cancellation & Payment Policy',
   summary: 'Owner-approved refund and cancellation terms for Preview.',
   sections: [
