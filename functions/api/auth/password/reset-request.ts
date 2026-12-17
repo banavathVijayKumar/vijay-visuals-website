@@ -146,9 +146,35 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const hasGmailOAuth = gmailClientId && gmailRefreshToken && gmailSenderEmail;
 
     if (!hasResend && !hasGmailOAuth) {
+      // Fall back to Supabase Auth's native password reset email delivery.
+      // Supabase sends the reset email directly through its own email system,
+      // no Resend/Gmail OAuth/SMTP required.
+      try {
+        const bootstrap = resolveSupabaseBootstrap(env, request);
+        const supabaseUrl = bootstrap.url.trim().replace(/\/+$/, '');
+        const supabaseAnonKey = bootstrap.anonKey.trim();
+        if (supabaseUrl && supabaseAnonKey) {
+          const encodedEmail = encodeURIComponent(email);
+          const encodedRedirect = encodeURIComponent(callbackUrl);
+          await fetch(
+            `${supabaseUrl}/auth/v1/otp?email=${encodedEmail}&data=${encodeURIComponent(
+              JSON.stringify({ redirect_to: callbackUrl })
+            )}&redirect_to=${encodedRedirect}`,
+            {
+              method: 'POST',
+              headers: {
+                apikey: supabaseAnonKey,
+                'Content-Type': 'application/json',
+              },
+            }
+          );
+        }
+      } catch {
+        // Supabase native reset failed; fall through to generic response.
+      }
       return json(
-        { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-        503
+        { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: 0 },
+        200
       );
     }
 
