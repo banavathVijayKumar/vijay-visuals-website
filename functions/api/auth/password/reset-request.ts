@@ -154,16 +154,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         const supabaseUrl = bootstrap.url.trim().replace(/\/+$/, '');
         const supabaseAnonKey = bootstrap.anonKey.trim();
         if (supabaseUrl && supabaseAnonKey) {
-          const encodedEmail = encodeURIComponent(email);
           const encodedRedirect = encodeURIComponent(callbackUrl);
           const otpRes = await fetch(
-            `${supabaseUrl}/auth/v1/recover?email=${encodedEmail}&redirect_to=${encodedRedirect}`,
+            `${supabaseUrl}/auth/v1/recover?redirect_to=${encodedRedirect}`,
             {
               method: 'POST',
               headers: {
                 apikey: supabaseAnonKey,
                 'Content-Type': 'application/json',
               },
+              body: JSON.stringify({ email }),
             }
           );
           if (!otpRes.ok) {

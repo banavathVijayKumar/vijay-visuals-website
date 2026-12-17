@@ -101,18 +101,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   steps.hasGmailOAuth = hasGmailOAuth;
 
   // Step 4: Try Supabase /auth/v1/recover
-  if (callbackUrl && bootstrap.url && bootstrap.anonKey && !hasResend && !hasGmailOAuth) {
+      if (callbackUrl && bootstrap.url && bootstrap.anonKey && !hasResend && !hasGmailOAuth) {
     try {
-      const encodedEmail = encodeURIComponent(cleanEmail);
       const encodedRedirect = encodeURIComponent(callbackUrl);
       const res = await fetch(
-        `${bootstrap.url.trim().replace(/\/+$/, '')}/auth/v1/recover?email=${encodedEmail}&redirect_to=${encodedRedirect}`,
+        `${bootstrap.url.trim().replace(/\/+$/, '')}/auth/v1/recover?redirect_to=${encodedRedirect}`,
         {
           method: 'POST',
           headers: {
             apikey: bootstrap.anonKey.trim(),
             'Content-Type': 'application/json',
           },
+          body: JSON.stringify({ email: cleanEmail }),
         }
       );
       steps.supabaseRecoverStatus = String(res.status);
