@@ -167,20 +167,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             }
           );
           if (!otpRes.ok) {
+            const supabaseBody = await otpRes.text().catch(() => '');
             return json(
-              { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+              { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0, supabaseStatus: otpRes.status, supabaseBody: supabaseBody.substring(0, 200) },
               503
             );
           }
         } else {
           return json(
-            { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+            { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0, supabaseStatus: 0, supabaseBody: 'no_supabase_config' },
             503
           );
         }
-      } catch {
+      } catch (err: any) {
         return json(
-          { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
+          { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0, supabaseStatus: 0, supabaseBody: err?.message || 'fetch_exception' },
           503
         );
       }
