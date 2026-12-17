@@ -71,3 +71,29 @@ export function getPaymentReadiness(env: CloudflareEnv | undefined): PaymentRead
       'Live payments are blocked until an Owner-approved refund policy, Razorpay test-mode verification, and explicit Live payment authorization are all verified. No payment was created or marked paid.',
   };
 }
+
+/**
+ * Resolves the refund policy approval flag from the genuine Owner approval
+ * record in D1. Checks the database first; falls back to the environment
+ * variable only when the database is unavailable (e.g. tests).
+ * A missing table or query error never enables payments — it fails closed
+ * to the env var, which is default-false.
+ */
+export async function resolveRefundPolicyApproval(
+  env: CloudflareEnv | undefined
+): Promise<boolean> {
+  if (env?.DB) {
+    try {
+      const row = await env.DB.prepare(
+        `SELECT id FROM refund_policy_approvals
+         WHERE is_active = 1
+         ORDER BY approved_at DESC
+         LIMIT 1`
+      ).first<{ id: string }>();
+      if (row) return true;
+    } catch {
+      // Table may not exist yet; fall through to env var below.
+    }
+  }
+  return readBooleanFlag(env, 'PAYMENT_REFUND_POLICY_APPROVED');
+}

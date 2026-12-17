@@ -30,7 +30,7 @@ import {
   rateLimitResponse,
   sanitizeText,
 } from '../_shared';
-import { getPaymentReadiness } from '../payments/_readiness';
+import { getPaymentReadiness, resolveRefundPolicyApproval } from '../payments/_readiness';
 import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
 import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
 import {
@@ -123,7 +123,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 
+  const dbRefundApproved = await resolveRefundPolicyApproval(context.env);
   const readiness = getPaymentReadiness(context.env);
+  const readinessWithDb = {
+    ...readiness,
+    refundPolicyApproved: dbRefundApproved,
+    readyForLivePayments:
+      dbRefundApproved &&
+      readiness.merchantApprovalVerified &&
+      readiness.livePaymentAuthorizationVerified,
+  };
 
   // Test Mode: gated by test key configuration only, NOT by refund policy approval.
   // Test Mode is sandbox-only and never moves real money.
@@ -140,7 +149,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
   // Live Mode: requires full readiness including Owner-approved refund policy.
   if (status.mode === 'live') {
-    if (!readiness.readyForLivePayments) {
+    if (!readinessWithDb.readyForLivePayments) {
       return json(
         {
           status: 'checkout_blocked_refund_policy',

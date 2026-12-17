@@ -10,7 +10,7 @@
 
 import type { CloudflareEnv } from '../_shared';
 import { envValue } from '../razorpay/_shared';
-import { getPaymentReadiness } from './_readiness';
+import { getPaymentReadiness, resolveRefundPolicyApproval } from './_readiness';
 
 export interface EdgeRazorpayLiveReadiness {
   refundPolicyApproved: boolean;
@@ -28,7 +28,7 @@ export interface EdgeRazorpayStatus {
   message: string;
 }
 
-export function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): EdgeRazorpayStatus {
+export async function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): Promise<EdgeRazorpayStatus> {
   if (!env) {
     return {
       configured: false,
@@ -50,9 +50,10 @@ export function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): EdgeRazor
   const webhookSecret = envValue(env, 'RAZORPAY_WEBHOOK_SECRET');
   const webhookConfigured = Boolean(webhookSecret);
 
+  const dbRefundApproved = await resolveRefundPolicyApproval(env);
   const readiness = getPaymentReadiness(env);
   const liveReadiness: EdgeRazorpayLiveReadiness = {
-    refundPolicyApproved: readiness.refundPolicyApproved,
+    refundPolicyApproved: dbRefundApproved,
     testModeVerified: readiness.merchantApprovalVerified,
     livePaymentAuthorized: readiness.livePaymentAuthorizationVerified,
   };
@@ -71,7 +72,12 @@ export function getEdgeRazorpayStatus(env: CloudflareEnv | undefined): EdgeRazor
   }
 
   if (keyId.startsWith('rzp_live_')) {
-    if (webhookConfigured && readiness.readyForLivePayments) {
+    const readyForLivePayments =
+      dbRefundApproved &&
+      readiness.merchantApprovalVerified &&
+      readiness.livePaymentAuthorizationVerified &&
+      Boolean(keyId && keySecret && webhookSecret && keyId.startsWith('rzp_live_'));
+    if (webhookConfigured && readyForLivePayments) {
       return {
         configured: true,
         mode: 'live',

@@ -10,7 +10,7 @@ import { getEdgeRazorpayStatus } from './_razorpay';
 import { isRazorpayProductionRequest } from '../razorpay/_shared';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
-  const rzpStatus = getEdgeRazorpayStatus(context.env);
+  const rzpStatus = await getEdgeRazorpayStatus(context.env);
   const productionHost = isRazorpayProductionRequest(context.env, context.request);
 
   // Live keys are reported as live only when the request is on the Production

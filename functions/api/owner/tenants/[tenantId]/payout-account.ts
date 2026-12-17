@@ -199,7 +199,7 @@ export async function onRequestGet(
     // Missing table fallback
   }
 
-    const rzpStatus = getEdgeRazorpayStatus(env);
+    const rzpStatus = await getEdgeRazorpayStatus(env);
 
     return jsonResponse({
       account: mappedAccount,
