@@ -1,1 +1,1 @@
-export { onRequestGet, onRequestPost, onRequestPatch, onRequestDelete, onRequestOptions } from '../tenant-modules';
+export { onRequestOptions, onRequestGet, onRequestPost, onRequestPatch, onRequestDelete } from '../tenant-modules';

@@ -1,1 +1,1 @@
-export { onRequestGet, onRequestPost, onRequestPatch, onRequestDelete, onRequestOptions } from '../demo-bookings';
+export { onRequestOptions, onRequestPost, onRequestGet } from '../demo-bookings';

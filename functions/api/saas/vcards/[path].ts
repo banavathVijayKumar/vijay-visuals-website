@@ -1,1 +1,1 @@
-export { onRequestGet, onRequestPost, onRequestPatch, onRequestDelete, onRequestOptions } from '../vcards';
+export { onRequestOptions, onRequestGet, onRequestPost, onRequestPut, onRequestPatch, onRequestDelete } from '../vcards';
