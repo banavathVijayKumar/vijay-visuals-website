@@ -118,7 +118,7 @@ export async function onRequestOptions(): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   const { request, env } = context;
-  if (!env.DB) return errorJson('Database binding is not configured.', 503);
+    if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
   try {
     const body = await parseJsonBody<{ email?: string }>(request);
@@ -131,8 +131,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (!callbackUrl) {
       return json(
         { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-        503,
-        { 'x-debug-path': 'no_callback_url' }
+        503
       );
     }
 
@@ -170,28 +169,24 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           if (!otpRes.ok) {
             return json(
               { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-              503,
-              { 'x-debug-path': 'supabase_not_ok' }
+              503
             );
           }
         } else {
           return json(
             { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-            503,
-            { 'x-debug-path': 'no_supabase_config' }
+            503
           );
         }
       } catch {
         return json(
           { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-          503,
-          { 'x-debug-path': 'fetch_exception' }
+          503
         );
       }
       return json(
         { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: 0 },
-        200,
-        { 'x-debug-path': 'supabase_ok' }
+        200
       );
     }
 
