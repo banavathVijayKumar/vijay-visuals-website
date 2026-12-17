@@ -131,7 +131,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (!callbackUrl) {
       return json(
         { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-        503
+        503,
+        { 'x-debug-path': 'no_callback_url' }
       );
     }
 
@@ -169,24 +170,28 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           if (!otpRes.ok) {
             return json(
               { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-              503
+              503,
+              { 'x-debug-path': 'supabase_not_ok' }
             );
           }
         } else {
           return json(
             { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-            503
+            503,
+            { 'x-debug-path': 'no_supabase_config' }
           );
         }
       } catch {
         return json(
           { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
-          503
+          503,
+          { 'x-debug-path': 'fetch_exception' }
         );
       }
       return json(
         { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: 0 },
-        200
+        200,
+        { 'x-debug-path': 'supabase_ok' }
       );
     }
 
