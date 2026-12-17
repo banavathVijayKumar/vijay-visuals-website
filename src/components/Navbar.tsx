@@ -297,6 +297,13 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleNavigateView('saas-modules')}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[#1B1F32] text-[#D7D7E2] font-medium"
+                  >
+                    SaaS Product Modules
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleNavigateView('my-orders')}
                     className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[#1B1F32] text-[#D7D7E2] font-medium"
                   >

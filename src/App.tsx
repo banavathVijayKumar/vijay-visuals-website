@@ -48,6 +48,7 @@ import { DemoBusinessBuilder } from './components/DemoBusinessBuilder';
 import { CustomerProposalView } from './components/CustomerProposalView';
 import { SelfServiceOnboarding } from './components/onboarding/SelfServiceOnboarding';
 import { CustomerDashboard } from './components/customer/CustomerDashboard';
+import { SaaSDashboard } from './components/SaaSDashboard';
 import { AccessDenied } from './components/security/AccessDenied';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PackageComparisonPage, PackageDetailPage, MiniPackageCard } from './components/packages/PackageComparisonPage';
@@ -908,6 +909,12 @@ function PlatformShell() {
               onNotify={showToast}
               onGoDashboards={() => navigateTo('dashboards')}
             />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'saas-modules' && (
+          <ErrorBoundary sectionName="SaaS Product Modules">
+            <SaaSDashboard lang={lang} />
           </ErrorBoundary>
         )}
 
