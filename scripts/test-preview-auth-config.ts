@@ -363,12 +363,25 @@ test('forgot-password targets verified project, ignores client redirect, and rej
     }
 
     // Gmail OAuth token exchange
-    if (url.includes('oauth2.googleapis.com/token')) {
+    if (url.includes('oauth2.googleapis.com/token') && !url.includes('tokeninfo')) {
       gmailCallCount++;
       return new Response(JSON.stringify({ access_token: 'ya29.mock_access_token', expires_in: 3600 }), { status: 200 });
     }
 
-    // Google userinfo
+    // Google OAuth tokeninfo verification (called by _gmailOAuth.ts verifyGmailAccessToken)
+    if (url.includes('oauth2.googleapis.com/tokeninfo')) {
+      gmailCallCount++;
+      return new Response(JSON.stringify({
+        email: 'preview-sender@example.com',
+        email_verified: true,
+        aud: 'mock_client_id',
+        azp: 'mock_client_id',
+        scope: 'https://www.googleapis.com/auth/gmail.send',
+        expires_in: 3600
+      }), { status: 200 });
+    }
+
+    // Google userinfo (legacy endpoint, kept for compatibility)
     if (url.includes('googleapis.com/oauth2/v3/userinfo')) {
       gmailCallCount++;
       return new Response(JSON.stringify({ email: 'preview-sender@example.com', email_verified: true }), { status: 200 });

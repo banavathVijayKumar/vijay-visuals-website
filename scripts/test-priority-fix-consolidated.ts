@@ -174,9 +174,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     }
     return new Response('{}', { status: 200 });
   }
-  // Password-reset OTP delivery uses Gmail OAuth (token exchange -> userinfo sender
+  // Password-reset OTP delivery uses Gmail OAuth (token exchange -> tokeninfo sender
   // verification -> Gmail send). Mock all three Google endpoints locally.
-  if (url.includes('oauth2.googleapis.com/token')) {
+  if (url.includes('oauth2.googleapis.com/token') && !url.includes('tokeninfo')) {
     if (recoverMode === 'error') {
       return new Response(
         JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked. provider-secret-text' }),
@@ -187,6 +187,19 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+  if (url.includes('oauth2.googleapis.com/tokeninfo')) {
+    return new Response(
+      JSON.stringify({
+        email: 'support@vijayvisuals.example.test',
+        email_verified: true,
+        aud: '123456789012-testclient.apps.googleusercontent.com',
+        azp: '123456789012-testclient.apps.googleusercontent.com',
+        scope: 'https://www.googleapis.com/auth/gmail.send',
+        expires_in: 3600
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
   }
   if (url.includes('googleapis.com/oauth2/v3/userinfo')) {
     return new Response(

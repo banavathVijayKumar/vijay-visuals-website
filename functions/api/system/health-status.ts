@@ -8,6 +8,7 @@
 import { PagesContext, D1Database, errorJson, json, writeAuditLog, sanitizeText } from '../_shared';
 import { requireOwner } from '../_auth';
 import { resolveSupabaseBootstrap } from '../_previewSupabase';
+import { isGmailOAuthConfigured } from '../_gmailOAuth';
 
 type SubsystemHealth = {
   name: string;
@@ -270,7 +271,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     let detail = 'Email provider configured';
     const hasSmtp = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
     const hasResend = Boolean(env.RESEND_API_KEY);
-    if (!hasSmtp && !hasResend) {
+    const hasGmailOAuth = isGmailOAuthConfigured(env);
+    if (!hasSmtp && !hasResend && !hasGmailOAuth) {
       status = 'down';
       detail = 'No email provider configured (SMTP/Resend/Gmail OAuth missing)';
       downSystems.push('email');

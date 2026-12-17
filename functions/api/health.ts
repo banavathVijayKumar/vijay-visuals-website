@@ -121,8 +121,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       whatsappCloudApi: hasWhatsApp,
       smtp: hasSmtp,
       smtpEmail: hasSmtp,
-      resend: hasResend,
-      resendEmail: hasResend,
+      resend: resendProvider.customerOtpReady,
+      resendEmail: resendProvider.customerOtpReady,
       resendOtp: resendProvider.customerOtpReady,
       gmailOAuth: hasGmailOAuth,
       // Real provider verification (not env presence). Requires both the token

@@ -1,6 +1,6 @@
 // ============================================================================
 // GET / POST /api/razorpay/verify-auth — Owner-only read-only Razorpay auth check
-// - Verifies RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET via GET /v1/orders?count=1.
+// - Verifies Razorpay Key ID and Webhook Secret via the Razorpay API.
 // - Enforces strict Preview (rzp_test_) vs Production (rzp_live_) isolation.
 // - Creates ZERO orders, ZERO payments, ZERO refunds, and ZERO D1 writes.
 // - Exposes only masked Key ID metadata and safe booleans.

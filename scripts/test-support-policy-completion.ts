@@ -71,14 +71,14 @@ await test('refund and cancellation publish the owner draft without unblocking c
     DRAFT_POLICY_STATUS,
     'Refund, Cancellation &amp; Payment Policy',
     '1. Before Work Begins',
-    'Once design, customization or development work has started',
-    'Verified duplicate payments will be refunded.',
+    'Once website setup, customization, content entry, or other agreed services have started',
+    'Verified duplicate or failed-payment charges will be refunded.',
     'Email: vk66278@gmail.com',
     'Phone: +91 93813 62201',
-    'No refund will be marked successful until it is confirmed by the payment provider.',
+    'The actual time for the amount to appear in the customer account depends on the bank, card issuer, UPI provider, or payment provider.',
     'Nothing in this policy limits any customer',
-    'This is a proposed policy. It becomes effective only after Owner approval and legal review where required.',
-    'Razorpay checkout remains blocked until',
+    'This draft is published for review only and is not binding.',
+    'Razorpay checkout remains blocked until Owner approval and legal review where required.',
   ];
   for (const page of ['refund', 'cancellation'] as PolicyPageKey[]) {
     const html = renderToStaticMarkup(React.createElement(PolicyView, { page }));
