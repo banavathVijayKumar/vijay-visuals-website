@@ -106,6 +106,21 @@ function createMockD1(): any {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
 
+  // Ensure referenced tables exist before migrations (tenants is referenced by
+  // SaaS FKs but never created by any migration — create it first so FK checks
+  // don't break during migration 0055 table rebuild).
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS tenants (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_id TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+  } catch {}
+
   // Apply all existing migrations
   const migrationFiles = fs
     .readdirSync(migrationsDir)
@@ -120,19 +135,8 @@ function createMockD1(): any {
     }
   }
 
-  // Ensure referenced tables exist (tenants is referenced by SaaS FKs but
-  // never created by any migration — create it so FK checks don't break).
-  try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS tenants (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        owner_id TEXT NOT NULL,
-        name TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'active',
-        created_at TEXT NOT NULL DEFAULT (datetime('now'))
-      );
-    `);
-  } catch {}
+  // Ensure referenced tables exist (tenants already created above; keep
+  // CREATE TABLE IF NOT EXISTS as a safety net).
 
   // Ensure audit_logs table exists (writeAuditLog writes to vv_audit_log)
   try {
@@ -648,6 +652,19 @@ describe('SaaS Security — Invalid Request Payloads (400)', () => {
     );
     assert.strictEqual(res.status, 400);
   });
+
+  it('tenant-modules: demo-bookings moduleCode is accepted (not rejected as invalid)', async () => {
+    seedTenant(mockDb, 1, '1');
+    const res = await callHandler(
+      tenantModulesPost, 'POST', 'https://test/api/saas/tenant-modules',
+      { moduleCode: 'demo-bookings' },
+      'token', '1'
+    );
+    assert.strictEqual(res.status, 201, `demo-bookings enable failed`);
+    const body = await res.json();
+    assert.strictEqual(body.moduleCode, 'demo-bookings');
+    assert.strictEqual(body.isEnabled, true);
+  });
 });
 
 describe('SaaS Security — Duplicate Handling', () => {
@@ -735,6 +752,37 @@ describe('SaaS Security — Disabled Module Access Denied', () => {
     assert.strictEqual(vcardModule.isEnabled, false, 'vcard module should be disabled');
   });
 
+  it('demo-bookings: enable then disable module works, then GET shows isEnabled=false after reload', async () => {
+    seedTenant(mockDb, 1, '1');
+
+    // Enable demo-bookings module
+    const enableRes = await callHandler(
+      tenantModulesPost, 'POST', 'https://test/api/saas/tenant-modules',
+      { moduleCode: 'demo-bookings' },
+      'token', '1'
+    );
+    assert.strictEqual(enableRes.status, 201, `demo-bookings enable failed`);
+
+    // Disable demo-bookings module
+    const disableRes = await callHandler(
+      tenantModulesPatch, 'PATCH', 'https://test/api/saas/tenant-modules/demo-bookings',
+      { isEnabled: false },
+      'token', '1'
+    );
+    assert.strictEqual(disableRes.status, 200, `demo-bookings disable failed`);
+
+    // Verify module shows as disabled after reload (persistence across fetch)
+    const getRes = await callHandler(
+      tenantModulesGet, 'GET', 'https://test/api/saas/tenant-modules/',
+      null, 'token', '1'
+    );
+    const body = await getRes.json();
+    const demoModule = body.modules.find((m: any) => m.moduleCode === 'demo-bookings');
+    assert.ok(demoModule, 'demo-bookings module should exist after reload');
+    assert.strictEqual(demoModule.isEnabled, false, 'demo-bookings module should be disabled after reload');
+    assert.ok(demoModule.subscribedAt, 'demo-bookings module should have subscribedAt timestamp');
+  });
+
   it('tenant-modules: PATCH with invalid module code returns 400', async () => {
     seedTenant(mockDb, 1, '1');
     const res = await callHandler(
@@ -802,6 +850,21 @@ describe('SaaS Security — Audit Logging', () => {
     const auditRows = await mockDb.prepare('SELECT * FROM vv_audit_log WHERE action = ?').bind('saas_module_enabled').all();
     assert.ok(auditRows.results.length > 0, 'Audit log entry should exist for module enable');
   });
+
+  it('demo-bookings: POST creates audit log entry', async () => {
+    seedTenant(mockDb, 1, '1');
+    seedVvUser(mockDb, '1', 'supabase-user-1', 'business_owner');
+
+    const res = await callHandler(
+      tenantModulesPost, 'POST', 'https://test/api/saas/tenant-modules',
+      { moduleCode: 'demo-bookings' },
+      'token', '1'
+    );
+    assert.strictEqual(res.status, 201);
+
+    const auditRows = await mockDb.prepare('SELECT * FROM vv_audit_log WHERE action = ?').bind('saas_module_enabled').all();
+    assert.ok(auditRows.results.length > 0, 'Audit log entry should exist for demo-bookings module enable');
+  });
 });
 
 describe('SaaS Security — Rate Limiting', () => {
@@ -867,6 +930,35 @@ describe('SaaS Frontend — Role Gating (canAccessSaaS)', () => {
 
   it('denies access when profile is null', () => {
     assert.strictEqual(canAccessSaaS(null, false, []), false);
+  });
+});
+
+describe('SaaS Frontend — Module Mapping (demo-bookings)', () => {
+  it('SaaSDashboard maps demo-bookings to the demo view', () => {
+    const dashboardPath = path.join(projectRoot, 'src/components/SaaSDashboard.tsx');
+    const content = fs.readFileSync(dashboardPath, 'utf-8');
+    assert.ok(
+      content.includes("'demo-bookings': 'demo'"),
+      'SaaSDashboard moduleViewMap should map demo-bookings to demo view'
+    );
+  });
+
+  it('SaaSDashboard includes demo-bookings in allModules', () => {
+    const dashboardPath = path.join(projectRoot, 'src/components/SaaSDashboard.tsx');
+    const content = fs.readFileSync(dashboardPath, 'utf-8');
+    assert.ok(
+      content.includes("'demo-bookings'"),
+      'SaaSDashboard allModules should include demo-bookings'
+    );
+  });
+
+  it('SaaSDashboard has a demo-bookings label mapping', () => {
+    const dashboardPath = path.join(projectRoot, 'src/components/SaaSDashboard.tsx');
+    const content = fs.readFileSync(dashboardPath, 'utf-8');
+    assert.ok(
+      content.includes("saasDemoBookingsTitle"),
+      'SaaSDashboard moduleLabels should reference saasDemoBookingsTitle for demo-bookings'
+    );
   });
 });
 

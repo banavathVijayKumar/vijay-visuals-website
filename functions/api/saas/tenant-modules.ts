@@ -18,7 +18,7 @@ import {
 import { isMissingTableError } from '../_tenantAccess';
 
 const VALID_MODULES = [
-  'vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews', 'website-builder',
+  'vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews', 'website-builder', 'demo-bookings',
 ];
 
 export async function onRequestOptions(): Promise<Response> {

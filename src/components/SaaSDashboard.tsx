@@ -240,7 +240,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
   };
 
   const enabledCodes = new Set(tenantModules.filter(m => m.isEnabled).map(m => m.moduleCode));
-  const allModules = ['vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews', 'website-builder'];
+  const allModules = ['vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews', 'website-builder', 'demo-bookings'];
 
   const moduleLabels: Record<string, string> = {
     vcard: t.saasVcardsTitle || 'Digital Business Cards',
@@ -248,6 +248,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
     'restaurant-menu': t.saasRestaurantTitle || 'Restaurant Management',
     'ai-reviews': t.saasReviewsTitle || 'Google Reviews',
     'website-builder': t.saasTenantModulesTitle || 'Tenant Modules',
+    'demo-bookings': t.saasDemoBookingsTitle || 'Demo Bookings',
   };
 
   const moduleViewMap: Record<string, ActiveView> = {
@@ -256,6 +257,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
     'restaurant-menu': 'restaurant',
     'ai-reviews': 'reviews',
     'website-builder': 'tenant-modules',
+    'demo-bookings': 'demo',
   };
 
   return (
