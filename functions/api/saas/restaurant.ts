@@ -14,6 +14,7 @@
 import { requireUser } from '../_auth';
 import {
   PagesContext,
+  CloudflareEnv,
   checkRateLimit,
   getClientIp,
   handleOptions,
@@ -24,6 +25,28 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
+import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
+
+async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
+  if (!env.DB) return null;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`
+    )
+      .bind(ownerUserId)
+      .first<{ id: number }>();
+    return row?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function noTenantResponse() {
+  return jsonResponse({
+    error: 'No tenant associated with this account. Complete onboarding before managing modules.',
+    code: 'NO_TENANT',
+  }, 403);
+}
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -67,31 +90,28 @@ function mapRestaurantRow(row: Record<string, any>): Record<string, unknown> {
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
-  const auth = await requireUser(request, env);
-  if (!auth.ok) return auth.response;
-
-  if (!env.DB) {
-    return jsonResponse({ error: 'Database binding is not configured.' }, 503);
-  }
-
   const url = new URL(request.url);
-  const id = url.pathname.split('/').pop();
-  const sub = url.pathname.split('/').slice(-2)[0];
-
-  // Orders sub-resource.
-  if (id === 'orders' || (id && sub === 'orders')) {
-    return handleRestaurantOrders(context);
-  }
+  const publicMatch = url.pathname.match(/^\/api\/saas\/restaurant\/public\/([^/]+)$/);
 
   // Public QR menu lookup.
-  const publicMatch = url.pathname.match(/^\/api\/saas\/restaurant\/public\/([^/]+)$/);
   if (publicMatch) {
+    if (!env.DB) {
+      return jsonResponse({ error: 'Database binding is not configured.' }, 503);
+    }
     try {
-      const row = await env.DB.prepare(
+      const segment = publicMatch[1];
+      let row = await env.DB.prepare(
         `SELECT * FROM saas_restaurants WHERE qr_code_url = ? AND is_active = 1 LIMIT 1`
       )
-        .bind(publicMatch[1])
+        .bind(segment)
         .first<Record<string, any>>();
+      if (!row) {
+        row = await env.DB.prepare(
+          `SELECT * FROM saas_restaurants WHERE id = ? AND is_active = 1 LIMIT 1`
+        )
+          .bind(segment)
+          .first<Record<string, any>>();
+      }
       if (!row) return jsonResponse({ error: 'Restaurant not found or inactive.' }, 404);
 
       // Fetch categories and items.
@@ -102,6 +122,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         .all<Record<string, any>>();
       const categories = (cats.results || []).map((c: Record<string, any>) => ({
         id: c.id,
+        name: c.category_name,
         categoryName: c.category_name,
         displayOrder: Number(c.display_order) || 0,
       }));
@@ -147,13 +168,30 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
   }
 
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+
+  if (!env.DB) {
+    return jsonResponse({ error: 'Database binding is not configured.' }, 503);
+  }
+
+  const tenantId = await resolveTenantId(env, auth.user.id);
+
+  const id = url.pathname.split('/').pop();
+  const sub = url.pathname.split('/').slice(-2)[0];
+
+  // Orders sub-resource — tenant-scoped.
+  if (id === 'orders' || (id && sub === 'orders')) {
+    return handleRestaurantOrders(context, tenantId);
+  }
+
   // Single restaurant.
   if (id) {
     try {
       const row = await env.DB.prepare(
         `SELECT * FROM saas_restaurants WHERE id = ? AND tenant_id = ? LIMIT 1`
       )
-        .bind(id, auth.user.id)
+        .bind(id, tenantId)
         .first<Record<string, any>>();
       if (!row) return jsonResponse({ error: 'Restaurant not found.' }, 404);
       return jsonResponse({ restaurant: mapRestaurantRow(row) }, 200);
@@ -170,7 +208,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const res = await env.DB.prepare(
       `SELECT * FROM saas_restaurants WHERE tenant_id = ? ORDER BY created_at DESC`
     )
-      .bind(auth.user.id)
+      .bind(tenantId)
       .all<Record<string, any>>();
     return jsonResponse({ restaurants: (res.results || []).map(mapRestaurantRow) }, 200);
   } catch (err) {
@@ -250,6 +288,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const restaurantId = `rest_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const qrCodeUrl = `https://vijay-visuals-site.pages.dev/restaurant/${restaurantId}`;
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'restaurant-menu');
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'restaurant-menu');
+
   try {
     await env.DB.prepare(
       `INSERT INTO saas_restaurants (
@@ -258,13 +301,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         table_count, brand_primary_color, brand_accent_color, logo_url,
         banner_url, qr_code_url, is_active, allow_online_ordering,
         allow_table_booking, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         datetime('now'), datetime('now'))`
     )
       .bind(
         restaurantId,
-        auth.user.id || 0,
-        auth.user.id,
+        tenantId,
+        tenantId,
         restaurantName,
         sanitizeText(body.tagline || '', 200),
         sanitizeText(body.description || '', 1000),
@@ -279,8 +322,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         sanitizeText(body.brandAccentColor || '#D4AF37', 20),
         sanitizeText(body.logoUrl || '', 500),
         sanitizeText(body.bannerUrl || '', 500),
-        qrCodeUrl,
-        Boolean(body.allowOnlineOrdering) ? 1 : 0,
+qrCodeUrl,
+          0,
+          Boolean(body.allowOnlineOrdering) ? 1 : 0,
         Boolean(body.allowTableBooking) ? 1 : 0
       )
       .run();
@@ -324,6 +368,11 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'restaurant-menu');
+
   const id = new URL(request.url).pathname.split('/').pop();
   if (!id) return jsonResponse({ error: 'Restaurant ID is required.' }, 400);
 
@@ -331,7 +380,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     const existing = await env.DB.prepare(
       `SELECT id FROM saas_restaurants WHERE id = ? AND tenant_id = ? LIMIT 1`
     )
-      .bind(id, auth.user.id)
+      .bind(id, tenantId)
       .first<{ id: string }>();
     if (!existing) return jsonResponse({ error: 'Restaurant not found.' }, 404);
   } catch (err) {
@@ -377,11 +426,13 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   if (typeof body.bannerUrl === 'string') setField('banner_url', sanitizeText(body.bannerUrl, 500));
   if (typeof body.allowOnlineOrdering === 'boolean') setField('allow_online_ordering', body.allowOnlineOrdering ? 1 : 0);
   if (typeof body.allowTableBooking === 'boolean') setField('allow_table_booking', body.allowTableBooking ? 1 : 0);
+  if (typeof body.isActive === 'boolean') setField('is_active', body.isActive ? 1 : 0);
+  if (typeof body.is_active === 'boolean') setField('is_active', body.is_active ? 1 : 0);
 
   if (updates.length === 0) return jsonResponse({ error: 'No fields to update.' }, 400);
 
   updates.push('updated_at = datetime(\'now\')');
-  values.push(id, auth.user.id);
+  values.push(id, tenantId);
 
   try {
     await env.DB.prepare(
@@ -408,6 +459,11 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'restaurant-menu');
+
   const id = new URL(request.url).pathname.split('/').pop();
   if (!id) return jsonResponse({ error: 'Restaurant ID is required.' }, 400);
 
@@ -415,7 +471,7 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     const res = await env.DB.prepare(
       `DELETE FROM saas_restaurants WHERE id = ? AND tenant_id = ?`
     )
-      .bind(id, auth.user.id)
+      .bind(id, tenantId)
       .run();
     if ((res?.meta?.changes || 0) === 0) {
       return jsonResponse({ error: 'Restaurant not found.' }, 404);
@@ -432,7 +488,7 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
 
 // ---------- Restaurant Orders ----------
 
-async function handleRestaurantOrders(context: PagesContext): Promise<Response> {
+async function handleRestaurantOrders(context: PagesContext, tenantId: number | null): Promise<Response> {
   const { request, env } = context;
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
@@ -441,11 +497,33 @@ async function handleRestaurantOrders(context: PagesContext): Promise<Response> 
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
+  if (tenantId === null) {
+    return noTenantResponse();
+  }
+
+  const url = new URL(request.url);
+  const id = url.pathname.split('/').pop();
+  const limit = Math.min(Number(url.searchParams.get('limit') || '50'), 200);
+  const offset = Math.max(Number(url.searchParams.get('offset') || '0'), 0);
+
   if (request.method === 'GET') {
-    const url = new URL(request.url);
-    const id = url.pathname.split('/').pop();
-    const limit = Math.min(Number(url.searchParams.get('limit') || '50'), 200);
-    const offset = Math.max(Number(url.searchParams.get('offset') || '0'), 0);
+    // Verify the restaurant belongs to this tenant before listing its orders.
+    try {
+      const restaurant = await env.DB.prepare(
+        `SELECT id FROM saas_restaurants WHERE id = ? AND tenant_id = ? LIMIT 1`
+      )
+        .bind(id, tenantId)
+        .first<{ id: string }>();
+      if (!restaurant) {
+        return jsonResponse({ error: 'Restaurant not found.' }, 404);
+      }
+    } catch (err) {
+      if (isMissingTableError(err)) {
+        return jsonResponse({ orders: [], count: 0 }, 200);
+      }
+      return jsonResponse({ error: 'Unable to verify restaurant ownership.' }, 500);
+    }
+
     try {
       const res = await env.DB.prepare(
         `SELECT * FROM saas_restaurant_orders WHERE restaurant_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`
@@ -501,6 +579,25 @@ async function handleRestaurantOrders(context: PagesContext): Promise<Response> 
     const validStatuses = ['pending', 'confirmed', 'preparing', 'ready', 'served', 'cancelled'];
     if (!validStatuses.includes(body.status)) {
       return jsonResponse({ error: 'Invalid status.' }, 400);
+    }
+
+    // Verify the order belongs to a restaurant owned by this tenant.
+    try {
+      const order = await env.DB.prepare(
+        `SELECT o.id FROM saas_restaurant_orders o
+         JOIN saas_restaurants r ON r.id = o.restaurant_id
+         WHERE o.id = ? AND r.tenant_id = ? LIMIT 1`
+      )
+        .bind(id, tenantId)
+        .first<{ id: string }>();
+      if (!order) {
+        return jsonResponse({ error: 'Order not found.' }, 404);
+      }
+    } catch (err) {
+      if (isMissingTableError(err)) {
+        return jsonResponse({ error: 'Order storage not available.', code: 'MIGRATION_REQUIRED' }, 503);
+      }
+      return jsonResponse({ error: 'Unable to verify order ownership.' }, 500);
     }
 
     try {

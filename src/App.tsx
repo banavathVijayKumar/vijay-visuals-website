@@ -49,6 +49,8 @@ import { CustomerProposalView } from './components/CustomerProposalView';
 import { SelfServiceOnboarding } from './components/onboarding/SelfServiceOnboarding';
 import { CustomerDashboard } from './components/customer/CustomerDashboard';
 import { SaaSDashboard } from './components/SaaSDashboard';
+import { PublicModulePage, type PublicModuleType } from './components/public/PublicModulePage';
+import { PublicDemoBooking } from './components/public/PublicDemoBooking';
 import { AccessDenied } from './components/security/AccessDenied';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PackageComparisonPage, PackageDetailPage, MiniPackageCard } from './components/packages/PackageComparisonPage';
@@ -127,6 +129,7 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (normalizedPath === '/demo/cinebharat-premium' || pathname.startsWith('/demo/cinebharat-premium/')) {
     return { view: 'cinebharat-demo', slug: 'cinebharat-premium' };
   }
+  if (normalizedPath === '/demo-bookings') return { view: 'public-demo-bookings', slug: null };
   const demoMatch = pathname.match(/^\/demo\/([a-z0-9-]+)(\/|$)/);
   if (demoMatch) return { view: 'demo', slug: demoMatch[1] };
   if (normalizedPath.startsWith('/demo')) return { view: 'demo', slug: null };
@@ -146,6 +149,7 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (normalizedPath === '/about') return { view: 'about', slug: null };
   if (normalizedPath === '/contact') return { view: 'contact', slug: null };
   if (normalizedPath === '/login') return { view: 'login', slug: null };
+  if (normalizedPath === '/auth') return { view: 'login', slug: null };
   if (normalizedPath === '/my-orders') return { view: 'my-orders', slug: null };
   if (normalizedPath === '/razorpay-test-checkout') return { view: 'razorpay-test-checkout', slug: null };
   if (normalizedPath === '/owner/banners') return { view: 'owner-banners', slug: null };
@@ -159,7 +163,10 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (normalizedPath.startsWith('/dashboards/customer') || normalizedPath.startsWith('/customer-dashboard')) return { view: 'customer-dashboard', slug: null };
   if (normalizedPath.startsWith('/dashboards')) return { view: 'dashboards', slug: null };
   if (normalizedPath.startsWith('/ai')) return { view: 'ai', slug: null };
+  if (normalizedPath === '/saas-modules') return { view: 'saas-modules', slug: null };
   if (normalizedPath.startsWith('/access-denied')) return { view: 'access-denied', slug: null };
+  const publicModuleMatch = normalizedPath.match(/^\/(vcard|loyalty|restaurant|reviews)\/([^/]+)$/);
+  if (publicModuleMatch) return { view: 'public-module', slug: publicModuleMatch[2] };
   return { view: 'not-found', slug: null };
 }
 
@@ -915,6 +922,21 @@ function PlatformShell() {
         {activeView === 'saas-modules' && (
           <ErrorBoundary sectionName="SaaS Product Modules">
             <SaaSDashboard lang={lang} />
+          </ErrorBoundary>
+        )}
+
+        {activeView === 'public-module' && (() => {
+          const m = window.location.pathname.match(/^\/(vcard|loyalty|restaurant|reviews)\/([A-Za-z0-9_-]+)\/?$/);
+          return m ? (
+            <ErrorBoundary sectionName="Public Module">
+              <PublicModulePage type={m[1] as PublicModuleType} id={m[2]} />
+            </ErrorBoundary>
+          ) : null;
+        })()}
+
+        {activeView === 'public-demo-bookings' && (
+          <ErrorBoundary sectionName="Public Demo Booking">
+            <PublicDemoBooking />
           </ErrorBoundary>
         )}
 

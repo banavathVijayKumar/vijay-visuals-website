@@ -20,6 +20,18 @@ let db: DatabaseSync;
 beforeEach(() => {
   db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
+  // Create tenants table BEFORE migrations (migration 0054 references tenants.id
+  // via foreign key; tenants table must exist first. This is test-harness only,
+  // not a deployable migration.)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tenants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
   // Apply all migrations in order
   const migrationFiles = fs.readdirSync(migrationsDir)
     .filter(f => f.endsWith('.sql'))
@@ -28,7 +40,6 @@ beforeEach(() => {
     const sql = fs.readFileSync(path.join(migrationsDir, m), 'utf-8');
     db.exec(sql);
   }
-  // Seed platform_owner row
   db.exec(`
     INSERT INTO platform_owner (singleton_id, user_id, email, full_name, status)
     VALUES (1, 'e97381a6-a2e2-45ef-9e55-0ac56f9d35f9', 'vk66278@gmail.com', 'Vijay Kumar', 'active');

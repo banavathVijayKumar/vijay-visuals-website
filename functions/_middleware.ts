@@ -92,6 +92,8 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/categories',
   '/packages',
   '/login',
+  '/auth',
+  '/auth/',
   '/my-account',
   '/my-orders',
   '/templates',
@@ -103,7 +105,24 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/onboard',
   '/access-denied',
   '/razorpay-test-checkout',
+  '/saas-modules',
+  '/demo-bookings',
 ]);
+
+/**
+ * Public, shareable module pages served by the SPA shell on the platform host
+ * (and deploy previews). These use dynamic slugs/IDs, so they cannot be exact
+ * route aliases. They are non-API, non-asset GET/HEAD paths that render the
+ * public page client-side and fetch data from /api/saas/... .
+ */
+const PUBLIC_MODULE_SPA_ROUTE_PATTERNS: RegExp[] = [
+  /^\/(vcard|loyalty|restaurant|reviews)\/[^/]+\/?$/,
+  /^\/demo-bookings\/?$/,
+];
+
+export function isPublicModuleSpaRoute(pathname: string): boolean {
+  return PUBLIC_MODULE_SPA_ROUTE_PATTERNS.some((pattern) => pattern.test(pathname));
+}
 
 export function shouldServeSpaShellDirectly(
   rawPathname: string,
@@ -112,7 +131,7 @@ export function shouldServeSpaShellDirectly(
   const pathname = String(rawPathname || '').split(/[?#]/)[0] || '/';
   return (
     (method === 'GET' || method === 'HEAD') &&
-    SPA_SHELL_EXACT_ROUTES.has(pathname)
+    (SPA_SHELL_EXACT_ROUTES.has(pathname) || isPublicModuleSpaRoute(pathname))
   );
 }
 
@@ -500,6 +519,20 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     isStaticAssetPath(pathname)
   ) {
     return next();
+  }
+
+  // Public, shareable module pages (VCard / Loyalty / Restaurant / Reviews /
+  // Demo Bookings) are client-rendered SPA routes. On the platform host and
+  // Cloudflare Pages preview hosts they must serve the SPA shell so the public
+  // page mounts and fetches its data. They are never custom tenant domains.
+  const isPreviewHost = hostname.endsWith('.pages.dev');
+  const publicShellHost = isPlatformHost || isPreviewHost;
+  if (
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    publicShellHost &&
+    isPublicModuleSpaRoute(pathname)
+  ) {
+    return (await platformHtmlResponse(context, url, pathname, true)) ?? next();
   }
 
   // Legacy /sites/{slug} is never canonical: 301 to /site/{slug}.

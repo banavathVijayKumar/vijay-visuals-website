@@ -15,6 +15,7 @@
 import { requireUser } from '../_auth';
 import {
   PagesContext,
+  CloudflareEnv,
   checkRateLimit,
   getClientIp,
   handleOptions,
@@ -25,6 +26,28 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
+import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
+
+async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
+  if (!env.DB) return null;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`
+    )
+      .bind(ownerUserId)
+      .first<{ id: number }>();
+    return row?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function noTenantResponse() {
+  return jsonResponse({
+    error: 'No tenant associated with this account. Complete onboarding before managing modules.',
+    code: 'NO_TENANT',
+  }, 403);
+}
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -34,6 +57,26 @@ export async function onRequestOptions(): Promise<Response> {
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
+  const url = new URL(request.url);
+  const publicMatch = url.pathname.match(/^\/api\/saas\/loyalty\/programs\/public\/([^/]+)$/);
+
+  // Public loyalty program page (no auth) — looked up by program id.
+  if (publicMatch) {
+    if (!env.DB) {
+      return jsonResponse({ error: 'Database binding is not configured.' }, 503);
+    }
+    try {
+      const row = await env.DB.prepare(
+        `SELECT * FROM saas_loyalty_programs WHERE id = ? AND is_active = 1 LIMIT 1`
+      ).bind(publicMatch[1]).first<Record<string, any>>();
+      if (!row) return jsonResponse({ error: 'Loyalty program not found.' }, 404);
+      return jsonResponse({ program: mapProgramRow(row) }, 200);
+    } catch (err) {
+      if (isMissingTableError(err)) return jsonResponse({ error: 'Loyalty storage not available.', code: 'MIGRATION_REQUIRED' }, 503);
+      return jsonResponse({ error: 'Unable to load public loyalty program.' }, 500);
+    }
+  }
+
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
 
@@ -41,17 +84,19 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
-  const url = new URL(request.url);
   const id = url.pathname.split('/').pop();
   const sub = url.pathname.split('/').slice(-2)[0]; // customers | transactions | rewards
+  const isDetailId = id && id.startsWith('loyalty_');
+
+  const tenantId = await resolveTenantId(env, auth.user.id);
 
   // Program detail or list.
-  if (id && !sub) {
+  if (isDetailId && sub !== 'customers' && sub !== 'transactions' && sub !== 'rewards') {
     try {
       const row = await env.DB.prepare(
         `SELECT * FROM saas_loyalty_programs WHERE id = ? AND tenant_id = ? LIMIT 1`
       )
-        .bind(id, auth.user.id)
+        .bind(id, tenantId)
         .first<Record<string, any>>();
       if (!row) return jsonResponse({ error: 'Loyalty program not found.' }, 404);
       return jsonResponse({ program: mapProgramRow(row) }, 200);
@@ -68,7 +113,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const res = await env.DB.prepare(
       `SELECT * FROM saas_loyalty_programs WHERE tenant_id = ? ORDER BY created_at DESC`
     )
-      .bind(auth.user.id)
+      .bind(tenantId)
       .all<Record<string, any>>();
     return jsonResponse({ programs: (res.results || []).map(mapProgramRow) }, 200);
   } catch (err) {
@@ -152,6 +197,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const programId = `loyalty_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'qr-loyalty');
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'qr-loyalty');
+
   try {
     await env.DB.prepare(
       `INSERT INTO saas_loyalty_programs (
@@ -159,12 +209,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         points_per_rupee, rupee_per_point, welcome_points,
         tier_bronze_threshold, tier_silver_threshold, tier_gold_threshold,
         tier_platinum_threshold, is_active, qr_code_url, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now'), datetime('now'))`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, datetime('now'), datetime('now'))`
     )
       .bind(
         programId,
-        auth.user.id || 0,
-        auth.user.id,
+        tenantId,
+        tenantId,
         programName,
         sanitizeText(body.programTagline || '', 200),
         Math.max(1, Number(body.pointsPerRupee) || 1),
@@ -204,6 +254,11 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'qr-loyalty');
+
   const id = new URL(request.url).pathname.split('/').pop();
   if (!id) return jsonResponse({ error: 'Program ID is required.' }, 400);
 
@@ -211,7 +266,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     const existing = await env.DB.prepare(
       `SELECT id FROM saas_loyalty_programs WHERE id = ? AND tenant_id = ? LIMIT 1`
     )
-      .bind(id, auth.user.id)
+      .bind(id, tenantId)
       .first<{ id: string }>();
     if (!existing) return jsonResponse({ error: 'Loyalty program not found.' }, 404);
   } catch (err) {
@@ -255,7 +310,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   if (updates.length === 0) return jsonResponse({ error: 'No fields to update.' }, 400);
 
   updates.push('updated_at = datetime(\'now\')');
-  values.push(id, auth.user.id);
+  values.push(id, tenantId);
 
   try {
     await env.DB.prepare(
@@ -284,6 +339,11 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'qr-loyalty');
+
   const id = new URL(request.url).pathname.split('/').pop();
   if (!id) return jsonResponse({ error: 'Program ID is required.' }, 400);
 
@@ -291,7 +351,7 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     const res = await env.DB.prepare(
       `DELETE FROM saas_loyalty_programs WHERE id = ? AND tenant_id = ?`
     )
-      .bind(id, auth.user.id)
+      .bind(id, tenantId)
       .run();
     if ((res?.meta?.changes || 0) === 0) {
       return jsonResponse({ error: 'Loyalty program not found.' }, 404);

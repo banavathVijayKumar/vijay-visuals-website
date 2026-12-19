@@ -12,6 +12,7 @@
 import { requireUser } from '../_auth';
 import {
   PagesContext,
+  CloudflareEnv,
   checkRateLimit,
   getClientIp,
   handleOptions,
@@ -22,8 +23,30 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
+import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
 
 const SOCIAL_KEYS = ['instagram', 'facebook', 'youtube', 'website', 'linkedin', 'twitter'];
+
+async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
+  if (!env.DB) return null;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`
+    )
+      .bind(ownerUserId)
+      .first<{ id: number }>();
+    return row?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function noTenantResponse() {
+  return jsonResponse({
+    error: 'No tenant associated with this account. Complete onboarding before managing modules.',
+    code: 'NO_TENANT',
+  }, 403);
+}
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();
@@ -42,6 +65,7 @@ function mapVcardRow(row: Record<string, any>): Record<string, unknown> {
     ownerUserId: row.owner_user_id,
     businessName: row.business_name,
     tagline: row.tagline,
+    description: row.description,
     firstName: row.first_name,
     lastName: row.last_name,
     title: row.title,
@@ -71,26 +95,28 @@ function mapVcardRow(row: Record<string, any>): Record<string, unknown> {
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   const { request, env } = context;
-  const auth = await requireUser(request, env);
-  if (!auth.ok) return auth.response;
-
-  if (!env.DB) {
-    return jsonResponse({ error: 'Database binding is not configured.' }, 503);
-  }
-
   const url = new URL(request.url);
-  const id = url.pathname.split('/').pop();
-  const analyticsMatch = url.pathname.match(/^\/api\/saas\/vcards\/([^/]+)\/analytics$/);
   const publicMatch = url.pathname.match(/^\/api\/saas\/vcards\/public\/([^/]+)$/);
 
   // Public vCard lookup by NFC URL — no auth required.
   if (publicMatch) {
+    if (!env.DB) {
+      return jsonResponse({ error: 'Database binding is not configured.' }, 503);
+    }
     try {
-      const row = await env.DB.prepare(
+      const segment = publicMatch[1];
+      let row = await env.DB.prepare(
         `SELECT * FROM saas_vcards WHERE nfc_url = ? AND is_public = 1 LIMIT 1`
       )
-        .bind(publicMatch[1])
+        .bind(segment)
         .first<Record<string, any>>();
+      if (!row) {
+        row = await env.DB.prepare(
+          `SELECT * FROM saas_vcards WHERE id = ? AND is_public = 1 LIMIT 1`
+        )
+          .bind(segment)
+          .first<Record<string, any>>();
+      }
       if (!row) {
         return jsonResponse({ error: 'V-Card not found or not public.' }, 404);
       }
@@ -103,6 +129,18 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
   }
 
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+
+  if (!env.DB) {
+    return jsonResponse({ error: 'Database binding is not configured.' }, 503);
+  }
+
+  const id = url.pathname.split('/').pop();
+  const analyticsMatch = url.pathname.match(/^\/api\/saas\/vcards\/([^/]+)\/analytics$/);
+
+  const tenantId = await resolveTenantId(env, auth.user.id);
+
   // Analytics — owner only.
   if (analyticsMatch) {
     try {
@@ -112,7 +150,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
          WHERE vcard_id = ? AND tenant_id = ?
          GROUP BY event_type`
       )
-        .bind(analyticsMatch[1], auth.user.id)
+        .bind(analyticsMatch[1], tenantId)
         .all<Record<string, any>>();
       const analytics = (rows.results || []).map((r: Record<string, any>) => ({
         eventType: r.event_type,
@@ -133,7 +171,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       const row = await env.DB.prepare(
         `SELECT * FROM saas_vcards WHERE id = ? AND tenant_id = ? LIMIT 1`
       )
-        .bind(id, auth.user.id)
+        .bind(id, tenantId)
         .first<Record<string, any>>();
       if (!row) {
         return jsonResponse({ error: 'V-Card not found.' }, 404);
@@ -153,7 +191,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const res = await env.DB.prepare(
       `SELECT * FROM saas_vcards WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?`
     )
-      .bind(auth.user.id, limit, offset)
+      .bind(tenantId, limit, offset)
       .all<Record<string, any>>();
     return jsonResponse({
       vcards: (res.results || []).map(mapVcardRow),
@@ -200,6 +238,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     brandPrimaryColor?: string;
     brandAccentColor?: string;
     templateStyle?: string;
+    description?: string;
     socialLinks?: Record<string, string>;
   };
   try {
@@ -256,23 +295,29 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
     : {};
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'vcard');
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'vcard');
+
   try {
     await env.DB.prepare(
       `INSERT INTO saas_vcards (
-        id, tenant_id, owner_user_id, business_name, tagline, first_name, last_name,
+        id, tenant_id, owner_user_id, business_name, tagline, description, first_name, last_name,
         title, email, phone, whatsapp, website, address, city, country,
         profile_photo_url, logo_url, brand_primary_color, brand_accent_color,
         template_style, social_links_json, nfc_url, qr_code_url, is_public,
         total_views, total_clicks, vcard_downloads, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0, 0,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0,
         datetime('now'), datetime('now'))`
     )
       .bind(
         vcardId,
-        auth.user.id || 0,
-        auth.user.id,
+        tenantId,
+        tenantId,
         businessName,
         sanitizeText(body.tagline || '', 200),
+        sanitizeText(body.description || '', 1000),
         firstName,
         lastName,
         sanitizeText(body.title || '', 100),
@@ -337,12 +382,17 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'V-Card ID is required.' }, 400);
   }
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'vcard');
+
   // Verify ownership.
   try {
     const existing = await env.DB.prepare(
       `SELECT id FROM saas_vcards WHERE id = ? AND tenant_id = ? LIMIT 1`
     )
-      .bind(id, auth.user.id)
+      .bind(id, tenantId)
       .first<{ id: string }>();
     if (!existing) {
       return jsonResponse({ error: 'V-Card not found.' }, 404);
@@ -378,6 +428,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
 
   if (typeof body.businessName === 'string') setField('business_name', sanitizeText(body.businessName, 120));
   if (typeof body.tagline === 'string') setField('tagline', sanitizeText(body.tagline, 200));
+  if (typeof body.description === 'string') setField('description', sanitizeText(body.description, 1000));
   if (typeof body.firstName === 'string') setField('first_name', sanitizeText(body.firstName, 60));
   if (typeof body.lastName === 'string') setField('last_name', sanitizeText(body.lastName, 60));
   if (typeof body.title === 'string') setField('title', sanitizeText(body.title, 100));
@@ -403,7 +454,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   }
 
   updates.push('updated_at = datetime(\'now\')');
-  values.push(id, auth.user.id);
+  values.push(id, tenantId);
 
   try {
     await env.DB.prepare(
@@ -435,11 +486,16 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     return jsonResponse({ error: 'V-Card ID is required.' }, 400);
   }
 
+  const tenantId = await resolveTenantId(env, auth.user.id);
+  if (tenantId === null) return noTenantResponse();
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'vcard');
+
   try {
     const res = await env.DB.prepare(
       `DELETE FROM saas_vcards WHERE id = ? AND tenant_id = ?`
     )
-      .bind(id, auth.user.id)
+      .bind(id, tenantId)
       .run();
     const changes = res?.meta?.changes || 0;
     if (changes === 0) {

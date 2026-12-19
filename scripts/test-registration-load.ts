@@ -73,6 +73,18 @@ function createMockD1(): any {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(fs.readFileSync(path.resolve(__dirname, '..', 'cloudflare', 'd1', 'schema.sql'), 'utf8'));
+  // Create tenants table BEFORE migrations (migration 0054 references tenants.id
+  // via foreign key; tenants table must exist first. This is test-harness only,
+  // not a deployable migration.)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tenants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
   const migrationsDir = path.resolve(__dirname, '..', 'cloudflare', 'd1', 'migrations');
   for (const file of fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
     db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));

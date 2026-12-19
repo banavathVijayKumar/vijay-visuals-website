@@ -467,6 +467,15 @@ export interface PrepareRazorpayTestCheckoutOptions {
   customization?: string;
   hostname?: string;
   request?: JsonRequest;
+  /**
+   * Optional server-order factory. When supplied, it replaces the default
+   * /api/razorpay/create-order call. The SaaS module flow uses this to create
+   * the order through /api/saas/subscriptions; the browser still never sends
+   * an amount, key secret, tenant id or entitlement value.
+   */
+  createOrder?: (request: JsonRequest) => Promise<RazorpayServerOrder>;
+  /** Optional Checkout.js notes; critical binding is still verified server-side. */
+  notes?: Record<string, string>;
   loadCheckout?: () => Promise<void>;
   getCheckout?: () => RazorpayCheckoutConstructor | undefined;
   onDismiss?: () => void;
@@ -483,18 +492,24 @@ export async function prepareRazorpayCheckout(
   options: PrepareRazorpayTestCheckoutOptions
 ): Promise<PreparedRazorpayTestCheckout> {
   const request = options.request || defaultJsonRequest;
+  const hostEnv = resolveEffectiveHostEnvironment(options.hostname);
   const config = await fetchRazorpayCheckoutConfig(request, options.hostname);
-  const order = await createRazorpayCheckoutOrder(
-    {
-      planCode: options.planCode,
-      billingCycle: options.billingCycle,
-      purpose: options.purpose,
-      websiteId: options.websiteId,
-      customization: options.customization,
-      hostname: options.hostname,
-    },
-    request
-  );
+  const order = options.createOrder
+    ? await options.createOrder(request)
+    : await createRazorpayCheckoutOrder(
+        {
+          planCode: options.planCode,
+          billingCycle: options.billingCycle,
+          purpose: options.purpose,
+          websiteId: options.websiteId,
+          customization: options.customization,
+          hostname: options.hostname,
+        },
+        request
+      );
+  if (!isUsableRazorpayServerOrder(order, hostEnv)) {
+    throw new Error('The server returned an invalid Razorpay order. No payment was opened.');
+  }
 
   const loadCheckout = options.loadCheckout || (() => loadRazorpayCheckoutScript());
   await loadCheckout();
@@ -524,10 +539,11 @@ export async function prepareRazorpayCheckout(
           order_id: String(order.order?.id),
           prefill: options.prefill,
           notes: {
+            ...(options.notes || {}),
             gateway: order.mode === 'live' ? 'razorpay_live_production' : 'razorpay_test_preview',
             plan_code: String(order.invoiceBreakdown?.planCode || options.planCode),
             plan_name: String(order.invoiceBreakdown?.planName || options.itemName),
-            purpose: String(options.purpose || 'platform_subscription'),
+            purpose: String(options.notes?.purpose || options.purpose || 'platform_subscription'),
             ...(options.websiteId ? { website_id: String(options.websiteId) } : {}),
           },
           theme: { color: '#D4AF37' },

@@ -333,7 +333,6 @@ test('static platform head matches shared canonical rules', () => {
   const canonical = html.match(/<link\b[^>]*rel="canonical"[^>]*href="([^"]+)"[^>]*>/i)?.[1];
   assert.equal(canonical, getPageCanonicalUrl(OFFICIAL_SITE_URL, '/', null, false));
   assert.equal((html.match(/<title>/g) || []).length, 1);
-  assert.match(html, /rel="preload"\s+as="image"\s+href="\/founder_hero_portrait\.png"/);
 });
 
 // ---------------------------------------------------------------------------

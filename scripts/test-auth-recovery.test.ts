@@ -1,0 +1,419 @@
+// ============================================================================
+// VIJAY VISUALS — AUTH RECOVERY REGRESSION TESTS
+// Tests the password recovery flow: Supabase email-link path and OTP path.
+// Verifies resetToken handling, recovery session detection, and error reporting.
+// Pure unit tests — no D1, no Supabase, no network.
+// ============================================================================
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+import {
+  completePasswordRecovery,
+  completePasswordReset,
+  isRecoverySession,
+  verifyRecoverySession,
+  PASSWORD_RECOVERY_INVALID_MESSAGE,
+  PASSWORD_UPDATE_FAILED_MESSAGE,
+  PASSWORD_UPDATE_INVALID_PASSWORD_MESSAGE,
+  PASSWORD_UPDATE_MISMATCH_MESSAGE,
+  type PasswordRecoveryClient,
+  type RecoveryActionResult,
+  type CompletePasswordResetResult,
+} from '../src/lib/authRecovery';
+
+// ---------------------------------------------------------------------------
+// isRecoverySession
+// ---------------------------------------------------------------------------
+
+describe('isRecoverySession', () => {
+  it('returns true for a valid recovery session with access_token and user.id', () => {
+    const session = { access_token: 'abc123', user: { id: 'user-1' } };
+    expect(isRecoverySession(session)).toBe(true);
+  });
+
+  it('returns false for null', () => {
+    expect(isRecoverySession(null)).toBe(false);
+  });
+
+  it('returns false for undefined', () => {
+    expect(isRecoverySession(undefined)).toBe(false);
+  });
+
+  it('returns false for a session without access_token', () => {
+    const session = { user: { id: 'user-1' } };
+    expect(isRecoverySession(session)).toBe(false);
+  });
+
+  it('returns false for a session without user.id', () => {
+    const session = { access_token: 'abc123', user: null };
+    expect(isRecoverySession(session)).toBe(false);
+  });
+
+  it('returns false for a non-object', () => {
+    expect(isRecoverySession('not an object')).toBe(false);
+    expect(isRecoverySession(42)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// verifyRecoverySession
+// ---------------------------------------------------------------------------
+
+describe('verifyRecoverySession', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns true when getSession returns a recovery session', async () => {
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'tok', user: { id: 'u1' } } },
+          error: null,
+        }),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await verifyRecoverySession(client);
+    expect(result).toBe(true);
+  });
+
+  it('returns false when getSession returns null session', async () => {
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await verifyRecoverySession(client);
+    expect(result).toBe(false);
+  });
+
+  it('returns false when getSession throws', async () => {
+    const client = {
+      auth: {
+        getSession: vi.fn().mockRejectedValue(new Error('network down')),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await verifyRecoverySession(client);
+    expect(result).toBe(false);
+  });
+
+  it('returns false when getSession returns an error', async () => {
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: null },
+          error: { message: 'session not found' },
+        }),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await verifyRecoverySession(client);
+    expect(result).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// completePasswordRecovery — Supabase email-link path
+// ---------------------------------------------------------------------------
+
+describe('completePasswordRecovery — validation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns NO_CLIENT when client is null', async () => {
+    const result = await completePasswordRecovery(null, 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('NO_CLIENT');
+  });
+
+  it('returns INVALID_PASSWORD when password is too short', async () => {
+    const client = {} as PasswordRecoveryClient;
+    const result = await completePasswordRecovery(client, 'abc', 'abc');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_PASSWORD');
+    expect(result.message).toBe(PASSWORD_UPDATE_INVALID_PASSWORD_MESSAGE);
+  });
+
+  it('returns PASSWORD_MISMATCH when passwords differ', async () => {
+    const client = {} as PasswordRecoveryClient;
+    const result = await completePasswordRecovery(client, 'password123', 'password456');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('PASSWORD_MISMATCH');
+    expect(result.message).toBe(PASSWORD_UPDATE_MISMATCH_MESSAGE);
+  });
+
+  it('returns INVALID_RECOVERY_SESSION when no recovery session exists', async () => {
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        updateUser: vi.fn(),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RECOVERY_SESSION');
+    expect(result.message).toBe(PASSWORD_RECOVERY_INVALID_MESSAGE);
+  });
+});
+
+describe('completePasswordRecovery — success path', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('calls updateUser with password and returns SUCCESS on valid recovery session', async () => {
+    const updateUser = vi.fn().mockResolvedValue({ error: null });
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'tok', user: { id: 'u1' } } },
+          error: null,
+        }),
+        updateUser,
+        signOut: vi.fn().mockResolvedValue({ error: null }),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(true);
+    expect(result.code).toBe('SUCCESS');
+    expect(updateUser).toHaveBeenCalledWith({ password: 'password123' });
+  });
+
+  it('returns SUCCESS_WITHOUT_REVocation when signOut fails', async () => {
+    const updateUser = vi.fn().mockResolvedValue({ error: null });
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'tok', user: { id: 'u1' } } },
+          error: null,
+        }),
+        updateUser,
+        signOut: vi.fn().mockResolvedValue({ error: new Error('revoke failed') }),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(true);
+    expect(result.code).toBe('SUCCESS_WITHOUT_REVOCATION');
+  });
+
+  it('returns PROVIDER_ERROR when updateUser returns an error', async () => {
+    const updateUser = vi.fn().mockResolvedValue({ error: { message: 'invalid_token' } });
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'tok', user: { id: 'u1' } } },
+          error: null,
+        }),
+        updateUser,
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('PROVIDER_ERROR');
+    expect(result.message).toBe(PASSWORD_UPDATE_FAILED_MESSAGE);
+  });
+
+  it('returns PROVIDER_ERROR when updateUser throws', async () => {
+    const updateUser = vi.fn().mockRejectedValue(new Error('network down'));
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'tok', user: { id: 'u1' } } },
+          error: null,
+        }),
+        updateUser,
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('PROVIDER_ERROR');
+    expect(result.message).toBe(PASSWORD_UPDATE_FAILED_MESSAGE);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// completePasswordReset — OTP server-side path
+// ---------------------------------------------------------------------------
+
+describe('completePasswordReset — validation', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns INVALID_RESET_TOKEN when token is missing', async () => {
+    const result = await completePasswordReset('a@b.com', '', 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RESET_TOKEN');
+  });
+
+  it('returns INVALID_RESET_TOKEN when email is invalid', async () => {
+    const result = await completePasswordReset('not-an-email', 'tok', 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RESET_TOKEN');
+  });
+
+  it('returns INVALID_RESET_TOKEN when password is too short', async () => {
+    const result = await completePasswordReset('a@b.com', 'tok', 'abc', 'abc');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RESET_TOKEN');
+  });
+
+  it('returns INVALID_RESET_TOKEN when passwords mismatch', async () => {
+    const result = await completePasswordReset('a@b.com', 'tok', 'pass123', 'pass456');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RESET_TOKEN');
+  });
+});
+
+describe('completePasswordReset — server interaction', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('returns SUCCESS when server accepts the reset', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, message: 'Password updated successfully.' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const result = await completePasswordReset(
+      'a@b.com',
+      'reset-token-123',
+      'password123',
+      'password123',
+      fetchImpl
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.code).toBe('SUCCESS');
+    expect(fetchImpl).toHaveBeenCalledWith(
+      '/api/auth/password/reset-complete',
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'a@b.com', resetToken: 'reset-token-123', password: 'password123' }),
+      })
+    );
+  });
+
+  it('returns PROVIDER_ERROR when server returns non-ok', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: false, message: 'Invalid reset token.' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const result = await completePasswordReset(
+      'a@b.com',
+      'reset-token-123',
+      'password123',
+      'password123',
+      fetchImpl
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('PROVIDER_ERROR');
+  });
+
+  it('returns PROVIDER_ERROR when fetch throws', async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError('network down'));
+
+    const result = await completePasswordReset(
+      'a@b.com',
+      'reset-token-123',
+      'password123',
+      'password123',
+      fetchImpl
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('PROVIDER_ERROR');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// End-to-end scenario: missing reset authorization
+// ---------------------------------------------------------------------------
+
+describe('missing/expired reset authorization', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('completePasswordReset rejects empty token with INVALID_RESET_TOKEN', async () => {
+    const result = await completePasswordReset('a@b.com', '', 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RESET_TOKEN');
+    expect(result.message).toContain('missing');
+  });
+
+  it('completePasswordRecovery rejects missing recovery session with INVALID_RECOVERY_SESSION', async () => {
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        updateUser: vi.fn(),
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('INVALID_RECOVERY_SESSION');
+    expect(result.message).toBe(PASSWORD_RECOVERY_INVALID_MESSAGE);
+  });
+
+  it('never misreports provider errors as incorrect password', async () => {
+    // A network error during updateUser must NOT produce "Incorrect email or password"
+    const updateUser = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    const client = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'tok', user: { id: 'u1' } } },
+          error: null,
+        }),
+        updateUser,
+      },
+    } as unknown as PasswordRecoveryClient;
+
+    const result = await completePasswordRecovery(client, 'password123', 'password123');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('PROVIDER_ERROR');
+    expect(result.message).not.toContain('Incorrect email or password');
+    expect(result.message).not.toContain('incorrect');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Type assertions
+// ---------------------------------------------------------------------------
+
+describe('types', () => {
+  it('RecoveryActionResult type includes INVALID_RECOVERY_SESSION', () => {
+    const result: RecoveryActionResult = {
+      ok: false,
+      code: 'INVALID_RECOVERY_SESSION',
+      message: 'link expired',
+    };
+    expect(result.code).toBe('INVALID_RECOVERY_SESSION');
+  });
+
+  it('CompletePasswordResetResult type includes INVALID_RESET_TOKEN', () => {
+    const result: CompletePasswordResetResult = {
+      ok: false,
+      code: 'INVALID_RESET_TOKEN',
+      message: 'token missing',
+    };
+    expect(result.code).toBe('INVALID_RESET_TOKEN');
+  });
+});

@@ -101,6 +101,8 @@ import { AdminDomainManagement } from './AdminDomainManagement';
 import { OwnerReviewsManager } from './OwnerReviewsManager';
 import { AdminReviewsModeration } from './AdminReviewsModeration';
 import { AdminDeliveriesPanel } from './AdminDeliveriesPanel';
+import { AdminSaasSubscriptions } from './AdminSaasSubscriptions';
+import { AdminSaasPrices } from './AdminSaasPrices';
 import { CONTACT_INFO, Lang } from '../data/content';
 import { VijayVisualsLogo } from './VijayVisualsLogo';
 
@@ -630,7 +632,7 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
     }>;
   } | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
-  const [adminSubTab, setAdminSubTab] = useState<'tenants' | 'deliveries' | 'domains' | 'ecosystem' | 'proposals' | 'plans' | 'users' | 'tickets' | 'audits' | 'reviews_mod'>('tenants');
+  const [adminSubTab, setAdminSubTab] = useState<'tenants' | 'deliveries' | 'domains' | 'ecosystem' | 'proposals' | 'plans' | 'users' | 'tickets' | 'audits' | 'reviews_mod' | 'saas_subscriptions' | 'saas_prices'>('tenants');
   const [retryingCustDeliveryId, setRetryingCustDeliveryId] = useState<number | null>(null);
   const [customerDomainTenantId, setCustomerDomainTenantId] = useState<number | null>(null);
   const [planPriceDrafts, setPlanPriceDrafts] = useState<Record<string, number>>({});
@@ -4645,6 +4647,8 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                   { id: 'users', label: 'Users & Roles' },
                   { id: 'tickets', label: 'Support Desk' },
                   { id: 'reviews_mod', label: 'Review Moderation Queue' },
+                  { id: 'saas_subscriptions', label: 'SaaS Subscriptions' },
+                  { id: 'saas_prices', label: 'SaaS Prices' },
                   { id: 'audits', label: 'Security Audit Logs' },
                 ].map((tab) => (
                   <button
@@ -4662,6 +4666,14 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
 
               {adminSubTab === 'deliveries' && (
                 <AdminDeliveriesPanel onNotify={onNotify} />
+              )}
+
+              {adminSubTab === 'saas_subscriptions' && (
+                <AdminSaasSubscriptions lang={lang} onNotify={onNotify} />
+              )}
+
+              {adminSubTab === 'saas_prices' && (
+                <AdminSaasPrices lang={lang} onNotify={onNotify} />
               )}
 
               {adminSubTab === 'domains' && (

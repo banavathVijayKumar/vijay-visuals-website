@@ -60,6 +60,7 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
   '/onboard',
   '/access-denied',
   '/razorpay-test-checkout',
+  '/saas-modules',
 ]);
 const PUBLIC_OR_APP_PREFIXES = [
   '/builder/',

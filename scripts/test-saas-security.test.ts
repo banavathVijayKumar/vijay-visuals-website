@@ -16,12 +16,14 @@ import { fileURLToPath } from 'node:url';
 // ---------------------------------------------------------------------------
 
 const mockRequireUser = vi.hoisted(() => vi.fn());
+const mockRequireOwner = vi.hoisted(() => vi.fn());
 
 vi.mock('../functions/api/_auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../functions/api/_auth')>();
   return {
     ...actual,
     requireUser: mockRequireUser,
+    requireOwner: mockRequireOwner,
   };
 });
 
@@ -63,6 +65,10 @@ import {
   onRequestPatch as tenantModulesPatch,
   onRequestDelete as tenantModulesDelete,
 } from '../functions/api/saas/tenant-modules';
+import {
+  onRequestPost as tenantProvisioningPost,
+  onRequestGet as tenantProvisioningGet,
+} from '../functions/api/saas/tenant-provisioning';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1147,26 +1153,459 @@ describe('SaaS — Frontend/API Contract Verification', () => {
   });
 });
 
+describe('SaaS Security — UUID Owner ID resolves to integer tenant_id via tenants table', () => {
+  it('vcards: UUID auth.user.id resolves to integer tenant_id via tenants.owner_id', async () => {
+    seedTenant(mockDb, 42, '85272889-cd3b-45fe-86de-f503be8193fc');
+
+    const res = await callHandler(
+      vcardsPost, 'POST', 'https://test/api/saas/vcards',
+      { businessName: 'Biz', firstName: 'F', lastName: 'L', email: 'e@test.com', phone: '1234567890' },
+      'token', '85272889-cd3b-45fe-86de-f503be8193fc'
+    );
+    assert.strictEqual(res.status, 201);
+
+    const listRes = await callHandler(
+      vcardsGet, 'GET', 'https://test/api/saas/vcards/',
+      null, 'token', '85272889-cd3b-45fe-86de-f503be8193fc'
+    );
+    const listBody = await listRes.json();
+    assert.ok(listBody.vcards.some((v: any) => v.businessName === 'Biz'), 'Vcard should exist under resolved tenant 42');
+  });
+
+  it('loyalty: UUID auth.user.id resolves to integer tenant_id via tenants.owner_id', async () => {
+    seedTenant(mockDb, 7, 'uuid-user-7');
+
+    const res = await callHandler(
+      loyaltyPost, 'POST', 'https://test/api/saas/loyalty/programs',
+      { programName: 'Test Program' },
+      'token', 'uuid-user-7'
+    );
+    assert.strictEqual(res.status, 201);
+
+    const listRes = await callHandler(
+      loyaltyGet, 'GET', 'https://test/api/saas/loyalty/programs/',
+      null, 'token', 'uuid-user-7'
+    );
+    const listBody = await listRes.json();
+    assert.ok(listBody.programs.some((p: any) => p.programName === 'Test Program'), 'Program should exist under resolved tenant 7');
+  });
+
+  it('restaurant: UUID auth.user.id resolves to integer tenant_id via tenants.owner_id', async () => {
+    seedTenant(mockDb, 99, 'uuid-restaurant-user');
+
+    const res = await callHandler(
+      restaurantPost, 'POST', 'https://test/api/saas/restaurant',
+      { restaurantName: 'Test Restaurant', phone: '1234567890' },
+      'token', 'uuid-restaurant-user'
+    );
+    assert.strictEqual(res.status, 201);
+
+    const listRes = await callHandler(
+      restaurantGet, 'GET', 'https://test/api/saas/restaurant/',
+      null, 'token', 'uuid-restaurant-user'
+    );
+    const listBody = await listRes.json();
+    assert.ok(listBody.restaurants.some((r: any) => r.restaurantName === 'Test Restaurant'), 'Restaurant should exist under resolved tenant 99');
+  });
+
+  it('reviews: UUID auth.user.id resolves to integer tenant_id via tenants.owner_id', async () => {
+    seedTenant(mockDb, 5, 'uuid-reviews-user');
+
+    const res = await callHandler(
+      reviewsPost, 'POST', 'https://test/api/saas/reviews/gmb-connections',
+      { businessName: 'Biz', googlePlaceId: 'place-123' },
+      'token', 'uuid-reviews-user'
+    );
+    assert.strictEqual(res.status, 201);
+
+    const listRes = await callHandler(
+      reviewsGet, 'GET', 'https://test/api/saas/reviews/gmb-connections/',
+      null, 'token', 'uuid-reviews-user'
+    );
+    const listBody = await listRes.json();
+    assert.ok(listBody.connections.some((c: any) => c.businessName === 'Biz'), 'GMB connection should exist under resolved tenant 5');
+  });
+
+  it('tenant-modules: UUID auth.user.id resolves to integer tenant_id via tenants.owner_id', async () => {
+    seedTenant(mockDb, 11, 'uuid-modules-user');
+
+    const res = await callHandler(
+      tenantModulesPost, 'POST', 'https://test/api/saas/tenant-modules',
+      { moduleCode: 'vcard' },
+      'token', 'uuid-modules-user'
+    );
+    assert.strictEqual(res.status, 201);
+
+    const listRes = await callHandler(
+      tenantModulesGet, 'GET', 'https://test/api/saas/tenant-modules/',
+      null, 'token', 'uuid-modules-user'
+    );
+    const listBody = await listRes.json();
+    assert.ok(listBody.modules.some((m: any) => m.moduleCode === 'vcard'), 'Module should exist under resolved tenant 11');
+  });
+
+  it('restaurant orders: Tenant B cannot read Tenant A orders (cross-tenant access denied)', async () => {
+    seedTenant(mockDb, 1, 'user-a');
+    seedTenant(mockDb, 2, 'user-b');
+
+    // User A creates a restaurant
+    const createRes = await callHandler(
+      restaurantPost, 'POST', 'https://test/api/saas/restaurant',
+      { restaurantName: 'Rest A', phone: '1234567890' },
+      'token-a', 'user-a'
+    );
+    assert.strictEqual(createRes.status, 201);
+    const createBody = await createRes.json();
+    const restaurantId = createBody.restaurantId;
+
+    // Seed an order directly for User A's restaurant
+    mockDb.prepare(
+      `INSERT INTO saas_restaurant_orders (id, restaurant_id, table_number, customer_name, customer_phone, items_json, subtotal, tax, total, status, payment_status, payment_reference, kitchen_notes, created_at, updated_at)
+       VALUES (?, ?, 1, 'Customer A', '+919999999999', '[]', 100, 0, 100, 'pending', 'paid', 'pay_1', '', datetime('now'), datetime('now'))`
+    ).bind(`order-a-${restaurantId}`, restaurantId).run();
+
+    // User B tries to read User A's orders (tenant_id=2, but restaurant belongs to tenant 1)
+    const readRes = await callHandler(
+      restaurantGet, 'GET', `https://test/api/saas/restaurant/${restaurantId}/orders`,
+      null, 'token-b', 'user-b'
+    );
+    assert.strictEqual(readRes.status, 404, `Cross-tenant order read should return 404, got ${readRes.status}`);
+  });
+
+  it('restaurant orders: Tenant B cannot update Tenant A order status (cross-tenant access denied)', async () => {
+    seedTenant(mockDb, 1, 'user-a');
+    seedTenant(mockDb, 2, 'user-b');
+
+    const createRes = await callHandler(
+      restaurantPost, 'POST', 'https://test/api/saas/restaurant',
+      { restaurantName: 'Rest A', phone: '1234567890' },
+      'token-a', 'user-a'
+    );
+    assert.strictEqual(createRes.status, 201);
+    const createBody = await createRes.json();
+    const restaurantId = createBody.restaurantId;
+
+    // Seed an order directly for User A's restaurant
+    mockDb.prepare(
+      `INSERT INTO saas_restaurant_orders (id, restaurant_id, table_number, customer_name, customer_phone, items_json, subtotal, tax, total, status, payment_status, payment_reference, kitchen_notes, created_at, updated_at)
+       VALUES (?, ?, 1, 'Customer A', '+919999999999', '[]', 100, 0, 100, 'pending', 'paid', 'pay_1', '', datetime('now'), datetime('now'))`
+    ).bind('order-a-update', restaurantId).run();
+
+    // User B tries to update User A's order
+    const patchRes = await callHandler(
+      restaurantPatch, 'PATCH', `https://test/api/saas/restaurant/${restaurantId}/orders/order-a-update`,
+      { status: 'cancelled' },
+      'token-b', 'user-b'
+    );
+    assert.strictEqual(patchRes.status, 404, `Cross-tenant order update should return 404, got ${patchRes.status}`);
+  });
+
+  it('handlers return 403 NO_TENANT when no tenant exists for the UUID user', async () => {
+    // No tenant seeded for this UUID user
+    const res = await callHandler(
+      vcardsPost, 'POST', 'https://test/api/saas/vcards',
+      { businessName: 'Biz', firstName: 'F', lastName: 'L', email: 'e@test.com', phone: '1234567890' },
+      'token', 'no-such-uuid-user'
+    );
+    assert.strictEqual(res.status, 403);
+    const body = await res.json();
+    assert.strictEqual(body.code, 'NO_TENANT');
+  });
+
+  it('handlers isolate tenants when both use UUID owner_ids', async () => {
+    seedTenant(mockDb, 100, 'uuid-user-a');
+    seedTenant(mockDb, 200, 'uuid-user-b');
+
+    await callHandler(
+      vcardsPost, 'POST', 'https://test/api/saas/vcards',
+      { businessName: 'Biz-A', firstName: 'F', lastName: 'L', email: 'a@test.com', phone: '1111111111' },
+      'token-a', 'uuid-user-a'
+    );
+
+    const listRes = await callHandler(
+      vcardsGet, 'GET', 'https://test/api/saas/vcards/',
+      null, 'token-b', 'uuid-user-b'
+    );
+    const listBody = await listRes.json();
+    assert.strictEqual(listBody.vcards.length, 0, 'User B should not see User A vcards');
+  });
+});
+
+describe('SaaS Security — Owner Tenant Provisioning (idempotent)', () => {
+  it('POST /api/saas/tenant-provisioning creates tenant for platform owner', async () => {
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-1', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+
+    const req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const env = createMockEnv(mockDb);
+    const res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 201);
+
+    const body = await res.json();
+    assert.strictEqual(body.created, true);
+    assert.ok(typeof body.tenantId === 'number' && body.tenantId > 0);
+    assert.strictEqual(body.ownerId, 'owner-uuid-1');
+    assert.strictEqual(body.status, 'active');
+  });
+
+  it('POST /api/saas/tenant-provisioning is idempotent — returns existing tenant', async () => {
+    // First call creates
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-2', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+    let req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    let env = createMockEnv(mockDb);
+    let res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 201);
+    let body = await res.json();
+    assert.strictEqual(body.created, true);
+    const firstTenantId = body.tenantId;
+
+    // Second call returns existing (idempotent)
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-2', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+    req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    env = createMockEnv(mockDb);
+    res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 200);
+    body = await res.json();
+    assert.strictEqual(body.created, false);
+    assert.strictEqual(body.tenantId, firstTenantId);
+  });
+
+  it('GET /api/saas/tenant-provisioning resolves existing tenant for owner', async () => {
+    seedTenant(mockDb, 42, 'owner-uuid-3');
+
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-3', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+    const req = createMockRequest('GET', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const env = createMockEnv(mockDb);
+    const res = await tenantProvisioningGet({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 200);
+
+    const body = await res.json();
+    assert.strictEqual(body.tenantId, 42);
+    assert.strictEqual(body.ownerId, 'owner-uuid-3');
+    assert.strictEqual(body.created, false);
+  });
+
+  it('GET /api/saas/tenant-provisioning returns null tenant when none exists', async () => {
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-4', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+    const req = createMockRequest('GET', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const env = createMockEnv(mockDb);
+    const res = await tenantProvisioningGet({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 200);
+
+    const body = await res.json();
+    assert.strictEqual(body.tenantId, null);
+    assert.strictEqual(body.created, false);
+  });
+
+  it('POST /api/saas/tenant-provisioning rejects non-owner users', async () => {
+    mockRequireOwner.mockResolvedValue({
+      ok: false,
+      response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }),
+    } as any);
+    const req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const env = createMockEnv(mockDb);
+    const res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 403);
+  });
+
+  it('POST /api/saas/tenant-provisioning rejects unauthenticated requests', async () => {
+    mockRequireOwner.mockResolvedValue({
+      ok: false,
+      response: new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 }),
+    } as any);
+    const req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, null);
+    const env = createMockEnv(mockDb);
+    const res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 401);
+  });
+
+  it('owner_user_id stores tenantId integer (not UUID → 0 coercion)', async () => {
+    seedTenant(mockDb, 77, 'uuid-owner-5');
+
+    mockRequireUser.mockResolvedValue({
+      ok: true,
+      user: authOk('uuid-owner-5', 'business_owner', 'owner5@test.com'),
+    } as any);
+
+    const req = createMockRequest('POST', 'https://test/api/saas/vcards',
+      { businessName: 'Biz', firstName: 'F', lastName: 'L', email: 'e@test.com', phone: '1234567890' },
+      'token'
+    );
+    const env = createMockEnv(mockDb);
+    const res = await vcardsPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 201);
+
+    // Verify the stored row has tenantId (=77) in owner_user_id, not 0
+    const body = await res.json();
+    const vcardId = body.vcard.id; // already includes 'vcard_' prefix
+    const row = await mockDb.prepare('SELECT owner_user_id FROM saas_vcards WHERE id = ? LIMIT 1')
+      .bind(vcardId)
+      .first();
+    assert.strictEqual(row.owner_user_id, 77, 'owner_user_id should store tenantId, not UUID-coerced 0');
+  });
+
+  it('concurrent provisioning requests converge on one tenant id (no data deletion)', async () => {
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-concurrent', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+
+    const env = createMockEnv(mockDb);
+
+    // Fire 5 concurrent POST requests — all should resolve to the same tenant id
+    const promises = Array.from({ length: 5 }, () => {
+      const req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+      return tenantProvisioningPost({ request: req, env, params: {} } as any);
+    });
+    const results = await Promise.all(promises);
+
+    const tenantIds = new Set<number>();
+    for (const res of results) {
+      assert.ok([200, 201].includes(res.status), `Unexpected status: ${res.status}`);
+      const body = await res.json();
+      assert.ok(typeof body.tenantId === 'number' && body.tenantId > 0);
+      assert.strictEqual(body.deletedDuplicates, 0, 'No duplicate rows should be deleted');
+      tenantIds.add(body.tenantId);
+    }
+
+    // All concurrent requests must converge on exactly one tenant id
+    assert.strictEqual(tenantIds.size, 1, `Concurrent requests converged on ${tenantIds.size} tenant ids; expected exactly 1`);
+  });
+
+  it('existing tenant data is never deleted during provisioning', async () => {
+    // Pre-seed a tenant with business data (a vcard referencing it)
+    seedTenant(mockDb, 42, 'owner-uuid-data');
+    mockDb.prepare(
+      `INSERT INTO saas_vcards (id, tenant_id, owner_user_id, business_name, first_name, last_name, email, phone, nfc_url, qr_code_url, created_at, updated_at)
+       VALUES (?, 42, 42, 'Existing Biz', 'F', 'L', 'e@test.com', '1234567890', 'https://example.com/vcard/xyz', 'https://example.com/qr/xyz', datetime('now'), datetime('now'))`
+    ).bind('vcard-existing-1').run();
+
+    // Verify pre-seeded data exists
+    const beforeCount = await mockDb.prepare('SELECT COUNT(*) as cnt FROM saas_vcards WHERE tenant_id = 42').first();
+    assert.strictEqual(beforeCount.cnt, 1, 'Pre-seeded vcard should exist before provisioning');
+
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-data', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+
+    const env = createMockEnv(mockDb);
+    const req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 200); // existing tenant returned, not created
+    const body = await res.json();
+    assert.strictEqual(body.created, false);
+    assert.strictEqual(body.tenantId, 42, 'Should return the pre-existing tenant id 42');
+
+    // Verify existing vcard data is still intact
+    const afterCount = await mockDb.prepare('SELECT COUNT(*) as cnt FROM saas_vcards WHERE tenant_id = 42').first();
+    assert.strictEqual(afterCount.cnt, 1, 'Existing vcard data must not be deleted');
+  });
+
+  it('duplicate tenant rows with child records are not destructively cleaned up', async () => {
+    // Pre-seed TWO duplicate tenant rows for the same owner (simulating a prior race)
+    seedTenant(mockDb, 10, 'owner-uuid-dup');
+    seedTenant(mockDb, 11, 'owner-uuid-dup');
+
+    // Add business data to tenant 11 (the higher-id duplicate)
+    mockDb.prepare(
+      `INSERT INTO saas_vcards (id, tenant_id, owner_user_id, business_name, first_name, last_name, email, phone, nfc_url, qr_code_url, created_at, updated_at)
+       VALUES (?, 11, 11, 'Dup Biz', 'F', 'L', 'e@test.com', '1234567890', 'https://example.com/vcard/dup', 'https://example.com/qr/dup', datetime('now'), datetime('now'))`
+    ).bind('vcard-dup-11').run();
+
+    // Verify both tenants exist with data
+    const tenantCountBefore = await mockDb.prepare('SELECT COUNT(*) as cnt FROM tenants WHERE owner_id = ?').bind('owner-uuid-dup').first();
+    assert.strictEqual(tenantCountBefore.cnt, 2, 'Two duplicate tenant rows should exist before');
+
+    const vcardCountBefore = await mockDb.prepare('SELECT COUNT(*) as cnt FROM saas_vcards WHERE tenant_id = 11').first();
+    assert.strictEqual(vcardCountBefore.cnt, 1, 'Vcard on tenant 11 should exist before');
+
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-dup', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+
+    const env = createMockEnv(mockDb);
+    const req = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const res = await tenantProvisioningPost({ request: req, env, params: {} } as any);
+    assert.strictEqual(res.status, 200); // existing tenant found, not created again
+    const body = await res.json();
+    assert.strictEqual(body.created, false);
+    assert.strictEqual(body.tenantId, 10, 'Should converge on lowest id (10)');
+
+    // Verify BOTH tenant rows still exist (no deletion)
+    const tenantCountAfter = await mockDb.prepare('SELECT COUNT(*) as cnt FROM tenants WHERE owner_id = ?').bind('owner-uuid-dup').first();
+    assert.strictEqual(tenantCountAfter.cnt, 2, 'Both duplicate tenant rows must still exist — none deleted');
+
+    // Verify vcard data on tenant 11 is still intact (no cascade delete)
+    const vcardCountAfter = await mockDb.prepare('SELECT COUNT(*) as cnt FROM saas_vcards WHERE tenant_id = 11').first();
+    assert.strictEqual(vcardCountAfter.cnt, 1, 'Vcard on tenant 11 must not be cascade-deleted');
+  });
+
+  it('sequential provisioning requests are idempotent', async () => {
+    mockRequireOwner.mockResolvedValue({
+      ok: true,
+      user: authOk('owner-uuid-6', 'platform_owner', 'vk66278@gmail.com'),
+    } as any);
+
+    const env = createMockEnv(mockDb);
+
+    const req1 = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const res1 = await tenantProvisioningPost({ request: req1, env, params: {} } as any);
+    assert.strictEqual(res1.status, 201);
+    const body1 = await res1.json();
+    assert.strictEqual(body1.created, true);
+    const firstTenantId = body1.tenantId;
+
+    const req2 = createMockRequest('POST', 'https://test/api/saas/tenant-provisioning', null, 'token');
+    const res2 = await tenantProvisioningPost({ request: req2, env, params: {} } as any);
+    assert.strictEqual(res2.status, 200);
+    const body2 = await res2.json();
+    assert.strictEqual(body2.created, false);
+    assert.strictEqual(body2.tenantId, firstTenantId);
+
+    const tenantCount = await mockDb.prepare('SELECT COUNT(*) as cnt FROM tenants').first();
+    assert.strictEqual(tenantCount.cnt, 1, 'Only one tenant row should exist after sequential calls');
+  });
+});
+
 // ============================================================================
 // Summary
 // ============================================================================
 
 describe('SaaS Security — Summary', () => {
-  it('all six API modules are tested', () => {
-    const modules = ['vcards', 'loyalty', 'restaurant', 'reviews', 'demo-bookings', 'tenant-modules'];
+  it('all seven API modules are tested', () => {
+    const modules = ['vcards', 'loyalty', 'restaurant', 'reviews', 'demo-bookings', 'tenant-modules', 'tenant-provisioning'];
     modules.forEach((mod) => {
       const exists = fs.existsSync(path.join(projectRoot, 'functions/api/saas', `${mod}.ts`));
       assert.ok(exists, `API module ${mod}.ts should exist`);
     });
   });
 
-  it('all six APIs use requireUser for authentication', () => {
-    const modules = ['vcards', 'loyalty', 'restaurant', 'reviews', 'demo-bookings', 'tenant-modules'];
+  it('all seven APIs use requireUser or requireOwner for authentication', () => {
+    const modules = ['vcards', 'loyalty', 'restaurant', 'reviews', 'demo-bookings', 'tenant-modules', 'tenant-provisioning'];
     modules.forEach((mod) => {
       const content = fs.readFileSync(path.join(projectRoot, 'functions/api/saas', `${mod}.ts`), 'utf-8');
       // demo-bookings GET requires auth; POST is public (by design)
       if (mod === 'demo-bookings') {
         assert.ok(content.includes('requireUser'), `${mod} should import requireUser`);
+      } else if (mod === 'tenant-provisioning') {
+        assert.ok(content.includes('requireOwner'), `${mod} should import requireOwner`);
+        assert.ok(content.includes('if (!auth.ok) return auth.response;'), `${mod} should check auth.ok`);
       } else {
         assert.ok(content.includes('requireUser'), `${mod} should import requireUser`);
         assert.ok(content.includes('if (!auth.ok) return auth.response;'), `${mod} should check auth.ok`);
@@ -1174,7 +1613,7 @@ describe('SaaS Security — Summary', () => {
     });
   });
 
-  it('all six APIs filter queries by tenant_id from auth.user.id', () => {
+  it('all five SaaS module handlers filter queries by tenant_id from auth.user.id', () => {
     const modules = ['vcards', 'loyalty', 'restaurant', 'reviews', 'tenant-modules'];
     modules.forEach((mod) => {
       const content = fs.readFileSync(path.join(projectRoot, 'functions/api/saas', `${mod}.ts`), 'utf-8');
