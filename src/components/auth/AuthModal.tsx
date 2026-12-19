@@ -3,6 +3,7 @@ import { initSupabaseClient, authService, UserProfile, UserRole } from '../../li
 import {
   PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS,
   completePasswordRecovery,
+  completePasswordReset,
   loadPasswordResetHourlyBlock,
   loadPasswordResetRequestTimestamp,
   remainingPasswordResetHourlyBlockSeconds,
@@ -410,29 +411,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
-      // 3. Complete Password Reset — set new password (server-side via reset token)
+      // 3. Complete Password Reset
       if (mode === 'reset_password') {
-        if (!resetToken) {
-          setError('Reset authorization is missing. Please request a new reset code.');
-          return;
-        }
-        const client = await initSupabaseClient();
-        const result = await completePasswordRecovery(
-          client,
-          password,
-          confirmPassword
-        );
-        if (!result.ok) {
-          setError(result.message);
+        const hasResetToken = Boolean(resetToken);
+        const recoveryHashPresent =
+          typeof window !== 'undefined' && window.location.hash.includes('type=recovery');
+
+        // Path B: OTP-based reset — server-side reset-complete endpoint validates
+        // the resetToken, looks up the user via Supabase Admin API, and updates
+        // the password. No Supabase recovery session is required.
+        if (hasResetToken) {
+          const result = await completePasswordReset(
+            email,
+            resetToken,
+            password,
+            confirmPassword
+          );
+          if (!result.ok) {
+            setError(result.message);
+            return;
+          }
+
+          setPassword('');
+          setConfirmPassword('');
+          setResetToken(null);
+
+          setInfo(result.message);
+          setMode('signin');
           return;
         }
 
-        setPassword('');
-        setConfirmPassword('');
-        setResetToken(null);
+        // Path A: Supabase email-link recovery — the browser carries a recovery
+        // session established from the #type=recovery hash. completePasswordRecovery
+        // verifies the session via getSession() before calling updateUser({ password }).
+        if (recoveryHashPresent) {
+          const client = await initSupabaseClient();
+          const result = await completePasswordRecovery(
+            client,
+            password,
+            confirmPassword
+          );
+          if (!result.ok) {
+            setError(result.message);
+            return;
+          }
 
-        setInfo('Password updated successfully. You can now sign in with your new password.');
-        setMode('signin');
+          setPassword('');
+          setConfirmPassword('');
+          setResetToken(null);
+
+          setInfo(result.message);
+          setMode('signin');
+          return;
+        }
+
+        // Neither path has valid authorization.
+        setError('Reset authorization is missing. Please request a new reset code.');
         return;
       }
 

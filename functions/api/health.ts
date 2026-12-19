@@ -37,8 +37,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const nowIso = new Date().toISOString();
 
   const hasSmtp = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
-  const hasResend = Boolean(env.RESEND_API_KEY);
   const resendProvider = getResendOtpDiagnostics(env);
+  const hasResend = resendProvider.customerOtpReady;
   const hasSendGrid = Boolean((env.SENDGRID_API_KEY || '').trim());
   const hasGmailOAuth = isGmailOAuthConfigured(env);
   const hasWhatsApp = Boolean(env.WHATSAPP_CLOUD_API_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);

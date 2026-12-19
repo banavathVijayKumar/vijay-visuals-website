@@ -68,7 +68,7 @@ function isPreviewRuntimeRequest(
   const explicitHost = extractRequestOrUrlHost(requestOrHost);
   const branch = String(env.CF_PAGES_BRANCH || '').trim();
 
-  if (branch && PRODUCTION_PAGES_BRANCHES.has(branch) && !isStablePreviewHost(explicitHost)) {
+  if (branch && PRODUCTION_PAGES_BRANCHES.has(branch) && !isPreviewPagesHost(explicitHost)) {
     return false;
   }
 

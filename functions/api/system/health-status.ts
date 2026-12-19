@@ -9,6 +9,7 @@ import { PagesContext, D1Database, errorJson, json, writeAuditLog, sanitizeText 
 import { requireOwner } from '../_auth';
 import { resolveSupabaseBootstrap } from '../_previewSupabase';
 import { isGmailOAuthConfigured } from '../_gmailOAuth';
+import { getResendOtpDiagnostics } from '../_email';
 
 type SubsystemHealth = {
   name: string;
@@ -270,7 +271,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     let status: SubsystemHealth['status'] = 'healthy';
     let detail = 'Email provider configured';
     const hasSmtp = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
-    const hasResend = Boolean(env.RESEND_API_KEY);
+    const resendProvider = getResendOtpDiagnostics(env);
+    const hasResend = resendProvider.customerOtpReady;
     const hasGmailOAuth = isGmailOAuthConfigured(env);
     if (!hasSmtp && !hasResend && !hasGmailOAuth) {
       status = 'down';

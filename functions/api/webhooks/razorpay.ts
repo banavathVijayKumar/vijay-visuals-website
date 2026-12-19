@@ -1,5 +1,5 @@
-// ============================================================================
-// POST /api/webhooks/razorpay — Preview-only Razorpay webhook processor
+﻿// ============================================================================
+// POST /api/webhooks/razorpay â€” Preview-only Razorpay webhook processor
 // - Verifies HMAC SHA-256 on the EXACT raw body with RAZORPAY_WEBHOOK_SECRET.
 // - Strict event-id idempotency + payment-id entitlement guard.
 // - Only a verified webhook may move a ledger row to PAID / failed / refunded.
@@ -8,6 +8,7 @@
 
 import { CINEBHARAT_PLAN_CODE, isRazorpayTestPackageCode, isTemplatePlanCode } from '../_planTiers';
 import type { PagesContext } from '../_shared';
+import { activatePaidSaasModuleSubscription } from '../payments/_saasModuleActivation';
 import { errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
 import { provisionCineBharatAfterPaidPayment, type ProvisionCineBharatResult } from '../cinebharat/_core';
 import {
@@ -191,7 +192,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       ledger && isCreditEvent
         ? await retryActivationEmailForPaidPackage(context, ledger, eventType, orderId, paymentId)
         : null;
-    return json({
+        let saasActivation: { reason?: string; activated?: boolean; handled?: boolean } | null = null;
+    if (ledger && isCreditEvent && String(ledger.plan_code || '').startsWith('saas:') && ledger.status === 'paid' && ledger.razorpay_payment_id === paymentId && ledger.owner_id) { try { saasActivation = await activatePaidSaasModuleSubscription(context.env, { ownerId: ledger.owner_id, orderId, paymentId, platformPaymentId: ledger.id, planCode: ledger.plan_code || '', amountInr: Number(ledger.amount_inr || 0), currency: ledger.currency || 'INR', notesJson: ledger.notes_json || null }); } catch {} }
+return json({
       ok: true,
       duplicate: true,
       eventId,
@@ -214,7 +217,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       orderId,
       paymentId
     );
-    return json({
+        let saasActivation: { reason?: string; activated?: boolean; handled?: boolean } | null = null;
+    if (String(ledger?.plan_code || '').startsWith('saas:') && ledger?.owner_id) { try { saasActivation = await activatePaidSaasModuleSubscription(context.env, { ownerId: ledger.owner_id, orderId, paymentId, platformPaymentId: ledger.id, planCode: ledger.plan_code || '', amountInr: Number(ledger.amount_inr || 0), currency: ledger.currency || 'INR', notesJson: ledger.notes_json || null }); } catch {} }
+return json({
       ok: true,
       duplicate: true,
       eventId,
@@ -350,6 +355,36 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           testOnly: true,
         },
       });
+    } else if (entitlementApplied && ledger.owner_id && String(ledger.plan_code || '').startsWith('saas:')) {
+      try {
+        const saasActivation = await activatePaidSaasModuleSubscription(context.env, {
+          ownerId: ledger.owner_id,
+          orderId,
+          paymentId,
+          platformPaymentId: ledger.id,
+          planCode: ledger.plan_code || '',
+          amountInr: Number(ledger.amount_inr || 0),
+          currency: ledger.currency || 'INR',
+          notesJson: ledger.notes_json || null,
+        });
+        await writeAuditLog(context.env, {
+          actorId: ledger.owner_id || 'system',
+          actorRole: 'system',
+          action: saasActivation.activated ? 'saas_module_subscription_activated' : 'saas_module_subscription_activation_skipped',
+          targetType: 'platform_payments',
+          targetId: String(ledger.id),
+          details: { orderId, paymentId, planCode: ledger.plan_code, ...saasActivation },
+        });
+      } catch (err) {
+        await writeAuditLog(context.env, {
+          actorId: ledger.owner_id || 'system',
+          actorRole: 'system',
+          action: 'saas_module_subscription_activation_failed',
+          targetType: 'platform_payments',
+          targetId: String(ledger.id),
+          details: { orderId, paymentId, planCode: ledger.plan_code, reason: err instanceof Error ? err.message : 'unknown' },
+        });
+      }
     } else if (entitlementApplied && ledger.owner_id && (ledger.website_id || isTemplatePlanCode(ledger.plan_code || ''))) {
       const ownerId = ledger.owner_id;
       const websiteId = ledger.website_id;
@@ -507,3 +542,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       : 'Verified Razorpay webhook recorded. No new entitlement was applied.',
   });
 }
+
+
+
+
