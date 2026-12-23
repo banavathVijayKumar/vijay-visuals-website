@@ -102,6 +102,34 @@ export function classifyAuthError(err: unknown): SafeAuthError {
     return { message: 'Unable to connect. Please try again.', log: code || name || message };
   }
 
+  // Missing client initialization / auth bootstrap unavailable
+  if (
+    message.includes('sign in service is unavailable') ||
+    message.includes('account service is unavailable') ||
+    message.includes('temporarily unavailable')
+  ) {
+    return {
+      message: 'Authentication service is temporarily unavailable. Please refresh the page and try again.',
+      log: code || name || 'auth_client_unavailable',
+    };
+  }
+
+  // Provider configuration or API key rejections (401 / 422)
+  if (
+    status === 401 ||
+    status === 422 ||
+    code === 'invalid_api_key' ||
+    code === 'email_provider_disabled' ||
+    code === 'signup_disabled' ||
+    message.includes('invalid api key') ||
+    message.includes('email logins are disabled')
+  ) {
+    return {
+      message: 'Sign-in configuration is unavailable or disabled. Please refresh the page or contact support.',
+      log: code || `status_${status || 'config'}`,
+    };
+  }
+
   // Missing session after successful password auth — diagnostic, not generic
   if (
     message.includes('secure session could not be created') ||

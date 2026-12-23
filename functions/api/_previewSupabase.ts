@@ -8,6 +8,7 @@
 import {
   PRODUCTION_PAGES_BRANCHES,
   VERIFIED_PREVIEW_SUPABASE_URL,
+  isDedicatedProductionPagesBranch,
   isPreviewPagesHost,
   isStablePreviewHost,
   isVerifiedPreviewSupabaseUrl,
@@ -67,6 +68,21 @@ function isPreviewRuntimeRequest(
 ): boolean {
   const explicitHost = extractRequestOrUrlHost(requestOrHost);
   const branch = String(env.CF_PAGES_BRANCH || '').trim();
+
+  if (explicitHost && isStablePreviewHost(explicitHost)) {
+    return true;
+  }
+
+  // Dedicated Production deployment branches (e.g. release/...) must remain in
+  // Production even when accessed via their Cloudflare deployment hash alias
+  // (<hash>.vijay-visuals-site.pages.dev), unless on the Preview alias itself.
+  if (
+    branch &&
+    isDedicatedProductionPagesBranch(branch) &&
+    !explicitHost.startsWith('preview')
+  ) {
+    return false;
+  }
 
   if (branch && PRODUCTION_PAGES_BRANCHES.has(branch) && !isPreviewPagesHost(explicitHost)) {
     return false;

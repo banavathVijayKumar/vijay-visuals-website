@@ -79,5 +79,21 @@ const r14 = classifyAuthError({ message: 'Unexpected error from Supabase', code:
 assert('Unmatched error generic message', r14.message === 'Authentication failed. Please try again.', r14.message);
 assert('Unmatched error log present', typeof r14.log === 'string');
 
+// Test 15: Auth client bootstrap unavailable message
+const r15 = classifyAuthError(new Error('Sign in service is unavailable. Please try again later.'));
+assert(
+  'Auth client unavailable message',
+  r15.message === 'Authentication service is temporarily unavailable. Please refresh the page and try again.',
+  r15.message
+);
+
+// Test 16: Disabled email provider or 401 config error
+const r16 = classifyAuthError({ message: 'Email logins are disabled', code: 'email_provider_disabled', status: 422 });
+assert(
+  'Email provider disabled message',
+  r16.message === 'Sign-in configuration is unavailable or disabled. Please refresh the page or contact support.',
+  r16.message
+);
+
 console.log(`\n${failed === 0 ? 'All tests passed!' : failed + ' test(s) failed'}.`);
 process.exitCode = failed > 0 ? 1 : 0;

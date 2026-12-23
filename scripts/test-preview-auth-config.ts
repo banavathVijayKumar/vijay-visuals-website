@@ -486,5 +486,50 @@ test('build-time Pages branch guard treats release branch as Production and isol
   assert.equal(isPreviewPagesBuildBranch('', 'preview/vijay-visuals-p0-safe-20261126'), false);
 });
 
+test('dedicated Production deployment hash alias uses Production Supabase while Preview alias stays isolated', async () => {
+  const productionEnv = {
+    CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+    SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
+  };
+  const hashAliasReq = new Request('https://10a40c63.vijay-visuals-site.pages.dev/api/auth/config');
+  const resolvedProdHash = resolveSupabaseBootstrap(productionEnv, hashAliasReq);
+  assert.equal(resolvedProdHash.url, 'https://glfeuwzaaazeqcbcsckm.supabase.co');
+  assert.equal(resolvedProdHash.usedPreviewFallback, false);
+
+  const authResp = await authConfigGet({
+    request: hashAliasReq,
+    env: productionEnv,
+  } as never);
+  const authJson = (await authResp.json()) as {
+    configured?: boolean;
+    environment?: string;
+    supabaseUrl?: string;
+    supabaseAnonKey?: string;
+  };
+  assert.equal(authResp.status, 200);
+  assert.equal(authJson.configured, true);
+  assert.equal(authJson.environment, 'production');
+  assert.equal(authJson.supabaseUrl, 'https://glfeuwzaaazeqcbcsckm.supabase.co');
+
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(
+      { url: '', anonKey: '' },
+      { url: authJson.supabaseUrl || '', anonKey: authJson.supabaseAnonKey || '' },
+      '10a40c63.vijay-visuals-site.pages.dev',
+      authJson.environment
+    ),
+    {
+      url: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+      anonKey: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
+    }
+  );
+
+  // Stable Preview alias remains strictly pinned to Preview even if release branch env leaks.
+  const previewLeak = resolveSupabaseBootstrap(productionEnv, previewRequest('/api/auth/config'));
+  assert.equal(previewLeak.url, VERIFIED_PREVIEW_SUPABASE_URL);
+  assert.equal(previewLeak.usedPreviewFallback, true);
+});
+
 await Promise.all(pending);
 console.log(`PASS preview auth config regression tests: ${passed}/20`);

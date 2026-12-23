@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { PagesContext, handleOptions, jsonResponse } from '../_shared';
-import { isStalePreviewSupabaseUrl, resolveSupabaseBootstrap, withResolvedSupabaseEnv } from '../_previewSupabase';
+import { isStalePreviewSupabaseUrl, isVerifiedPreviewSupabaseUrl, resolveSupabaseBootstrap, withResolvedSupabaseEnv } from '../_previewSupabase';
 import { getSupabaseAdminConfig, probeSupabaseAdminClient } from './_supabaseAdmin';
 
 const PLACEHOLDER_URLS = new Set(['https://your-project.supabase.co', 'https://your_project_ref.supabase.co']);
@@ -65,6 +65,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     isValidSupabaseUrl(supabaseUrl) &&
     isValidAnonKey(supabaseAnonKey) &&
     !isStalePreviewSupabaseUrl(supabaseUrl);
+  const environment = bootstrap.usedPreviewFallback || isStalePreviewSupabaseUrl(supabaseUrl) || isVerifiedPreviewSupabaseUrl(supabaseUrl)
+    ? 'preview'
+    : 'production';
   // Boolean-only server diagnostics. The service-role/secret key value is never
   // returned to the browser or written to logs. The probe only lists one user
   // and proves that the configured admin credential belongs to this project.
@@ -80,12 +83,14 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     configured
       ? {
           configured: true,
+          environment,
           supabaseUrl,
           supabaseAnonKey,
           ...adminDiagnostics,
         }
       : {
           configured: false,
+          environment,
           supabaseUrl: '',
           supabaseAnonKey: '',
           ...adminDiagnostics,

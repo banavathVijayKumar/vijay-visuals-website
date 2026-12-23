@@ -13,13 +13,13 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
   const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
-  const { supabaseUser, profile, isPlatformOwner, loading, handleSupabaseAuthSuccess } = useAuth();
+  const { supabaseUser, profile, isPlatformOwner, loading, authError, handleSupabaseAuthSuccess } = useAuth();
   const [signedInRole, setSignedInRole] = useState<string | null>(null);
 
   // After login, wait for auth to settle and navigate to correct dashboard
   useEffect(() => {
     if (loading || authOpen) return;
-    if (!supabaseUser && !profile && !signedInRole) return;
+    if (!supabaseUser && !profile) return;
     if (isPlatformOwner || signedInRole === 'platform_owner') {
       onNavigate('owner-dashboard');
     } else {
@@ -51,13 +51,18 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
         </div>
 
         <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sm:p-8 shadow-[0_0_30px_rgba(212,175,55,0.15)]">
+          {authError && (
+            <div className="mb-4 rounded-lg border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-200">
+              {authError}
+            </div>
+          )}
           <AuthModal
             isOpen={authOpen}
             initialMode={authMode}
             onClose={() => setAuthOpen(false)}
             onSuccess={async (sbUser) => {
-              setSignedInRole(sbUser.role);
-              await handleSupabaseAuthSuccess(sbUser);
+              const outcome = await handleSupabaseAuthSuccess(sbUser);
+              setSignedInRole(outcome.isPlatformOwner ? 'platform_owner' : sbUser.role);
               setAuthOpen(false);
             }}
           />

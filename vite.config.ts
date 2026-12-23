@@ -83,9 +83,10 @@ export default defineConfig(({mode}) => {
           ],
         },
         workbox: {
-          // Wait for an explicit user-approved reload instead of taking over mid-session.
-          skipWaiting: false,
+          // Activate updated auth/app bundles immediately instead of pinning stale SW code.
+          skipWaiting: true,
           clientsClaim: true,
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
           // Only the platform start page gets an offline shell. Tenant, auth,

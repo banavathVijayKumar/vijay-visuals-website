@@ -22,6 +22,17 @@ export const PRODUCTION_PAGES_BRANCHES = new Set([
   'release/vijay-visuals-37-template-20261205',
 ]);
 
+/** Dedicated Production deployment branches (never Preview). */
+export const DEDICATED_PRODUCTION_PAGES_BRANCHES = new Set([
+  'main',
+  'release/vijay-visuals-37-template-20261205',
+]);
+
+export function isDedicatedProductionPagesBranch(pagesBranch: unknown): boolean {
+  const branch = String(pagesBranch || '').trim();
+  return branch.length > 0 && DEDICATED_PRODUCTION_PAGES_BRANCHES.has(branch);
+}
+
 export function isPreviewPagesBuildBranch(cfPages: unknown, pagesBranch: unknown): boolean {
   const branch = String(pagesBranch || '').trim();
   return String(cfPages || '').trim() === '1' && branch.length > 0 && !PRODUCTION_PAGES_BRANCHES.has(branch);
@@ -84,9 +95,21 @@ export interface PublicSupabaseConfig {
 export function resolveBrowserSupabaseBootstrap(
   buildConfig: PublicSupabaseConfig,
   runtimeConfig: PublicSupabaseConfig,
-  hostname: unknown
+  hostname: unknown,
+  runtimeEnvironment?: unknown
 ): PublicSupabaseConfig {
+  if (isStablePreviewHost(hostname)) {
+    if (!isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
+      return { url: '', anonKey: '' };
+    }
+    return runtimeConfig;
+  }
+
   if (isPreviewPagesHost(hostname)) {
+    const hasRuntime = Boolean(String(runtimeConfig.url || '').trim() && String(runtimeConfig.anonKey || '').trim());
+    if (runtimeEnvironment === 'production' && hasRuntime && !isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
+      return runtimeConfig;
+    }
     if (!isVerifiedPreviewSupabaseUrl(runtimeConfig.url)) {
       return { url: '', anonKey: '' };
     }

@@ -203,10 +203,12 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!res.ok || !contentType.includes('application/json')) {
+        console.warn('[SupabaseInit] /api/auth/config unavailable:', res.status);
         return null;
       }
       const data = (await res.json()) as {
         configured?: boolean;
+        environment?: string;
         supabaseUrl?: string;
         supabaseAnonKey?: string;
       };
@@ -217,7 +219,8 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
       const effectiveConfig = resolveBrowserSupabaseBootstrap(
         { url: buildSupabaseUrl, anonKey: buildSupabaseAnonKey },
         runtimeConfig,
-        browserHostname
+        browserHostname,
+        data?.environment
       );
       if (
         data?.configured &&
@@ -227,8 +230,13 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
         isSupabaseConfigured = true;
         return supabase;
       }
+      console.warn(
+        '[SupabaseInit] Supabase client config rejected or incomplete:',
+        data?.configured ? 'bootstrap_mismatch' : 'not_configured'
+      );
       return null;
-    } catch {
+    } catch (err) {
+      console.warn('[SupabaseInit] Failed to initialize Supabase client:', err instanceof Error ? err.name : 'unknown');
       return null;
     } finally {
       if (!supabase) {
