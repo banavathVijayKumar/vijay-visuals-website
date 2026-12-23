@@ -31,7 +31,15 @@ export interface RazorpayPreviewStatus {
 }
 
 export function envValue(env: CloudflareEnv, key: string): string {
-  return String((env as unknown as Record<string, unknown> | undefined)?.[key] ?? '').trim();
+  let value = String((env as unknown as Record<string, unknown> | undefined)?.[key] ?? '').trim();
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
 }
 
 /** Returns true only for the authorized Preview branch/host. Production always fails closed. */
@@ -66,14 +74,11 @@ export function isRazorpayPreviewRequest(env: CloudflareEnv, request: Request): 
 export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean {
   if (isRazorpayPreviewRequest(env, request)) return true;
   if (isRazorpayProductionRequest(env, request)) {
-    const allowTestOnProduction = String(envValue(env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
-    const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
-    if (trueValues.has(allowTestOnProduction)) {
-      return true;
-    }
     return true;
   }
-  // Allow Preview branch on Production host when explicitly authorized for Test Mode
+  // A Preview-tagged request replayed against the Production hostname must not
+  // be treated as a Razorpay request, even if a legacy override variable is
+  // supplied. Test Mode is never authorized on the Production host.
   const branch = envValue(env, 'CF_PAGES_BRANCH');
   let hostname = '';
   try {
@@ -82,11 +87,7 @@ export function isRazorpayRequest(env: CloudflareEnv, request: Request): boolean
     return false;
   }
   if (branch === RAZORPAY_PREVIEW_BRANCH && hostname === PRODUCTION_HOST) {
-    const allowTestOnProduction = String(envValue(env, 'RAZORPAY_ALLOW_TEST_ON_PRODUCTION')).toLowerCase();
-    const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
-    if (trueValues.has(allowTestOnProduction)) {
-      return true;
-    }
+    return false;
   }
   return false;
 }
@@ -490,6 +491,8 @@ export interface RazorpayAuthVerificationResult {
   httpStatus: number | null;
   mode: RazorpayPreviewMode;
   testMode: boolean;
+  /** True only when Production Live Mode is fully unlocked and checkout-ready. */
+  liveCheckoutReady?: boolean;
   keyIdPrefix: string;
   keyIdMetadata: RazorpayKeyIdDiagnosticMetadata;
   secretMetadata: RazorpaySecretDiagnosticMetadata;
@@ -708,5 +711,204 @@ export async function verifyRazorpayPreviewAuth(
         checkedAt,
       },
     };
+  }
+}
+
+/**
+ * Owner-only read-only Razorpay credential verification with strict
+ * Preview/Production host isolation. Preview accepts only rzp_test_ keys;
+ * Production accepts only rzp_live_ keys. A live key in Preview and a test key
+ * in Production are rejected before any upstream call. Live Mode remains
+ * locked unless the webhook secret and all three readiness flags are present,
+ * but credential authentication itself is still reported as PASS.
+ */
+export async function verifyRazorpayAuth(
+  env: CloudflareEnv,
+  request: Request
+): Promise<{ httpCode: number; result: RazorpayAuthVerificationResult }> {
+  const isProduction = isRazorpayProductionRequest(env, request);
+  const keyId = envValue(env, 'RAZORPAY_KEY_ID');
+  const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');
+  const webhookSecret = envValue(env, 'RAZORPAY_WEBHOOK_SECRET');
+  const { keyIdMetadata, secretMetadata } = buildRazorpayCredentialMetadata(env);
+  const checkedAt = new Date().toISOString();
+  const trueValues = new Set(['1', 'true', 'yes', 'approved', 'verified']);
+
+  const fail = (
+    httpCode: number,
+    result: Partial<RazorpayAuthVerificationResult> & Pick<RazorpayAuthVerificationResult, 'code' | 'message'>
+  ): { httpCode: number; result: RazorpayAuthVerificationResult } => ({
+    httpCode,
+    result: {
+      status: 'FAIL',
+      authenticated: false,
+      httpStatus: null,
+      mode: 'unconfigured',
+      testMode: false,
+      keyIdPrefix: '',
+      keyIdMetadata,
+      secretMetadata,
+      checkedAt,
+      ...result,
+    },
+  });
+
+  if (!keyId || !keySecret) {
+    return fail(503, {
+      mode: 'unconfigured',
+      code: 'razorpay_credentials_missing',
+      message: 'RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured.',
+    });
+  }
+
+  if (isProduction) {
+    if (keyId.startsWith('rzp_test_')) {
+      return fail(410, {
+        mode: 'test',
+        testMode: true,
+        keyIdPrefix: 'rzp_test_',
+        code: 'test_key_blocked_in_production',
+        message: 'Test Mode keys are blocked in Production. Live Mode requires rzp_live_ keys.',
+      });
+    }
+    if (!keyId.startsWith('rzp_live_')) {
+      return fail(503, {
+        mode: 'invalid_key',
+        code: 'invalid_key',
+        message: 'RAZORPAY_KEY_ID must start with rzp_live_ in Production.',
+      });
+    }
+
+    const refundApproved = trueValues.has(String(envValue(env, 'PAYMENT_REFUND_POLICY_APPROVED')).toLowerCase());
+    const testVerified = trueValues.has(String(envValue(env, 'RAZORPAY_TEST_MODE_VERIFIED')).toLowerCase());
+    const liveAuthorized = trueValues.has(String(envValue(env, 'RAZORPAY_LIVE_PAYMENT_AUTHORIZED')).toLowerCase());
+    const liveCheckoutReady = Boolean(
+      webhookSecret && refundApproved && testVerified && liveAuthorized
+    );
+
+    try {
+      const response = await fetch('https://api.razorpay.com/v1/orders?count=1', {
+        method: 'GET',
+        headers: {
+          Authorization: buildRazorpayBasicAuthHeader(env),
+          Accept: 'application/json',
+        },
+      });
+      if (response.ok) {
+        return {
+          httpCode: 200,
+          result: {
+            status: 'PASS',
+            authenticated: true,
+            httpStatus: response.status,
+            mode: liveCheckoutReady ? 'live' : 'live_locked',
+            testMode: false,
+            liveCheckoutReady,
+            keyIdPrefix: 'rzp_live_',
+            keyIdMetadata,
+            secretMetadata,
+            code: 'razorpay_live_auth_verified',
+            message: liveCheckoutReady
+              ? 'Razorpay Live credentials authenticated and Live Mode is checkout-ready.'
+              : 'Razorpay Live credentials authenticated; Live Mode remains locked until all readiness flags and the webhook secret are present.',
+            checkedAt,
+          },
+        };
+      }
+      if (response.status === 401) {
+        return fail(502, {
+          mode: liveCheckoutReady ? 'live' : 'live_locked',
+          keyIdPrefix: 'rzp_live_',
+          httpStatus: 401,
+          code: 'razorpay_gateway_auth_failed',
+          message: 'Razorpay gateway rejected the Live API credentials (upstream HTTP 401).',
+        });
+      }
+      return fail(502, {
+        mode: liveCheckoutReady ? 'live' : 'live_locked',
+        keyIdPrefix: 'rzp_live_',
+        httpStatus: response.status,
+        code: 'razorpay_gateway_error',
+        message: `Razorpay Live API verification failed (upstream HTTP ${response.status}).`,
+      });
+    } catch {
+      return fail(502, {
+        mode: liveCheckoutReady ? 'live' : 'live_locked',
+        keyIdPrefix: 'rzp_live_',
+        code: 'razorpay_network_error',
+        message: 'Unable to reach Razorpay API from Production.',
+      });
+    }
+  }
+
+  if (keyId.startsWith('rzp_live_')) {
+    return fail(403, {
+      mode: 'live_locked',
+      keyIdPrefix: 'rzp_live_',
+      code: 'live_key_blocked_in_preview',
+      message: 'Live Razorpay keys are blocked in Preview. Only rzp_test_ keys are allowed.',
+    });
+  }
+  if (!keyId.startsWith('rzp_test_')) {
+    return fail(503, {
+      mode: 'invalid_key',
+      code: 'invalid_key',
+      message: 'RAZORPAY_KEY_ID must start with rzp_test_ in Preview.',
+    });
+  }
+
+  try {
+    const response = await fetch('https://api.razorpay.com/v1/orders?count=1', {
+      method: 'GET',
+      headers: {
+        Authorization: buildRazorpayBasicAuthHeader(env),
+        Accept: 'application/json',
+      },
+    });
+    if (response.ok) {
+      return {
+        httpCode: 200,
+        result: {
+          status: 'PASS',
+          authenticated: true,
+          httpStatus: response.status,
+          mode: 'test',
+          testMode: true,
+          liveCheckoutReady: false,
+          keyIdPrefix: 'rzp_test_',
+          keyIdMetadata,
+          secretMetadata,
+          code: 'razorpay_test_auth_verified',
+          message: 'Razorpay Test Mode server API credentials authenticated cleanly (read-only check).',
+          checkedAt,
+        },
+      };
+    }
+    if (response.status === 401) {
+      return fail(502, {
+        mode: 'test',
+        testMode: true,
+        keyIdPrefix: 'rzp_test_',
+        httpStatus: 401,
+        code: 'razorpay_gateway_auth_failed',
+        message: 'Razorpay gateway rejected the Preview Test API credentials (upstream HTTP 401).',
+      });
+    }
+    return fail(502, {
+      mode: 'test',
+      testMode: true,
+      keyIdPrefix: 'rzp_test_',
+      httpStatus: response.status,
+      code: 'razorpay_gateway_error',
+      message: `Razorpay Test API verification failed (upstream HTTP ${response.status}).`,
+    });
+  } catch {
+    return fail(502, {
+      mode: 'test',
+      testMode: true,
+      keyIdPrefix: 'rzp_test_',
+      code: 'razorpay_network_error',
+      message: 'Unable to reach Razorpay API from Preview.',
+    });
   }
 }

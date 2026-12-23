@@ -172,6 +172,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           </a>
 
           <a
+            href="/#hosting"
+            onClick={(event) => handleSectionClick(event, 'hosting')}
+            className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+          >
+            Hosting
+          </a>
+
+          <a
             href="/#services"
             onClick={(event) => handleSectionClick(event, 'services')}
             className="inline-flex min-h-11 items-center px-3 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
@@ -431,6 +439,13 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
               className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-xs font-medium text-[#C4C4D4] bg-[#111522] border border-[#222A3D]"
             >
               Packages
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('hosting')}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3.5 text-xs font-medium text-[#C4C4D4] bg-[#111522] border border-[#222A3D]"
+            >
+              Hosting
             </button>
             {profile ? (
               <button

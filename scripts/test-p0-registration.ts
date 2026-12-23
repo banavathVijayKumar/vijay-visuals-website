@@ -32,6 +32,10 @@ const env = {
   VITE_SUPABASE_URL: 'https://synthetic-preview.supabase.co',
   VITE_SUPABASE_ANON_KEY: 'synthetic-anon-key-for-offline-tests',
   SUPABASE_SERVICE_ROLE_KEY: SYNTHETIC_KEY,
+  // Server-side callers without an inbound Request still have the platform
+  // branch; Production branch + non-Preview URL is Production context.
+  CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+  APP_BASE_URL: 'https://vijay-visuals-site.pages.dev',
 } as any;
 
 const input = {
@@ -426,9 +430,14 @@ try {
   configPayload = JSON.parse(configBody);
 } catch {}
 check(
-  'P0-1 browser config exposes only boolean admin diagnostics',
-  configPayload.hasServerAdminCredential === true &&
-    configPayload.serverAdminKeyFormat === 'secret_text' &&
+  'P0-1 browser config is public-only (no admin diagnostics/service-role leak)',
+  !('hasServerAdminCredential' in configPayload) &&
+    !('serverAdminKeyFormat' in configPayload) &&
+    !('serverAdminProjectMatches' in configPayload) &&
+    configPayload.configured === true &&
+    configPayload.mode === 'production' &&
+    typeof configPayload.supabaseUrl === 'string' &&
+    typeof configPayload.supabaseAnonKey === 'string' &&
     !configBody.includes(SYNTHETIC_KEY) &&
     !configBody.includes('SUPABASE_SERVICE_ROLE_KEY')
 );

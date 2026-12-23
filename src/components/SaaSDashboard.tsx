@@ -688,7 +688,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
                     <p className="text-sm font-semibold text-white">{moduleLabels[code] || code}</p>
                     <div className="flex flex-wrap gap-1.5">
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] ${
-                        accessState === 'paid-active' || accessState === 'trial-enabled'
+                        accessState === 'paid-active' || accessState === 'trial-enabled' || accessState === 'free-active'
                           ? 'text-[#34d399] border-[#065f46]/50'
                           : accessState === 'trial-disabled'
                             ? 'text-[#ECC86A] border-[#D4AF37]/40'
@@ -697,6 +697,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
                         {accessState === 'paid-active' ? (t.saasEntitledPaid || 'Paid active')
                           : accessState === 'trial-enabled' ? (t.saasEntitledTrial || 'Trial enabled')
                           : accessState === 'trial-disabled' ? (t.saasTrialEligible || 'Trial eligible')
+                          : accessState === 'free-active' ? (t.saasFree || 'FREE')
                             : (t.saasNotEntitled || 'Not entitled')}
                       </span>
                       {canEnable && (
@@ -715,6 +716,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
                     {accessState === 'paid-active' ? 'Active paid subscription for this module.'
                     : accessState === 'trial-enabled' ? 'Trial entitled — module is enabled.'
                     : accessState === 'trial-disabled' ? 'Trial entitled — enable to use this module.'
+                    : accessState === 'free-active' ? 'FREE core module — enable to use, no payment required.'
                     : 'No active trial or paid subscription.'}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
@@ -723,7 +725,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
                       value={cycle}
                       onChange={(e) => setCycleByModule((prev) => ({ ...prev, [code]: e.target.value === 'yearly' ? 'yearly' : 'monthly' }))}
                       className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-xs text-white"
-                      disabled={accessState === 'not-entitled'}
+                      disabled={accessState === 'not-entitled' || accessState === 'free-active'}
                     >
                       <option value="monthly">{t.saasBillingMonthly || 'Monthly'}</option>
                       <option value="yearly">{t.saasBillingYearly || 'Yearly'}</option>
@@ -735,7 +737,7 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
                         <button
                           key={action}
                           type="button"
-                          disabled={Boolean(checkoutBusy) || accessState === 'not-entitled' || accessState === 'trial-disabled'}
+                          disabled={Boolean(checkoutBusy) || accessState === 'not-entitled' || accessState === 'trial-disabled' || accessState === 'free-active'}
                           onClick={() => startCheckout(code, action)}
                           className="rounded border border-[#D4AF37]/40 bg-[#1D1A10] px-3 py-1.5 text-xs font-medium text-[#ECC86A] hover:border-[#D4AF37] disabled:opacity-50"
                         >

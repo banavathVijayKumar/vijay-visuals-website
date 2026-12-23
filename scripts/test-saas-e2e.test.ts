@@ -69,6 +69,15 @@ import {
   onRequestGet as tenantProvisioningGet,
 } from '../functions/api/saas/tenant-provisioning';
 
+function shiftIsoDate(iso: string, days: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function istTodayIso(): string {
+  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -482,6 +491,35 @@ describe('SaaS E2E — V-Card CRUD + Tenant Isolation', () => {
 
     // List endpoint requires trailing slash to avoid ID parsing
     const res = await callHandler(vcardsGet, 'GET', 'https://test/api/saas/vcards/', null, 'valid-token', ownerId);
+    assert.strictEqual(res.status, 200);
+    const body = await jsonBody(res);
+    assert.ok(Array.isArray(body.vcards));
+    for (const vc of body.vcards) {
+      assert.strictEqual(vc.tenantId, 1);
+    }
+    assert.ok(body.vcards.some((vc: any) => vc.businessName === 'Tenant 1 Card'));
+    assert.ok(!body.vcards.some((vc: any) => vc.businessName === 'Tenant 2 Card'));
+  });
+
+  it('List vCards with no trailing slash (regression: id parsed as list segment)', async () => {
+    await callHandler(
+      vcardsPost,
+      'POST',
+      'https://test/api/saas/vcards',
+      { businessName: 'Tenant 1 Card', firstName: 'A', lastName: 'B', email: 'a@b.com', phone: '123' },
+      'valid-token',
+      ownerId
+    );
+    await callHandler(
+      vcardsPost,
+      'POST',
+      'https://test/api/saas/vcards',
+      { businessName: 'Tenant 2 Card', firstName: 'C', lastName: 'D', email: 'c@d.com', phone: '456' },
+      'valid-token',
+      otherOwnerId
+    );
+
+    const res = await callHandler(vcardsGet, 'GET', 'https://test/api/saas/vcards', null, 'valid-token', ownerId);
     assert.strictEqual(res.status, 200);
     const body = await jsonBody(res);
     assert.ok(Array.isArray(body.vcards));
@@ -1138,7 +1176,7 @@ describe('SaaS E2E — Demo Booking Validation + Admin Auth', () => {
         currentProfession: 'Engineer',
         startingBudget: '$50k-100k',
         productInterests: ['vcard', 'qr-loyalty'],
-        preferredDate: '2026-12-20',
+        preferredDate: shiftIsoDate(istTodayIso(), 2),
         preferredTime: '14:00',
         consentGiven: true,
       },
@@ -1173,7 +1211,7 @@ describe('SaaS E2E — Demo Booking Validation + Admin Auth', () => {
         phoneNumber: '+1234567890',
         emailAddress: 'jane@example.com',
         productInterests: ['vcard'],
-        preferredDate: '2026-12-20',
+        preferredDate: shiftIsoDate(istTodayIso(), 2),
         preferredTime: '14:00',
         consentGiven: false,
       },
@@ -1192,7 +1230,7 @@ describe('SaaS E2E — Demo Booking Validation + Admin Auth', () => {
         phoneNumber: '+1234567890',
         emailAddress: 'dup@example.com',
         productInterests: ['vcard'],
-        preferredDate: '2026-12-20',
+        preferredDate: shiftIsoDate(istTodayIso(), 2),
         preferredTime: '14:00',
         consentGiven: true,
       },
@@ -1207,7 +1245,7 @@ describe('SaaS E2E — Demo Booking Validation + Admin Auth', () => {
         phoneNumber: '+1234567890',
         emailAddress: 'dup@example.com',
         productInterests: ['loyalty'],
-        preferredDate: '2026-12-21',
+        preferredDate: shiftIsoDate(istTodayIso(), 3),
         preferredTime: '15:00',
         consentGiven: true,
       },
@@ -1231,7 +1269,7 @@ describe('SaaS E2E — Demo Booking Validation + Admin Auth', () => {
         phoneNumber: '+1234567890',
         emailAddress: 'admin@example.com',
         productInterests: ['website-builder'],
-        preferredDate: '2026-12-20',
+        preferredDate: shiftIsoDate(istTodayIso(), 2),
         preferredTime: '14:00',
         consentGiven: true,
       },
@@ -1306,5 +1344,127 @@ describe('SaaS E2E — Unauthenticated Access Returns 401', () => {
   it('POST /api/saas/tenant-modules returns 401', async () => {
     const res = await callHandlerUnauthenticated(tenantModulesPost, 'POST', 'https://test/api/saas/tenant-modules', {});
     assert.strictEqual(res.status, 401);
+  });
+});
+
+let demoDatePayloadCounter = 0;
+function demoDatePayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  demoDatePayloadCounter += 1;
+  return {
+    fullName: 'Date Validation User',
+    phoneNumber: '+919876543210',
+    emailAddress: `demo-date-${Date.now()}-${demoDatePayloadCounter}@example.com`,
+    currentProfession: 'Engineer',
+    startingBudget: '$50k',
+    productInterests: ['vcard'],
+    preferredDate: shiftIsoDate(istTodayIso(), 1),
+    preferredTime: '14:00',
+    consentGiven: true,
+    ...overrides,
+  };
+}
+
+describe('SaaS E2E — Demo Booking server date/time validation', () => {
+  const url = 'https://test/api/saas/demo-bookings';
+
+  it('accepts a valid future IST date and time', async () => {
+    const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({
+      preferredDate: shiftIsoDate(istTodayIso(), 1),
+      preferredTime: '14:00',
+    }), null);
+    assert.strictEqual(res.status, 201);
+    const body = await jsonBody(res);
+    assert.strictEqual(body.preferredDate, shiftIsoDate(istTodayIso(), 1));
+    assert.strictEqual(body.preferredTime, '14:00');
+  });
+
+  it('accepts today IST date and time', async () => {
+    const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({
+      preferredDate: istTodayIso(),
+      preferredTime: '09:00',
+    }), null);
+    assert.strictEqual(res.status, 201);
+  });
+
+  it('rejects a past IST date', async () => {
+    const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({
+      preferredDate: shiftIsoDate(istTodayIso(), -1),
+      preferredTime: '14:00',
+    }), null);
+    assert.strictEqual(res.status, 400);
+    assert.match((await jsonBody(res)).error, /past/i);
+  });
+
+  it('rejects impossible calendar dates', async () => {
+    for (const preferredDate of ['2026-02-30', '2026-13-01', '2026-04-31', '2026-2-1']) {
+      const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredDate }), null);
+      assert.strictEqual(res.status, 400, `expected 400 for ${preferredDate}`);
+      assert.match((await jsonBody(res)).error, /valid preferred date/i);
+    }
+  });
+
+  it('rejects empty date and time with field-specific errors', async () => {
+    const emptyDate = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredDate: '' }), null);
+    assert.strictEqual(emptyDate.status, 400);
+    assert.match((await jsonBody(emptyDate)).error, /select a preferred date/i);
+
+    const emptyTime = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredTime: '' }), null);
+    assert.strictEqual(emptyTime.status, 400);
+    assert.match((await jsonBody(emptyTime)).error, /select a preferred time/i);
+  });
+
+  it('rejects invalid time formats', async () => {
+    for (const preferredTime of ['24:00', '12:60', '9:00', '10:00 AM']) {
+      const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredTime }), null);
+      assert.strictEqual(res.status, 400, `expected 400 for ${preferredTime}`);
+      assert.match((await jsonBody(res)).error, /valid preferred time/i);
+    }
+  });
+
+  it('rejects seconds/AM-PM time formats', async () => {
+    for (const preferredTime of ['12:00:00', '9pm', 'ab:cd']) {
+      const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredTime }), null);
+      assert.strictEqual(res.status, 400, `expected 400 for ${preferredTime}`);
+      assert.match((await jsonBody(res)).error, /valid preferred time/i);
+    }
+  });
+
+  it('accepts valid 24-hour time formats', async () => {
+    for (const preferredTime of ['00:00', '09:30', '23:59']) {
+      const res = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredTime }), null);
+      assert.strictEqual(res.status, 201, `expected 201 for ${preferredTime}`);
+    }
+  });
+
+  it('rejects malformed non-string date/time when client validation is bypassed', async () => {
+    const badDate = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredDate: {} as never }), null);
+    assert.strictEqual(badDate.status, 400);
+    assert.match((await jsonBody(badDate)).error, /YYYY-MM-DD string/i);
+
+    const badTime = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredTime: [] as never }), null);
+    assert.strictEqual(badTime.status, 400);
+    assert.match((await jsonBody(badTime)).error, /HH:mm string/i);
+
+    const numericDate = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredDate: 20260101 as never }), null);
+    assert.strictEqual(numericDate.status, 400);
+    assert.match((await jsonBody(numericDate)).error, /YYYY-MM-DD string/i);
+
+    const numericTime = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({ preferredTime: 1400 as never }), null);
+    assert.strictEqual(numericTime.status, 400);
+    assert.match((await jsonBody(numericTime)).error, /HH:mm string/i);
+  });
+
+  it('rejects ISO datetime strings instead of plain date/time', async () => {
+    const isoDate = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({
+      preferredDate: `${shiftIsoDate(istTodayIso(), 1)}T00:00:00Z`,
+    }), null);
+    assert.strictEqual(isoDate.status, 400);
+    assert.match((await jsonBody(isoDate)).error, /valid preferred date/i);
+
+    const isoTime = await callHandler(demoBookingsPost, 'POST', url, demoDatePayload({
+      preferredTime: '14:00:00',
+    }), null);
+    assert.strictEqual(isoTime.status, 400);
+    assert.match((await jsonBody(isoTime)).error, /valid preferred time/i);
   });
 });

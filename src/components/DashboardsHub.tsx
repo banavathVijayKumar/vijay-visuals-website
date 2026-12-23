@@ -670,8 +670,6 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
         setRoleTab((prev) => (prev === 'owner' ? 'customer' : prev));
       } else if (isOwnerOrSuperAdmin && !selectedTenantId && ownedTenants[0]) {
         setSelectedTenantId(ownedTenants[0].id);
-      } else if (ownerWorkspaceTenants[0] && !selectedTenantId) {
-        setSelectedTenantId(ownerWorkspaceTenants[0].id);
       }
     }
   }, [profile, ownedTenants, ownerWorkspaceTenants, deliveryEligible, selectedTenantId]);

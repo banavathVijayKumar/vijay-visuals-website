@@ -111,7 +111,7 @@ export function VCardPreview({ vcard }: { vcard: VCardData }) {
           </div>
           <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/20 text-sm font-bold" style={{ color: accent }}>
             {media ? (
-              <img src={media} alt="" className="h-full w-full object-cover" />
+              <img src={media} alt="" width={48} height={48} loading="lazy" decoding="async" className="h-full w-full object-cover" />
             ) : (
               (vcard.businessName || 'VV').slice(0, 2).toUpperCase()
             )}

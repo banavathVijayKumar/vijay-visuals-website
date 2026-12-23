@@ -8,6 +8,7 @@ import {
   PRODUCTION_PAGES_HOST,
   STABLE_PREVIEW_ORIGIN,
   VERIFIED_PREVIEW_SUPABASE_URL,
+  classifyPagesHost,
   isPreviewPagesBuildBranch,
   isPreviewPagesHost,
   isProductionPagesHost,
@@ -23,6 +24,7 @@ import {
   isStalePreviewSupabaseUrl,
   resolveSupabaseBootstrap,
 } from '../functions/api/_previewSupabase';
+import { getSupabaseAdminConfig } from '../functions/api/auth/_supabaseAdmin';
 import { onRequestGet as authConfigGet } from '../functions/api/auth/config';
 import {
   approvedOrigins,
@@ -44,6 +46,8 @@ const API_CONFIG_ENV = {
   SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
   VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
 };
+const PRODUCTION_URL = 'https://glfeuwzaaazeqcbcsckm.supabase.co';
+const PRODUCTION_ANON_KEY = 'sb_publishable_prod_key_1234567890';
 
 let passed = 0;
 const pending: Promise<void>[] = [];
@@ -114,15 +118,25 @@ test('server rejects stale Supabase URL and accepts verified project', () => {
   assert.equal(isVerifiedPreviewSupabaseUrl(BROKEN_ENV.VITE_SUPABASE_URL), false);
 });
 
-test('preview hosts are detected without relying on build-time config', () => {
+test('preview host detection and classification', () => {
   const stableHost = new URL(STABLE_PREVIEW_ORIGIN).hostname;
   assert.equal(isStablePreviewHost(stableHost), true);
   assert.equal(isPreviewPagesHost(stableHost), true);
   assert.equal(isPreviewPagesHost('preview-other-branch.pages.dev'), false);
+  // Host-only helper: arbitrary Pages hosts are not proof of Preview routing.
   assert.equal(isPreviewPagesHost('random123.vijay-visuals-site.pages.dev'), true);
   assert.equal(isPreviewPagesHost('example.com'), false);
   assert.equal(shouldUseRuntimeSupabaseConfig(stableHost), true);
   assert.equal(shouldUseRuntimeSupabaseConfig('example.com'), false);
+  assert.equal(classifyPagesHost('random123.vijay-visuals-site.pages.dev', 'master').mode, 'ambiguous');
+  assert.equal(
+    classifyPagesHost('random123.vijay-visuals-site.pages.dev', 'preview-saas-lifecycle-20261218n').mode,
+    'ambiguous'
+  );
+  assert.equal(
+    classifyPagesHost('preview-saas-lifecycle-20261218n.vijay-visuals-site.pages.dev', 'preview-saas-lifecycle-20261218n').mode,
+    'preview'
+  );
 });
 
 test('production apex host is detected separately from preview hosts', () => {
@@ -148,7 +162,8 @@ test('stale build-time values cannot override runtime config on Preview', () => 
     resolveBrowserSupabaseBootstrap(
       staleBuild,
       runtime,
-      new URL(STABLE_PREVIEW_ORIGIN).hostname
+      new URL(STABLE_PREVIEW_ORIGIN).hostname,
+      { mode: 'preview' }
     ),
     runtime
   );
@@ -167,7 +182,8 @@ test('wrong runtime project fails closed on Preview instead of using build confi
     resolveBrowserSupabaseBootstrap(
       build,
       wrongRuntime,
-      new URL(STABLE_PREVIEW_ORIGIN).hostname
+      new URL(STABLE_PREVIEW_ORIGIN).hostname,
+      { mode: 'preview' }
     ),
     { url: '', anonKey: '' }
   );
@@ -192,7 +208,9 @@ test('production apex host uses its runtime project and ignores baked preview va
     anonKey: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
   };
   assert.deepEqual(
-    resolveBrowserSupabaseBootstrap(bakedPreview, runtimeProduction, PRODUCTION_PAGES_HOST),
+    resolveBrowserSupabaseBootstrap(bakedPreview, runtimeProduction, PRODUCTION_PAGES_HOST, {
+      mode: 'production',
+    }),
     runtimeProduction
   );
 });
@@ -203,38 +221,236 @@ test('production apex host fails closed for preview or empty runtime config', ()
     anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
   };
   assert.deepEqual(
-    resolveBrowserSupabaseBootstrap(bakedPreview, bakedPreview, PRODUCTION_PAGES_HOST),
+    resolveBrowserSupabaseBootstrap(bakedPreview, bakedPreview, PRODUCTION_PAGES_HOST, {
+      mode: 'production',
+    }),
     { url: '', anonKey: '' }
   );
   assert.deepEqual(
     resolveBrowserSupabaseBootstrap(
       bakedPreview,
       { url: '', anonKey: '' },
-      PRODUCTION_PAGES_HOST
+      PRODUCTION_PAGES_HOST,
+      { mode: 'production' }
     ),
     { url: '', anonKey: '' }
   );
 });
 
-test('server resolver converts stale env to verified Preview project', () => {
-  const resolved = resolveSupabaseBootstrap(BROKEN_ENV);
-  assert.equal(resolved.url, VERIFIED_PREVIEW_SUPABASE_URL);
-  assert.equal(resolved.anonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
-  assert.equal(resolved.usedPreviewFallback, true);
-  assert.equal(isStalePreviewSupabaseUrl(resolved.url), false);
+test('browser uses runtime production config on a production hash host when the server says production', () => {
+  const bakedPreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  const runtimeProduction = {
+    url: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+    anonKey: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(bakedPreview, runtimeProduction, 'fc8c308d.vijay-visuals-site.pages.dev', {
+      mode: 'production',
+    }),
+    runtimeProduction
+  );
+});
+
+test('browser fails closed on a production hash host without an authoritative mode', () => {
+  const bakedPreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  const runtimePreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(bakedPreview, runtimePreview, 'fc8c308d.vijay-visuals-site.pages.dev', {
+      mode: 'ambiguous',
+    }),
+    { url: '', anonKey: '' }
+  );
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(bakedPreview, runtimePreview, 'fc8c308d.vijay-visuals-site.pages.dev'),
+    { url: '', anonKey: '' }
+  );
+});
+
+test('browser uses verified Preview on a preview hash host when the server says preview', () => {
+  const runtimePreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(
+      { url: 'https://wrong-project.supabase.co', anonKey: 'wrong-key' },
+      runtimePreview,
+      '0d5591d0.vijay-visuals-site.pages.dev',
+      { mode: 'preview' }
+    ),
+    runtimePreview
+  );
+});
+
+test('browser fails closed on preview mode when runtime is not the verified Preview project', () => {
+  const wrongRuntime = { url: 'https://wrong-project.supabase.co', anonKey: 'wrong-key' };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(
+      { url: 'https://wrong-project.supabase.co', anonKey: 'wrong-key' },
+      wrongRuntime,
+      '0d5591d0.vijay-visuals-site.pages.dev',
+      { mode: 'preview' }
+    ),
+    { url: '', anonKey: '' }
+  );
+});
+
+test('/api/auth/config serves production on a production hash host and fails closed on stale env', async () => {
+  const response = await authConfigGet({
+    request: new Request('https://fc8c308d.vijay-visuals-site.pages.dev/api/auth/config'),
+    env: {
+      ...BROKEN_ENV,
+      CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+    },
+  } as never);
+  const data = (await response.json()) as {
+    configured?: boolean;
+    mode?: string;
+    supabaseUrl?: string;
+  };
+  assert.equal(response.status, 200);
+  assert.equal(data.configured, false);
+  assert.equal(data.mode, 'production');
+  assert.equal(data.supabaseUrl, '');
+});
+
+test('/api/auth/config rejects a preview hash host when env credentials are Production', async () => {
+  const response = await authConfigGet({
+    request: new Request('https://0d5591d0.vijay-visuals-site.pages.dev/api/auth/config'),
+    env: {
+      ...API_CONFIG_ENV,
+      CF_PAGES_BRANCH: 'preview-saas-lifecycle-20261218n',
+      SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+      VITE_SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
+    },
+  } as never);
+  const data = (await response.json()) as {
+    configured?: boolean;
+    mode?: string;
+    supabaseUrl?: string;
+    supabaseAnonKey?: string;
+  };
+  assert.equal(response.status, 200);
+  assert.equal(data.configured, false);
+  assert.equal(data.mode, 'preview');
+  assert.equal(data.supabaseUrl, '');
+  assert.equal(data.supabaseAnonKey, '');
+});
+
+test('/api/auth/config is public-only: no admin diagnostics, safe mode/reason', async () => {
+  const response = await authConfigGet({
+    request: new Request('https://fc8c308d.vijay-visuals-site.pages.dev/api/auth/config'),
+    env: {
+      SUPABASE_URL: PRODUCTION_URL,
+      VITE_SUPABASE_URL: PRODUCTION_URL,
+      SUPABASE_ANON_KEY: PRODUCTION_ANON_KEY,
+      VITE_SUPABASE_ANON_KEY: PRODUCTION_ANON_KEY,
+      CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+      SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_only_key_1234567890',
+    },
+  } as never);
+  const body = await response.text();
+  const data = JSON.parse(body) as Record<string, unknown>;
+  assert.equal(response.status, 200);
+  assert.equal(data.configured, true);
+  assert.equal(data.mode, 'production');
+  assert.equal(data.supabaseUrl, PRODUCTION_URL);
+  assert.equal(data.supabaseAnonKey, PRODUCTION_ANON_KEY);
+  assert.equal('hasServerAdminCredential' in data, false);
+  assert.equal('serverAdminKeyFormat' in data, false);
+  assert.equal('serverAdminProjectMatches' in data, false);
+  assert.equal(body.includes('service_role'), false);
+  assert.equal(body.includes('sb_secret_'), false);
+});
+
+test('/api/auth/config fails closed on ambiguous host+branch', async () => {
+  const response = await authConfigGet({
+    request: new Request('https://unknown-preview.vijay-visuals-site.pages.dev/api/auth/config'),
+    env: {
+      ...API_CONFIG_ENV,
+      CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+    },
+  } as never);
+  const data = (await response.json()) as {
+    configured?: boolean;
+    mode?: string;
+    supabaseUrl?: string;
+    supabaseAnonKey?: string;
+  };
+  assert.equal(response.status, 200);
+  assert.equal(data.configured, false);
+  assert.equal(data.mode, 'ambiguous');
+  assert.equal(data.supabaseUrl, '');
+  assert.equal(data.supabaseAnonKey, '');
+});
+
+test('server admin config fails closed without host/branch/request context', () => {
+  const config = getSupabaseAdminConfig({
+    SUPABASE_URL: PRODUCTION_URL,
+    SUPABASE_ANON_KEY: PRODUCTION_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_only_key_1234567890',
+  } as never);
+  assert.equal(config, null);
+});
+
+test('browser buildMode preview cannot override a missing server mode on Pages', () => {
+  const bakedPreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  const runtimePreview = {
+    url: VERIFIED_PREVIEW_SUPABASE_URL,
+    anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(bakedPreview, runtimePreview, '0d5591d0.vijay-visuals-site.pages.dev', {
+      buildMode: 'preview',
+    }),
+    { url: '', anonKey: '' }
+  );
+});
+
+test('non-Pages buildMode remains a build-time fallback (local development)', () => {
+  const build = { url: 'https://customer-project.supabase.co', anonKey: 'customer-anon-key' };
+  assert.deepEqual(
+    resolveBrowserSupabaseBootstrap(build, { url: '', anonKey: '' }, 'example.com', {
+      buildMode: 'production',
+    }),
+    build
+  );
+});
+
+test('server resolver rejects stale Preview env on a Preview request (no silent fallback)', () => {
+  const resolved = resolveSupabaseBootstrap(BROKEN_ENV, previewRequest());
+  assert.equal(resolved.url, '');
+  assert.equal(resolved.anonKey, '');
+  assert.equal(resolved.usedPreviewFallback, false);
+  assert.equal(resolved.mode, 'preview');
+  assert.equal(resolved.reason, 'preview-credentials-missing-or-mismatched');
 });
 
 test('password reset uses the same bootstrap as /api/auth/config', () => {
-  const resolved = configuredSupabase(BROKEN_ENV);
-  assert.equal(resolved.url, VERIFIED_PREVIEW_SUPABASE_URL);
-  assert.equal(resolved.anonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
-  assert.deepEqual(configuredSupabase(API_CONFIG_ENV), {
+  assert.deepEqual(configuredSupabase(API_CONFIG_ENV, previewRequest()), {
     url: VERIFIED_PREVIEW_SUPABASE_URL,
     anonKey: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
   });
+  // A stale/mismatched Preview environment is rejected, not silently repaired.
+  assert.deepEqual(configuredSupabase(BROKEN_ENV, previewRequest()), {
+    url: '',
+    anonKey: '',
+  });
 });
 
-test('login config endpoint serves verified Preview project from stale env', async () => {
+test('login config endpoint rejects stale Preview env instead of falling back', async () => {
   const response = await authConfigGet({
     request: previewRequest('/api/auth/config'),
     env: BROKEN_ENV,
@@ -243,14 +459,16 @@ test('login config endpoint serves verified Preview project from stale env', asy
     configured?: boolean;
     supabaseUrl?: string;
     supabaseAnonKey?: string;
+    mode?: string;
   };
   assert.equal(response.status, 200);
-  assert.equal(data.configured, true);
-  assert.equal(data.supabaseUrl, VERIFIED_PREVIEW_SUPABASE_URL);
-  assert.equal(data.supabaseAnonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+  assert.equal(data.configured, false);
+  assert.equal(data.supabaseUrl, '');
+  assert.equal(data.supabaseAnonKey, '');
+  assert.equal(data.mode, 'preview');
 });
 
-test('server resolver overrides legacy mismatched Preview URL on Preview requests while preserving Production', async () => {
+test('server resolver rejects a mismatched Preview URL on Preview requests while preserving Production', async () => {
   const mismatchedPreviewEnv = {
     VITE_SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
     VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
@@ -260,9 +478,11 @@ test('server resolver overrides legacy mismatched Preview URL on Preview request
     mismatchedPreviewEnv,
     previewRequest('/api/auth/config')
   );
-  assert.equal(resolvedPreview.url, VERIFIED_PREVIEW_SUPABASE_URL);
-  assert.equal(resolvedPreview.anonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
-  assert.equal(resolvedPreview.usedPreviewFallback, true);
+  assert.equal(resolvedPreview.url, '');
+  assert.equal(resolvedPreview.anonKey, '');
+  assert.equal(resolvedPreview.usedPreviewFallback, false);
+  assert.equal(resolvedPreview.mode, 'preview');
+  assert.equal(resolvedPreview.reason, 'preview-credentials-missing-or-mismatched');
 
   const response = await authConfigGet({
     request: previewRequest('/api/auth/config'),
@@ -274,9 +494,9 @@ test('server resolver overrides legacy mismatched Preview URL on Preview request
     supabaseAnonKey?: string;
   };
   assert.equal(response.status, 200);
-  assert.equal(data.configured, true);
-  assert.equal(data.supabaseUrl, VERIFIED_PREVIEW_SUPABASE_URL);
-  assert.equal(data.supabaseAnonKey, VERIFIED_PREVIEW_SUPABASE_ANON_KEY);
+  assert.equal(data.configured, false);
+  assert.equal(data.supabaseUrl, '');
+  assert.equal(data.supabaseAnonKey, '');
 
   const productionEnv = {
     VITE_SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
@@ -344,6 +564,49 @@ test('non-Preview host remains env-driven when its origin is approved', () => {
 test('non-Preview host fails closed when request origin is unapproved', () => {
   const env = { [PASSWORD_RESET_ALLOWED_ORIGINS]: 'https://unapproved.example' };
   const request = new Request('https://vijay-visuals-site.pages.dev/');
+  assert.deepEqual(approvedOrigins(env, request), []);
+  assert.equal(serverApprovedCallbackUrl(env, request), '');
+});
+
+test('password reset accepts a production hash host when the production apex is approved', () => {
+  const env = {
+    [PASSWORD_RESET_ALLOWED_ORIGINS]: 'https://vijay-visuals-site.pages.dev',
+    CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+  };
+  const request = new Request('https://fc8c308d.vijay-visuals-site.pages.dev/api/auth/password/reset-request');
+  assert.deepEqual(approvedOrigins(env, request), ['https://fc8c308d.vijay-visuals-site.pages.dev']);
+  assert.equal(
+    serverApprovedCallbackUrl(env, request),
+    'https://fc8c308d.vijay-visuals-site.pages.dev/'
+  );
+});
+
+test('password reset fails closed for a production hash host without an approved apex', () => {
+  const env = {
+    [PASSWORD_RESET_ALLOWED_ORIGINS]: 'https://unapproved.example',
+    CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+  };
+  const request = new Request('https://fc8c308d.vijay-visuals-site.pages.dev/');
+  assert.deepEqual(approvedOrigins(env, request), []);
+  assert.equal(serverApprovedCallbackUrl(env, request), '');
+});
+
+test('password reset pins the stable origin for a preview hash host with its preview branch', () => {
+  const env = {
+    [PASSWORD_RESET_ALLOWED_ORIGINS]: 'https://evil.example',
+    CF_PAGES_BRANCH: 'preview-saas-lifecycle-20261218n',
+  };
+  const request = new Request('https://0d5591d0.vijay-visuals-site.pages.dev/');
+  assert.deepEqual(approvedOrigins(env, request), [STABLE_PREVIEW_ORIGIN]);
+  assert.equal(serverApprovedCallbackUrl(env, request), `${STABLE_PREVIEW_ORIGIN}/`);
+});
+
+test('password reset fails closed for an ambiguous host+branch combination', () => {
+  const env = {
+    [PASSWORD_RESET_ALLOWED_ORIGINS]: STABLE_PREVIEW_ORIGIN,
+    CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
+  };
+  const request = new Request('https://preview-other-branch.pages.dev/');
   assert.deepEqual(approvedOrigins(env, request), []);
   assert.equal(serverApprovedCallbackUrl(env, request), '');
 });
@@ -470,12 +733,16 @@ test('browser source excludes stale ref and server reset source uses shared reso
   assert.match(supabaseSource, /resolveBrowserSupabaseBootstrap\(/);
   assert.equal(resetSource.includes('env.SUPABASE_URL || env.VITE_SUPABASE_URL'), false);
   assert.match(resetSource, /resolveSupabaseBootstrap\(env/);
-  assert.match(resetSource, /isStablePreviewHost\(hostname\)/);
+  assert.match(resetSource, /classifyPagesHost\(hostname, branch\)/);
+  assert.equal(/isPreviewPagesHost\(hostname\)/.test(resetSource), false);
   assert.match(resetSource, /new URL\(request\.url\)\.hostname/);
   assert.equal(/body\?\.redirectTo|body\.redirectTo/.test(resetSource), false);
   assert.match(viteSource, /hasStaleBuildRef/);
   assert.match(viteSource, /VERIFIED_PREVIEW_SUPABASE_URL/);
   assert.match(viteSource, /isPreviewPagesBuildBranch/);
+  assert.match(viteSource, /VITE_SUPABASE_HOST_MODE/);
+  assert.match(sharedSource, /classifyPagesHost/);
+  assert.match(sharedSource, /isProductionPagesBranch/);
 });
 
 test('build-time Pages branch guard treats release branch as Production and isolates Preview branches', () => {
@@ -486,50 +753,5 @@ test('build-time Pages branch guard treats release branch as Production and isol
   assert.equal(isPreviewPagesBuildBranch('', 'preview/vijay-visuals-p0-safe-20261126'), false);
 });
 
-test('dedicated Production deployment hash alias uses Production Supabase while Preview alias stays isolated', async () => {
-  const productionEnv = {
-    CF_PAGES_BRANCH: 'release/vijay-visuals-37-template-20261205',
-    SUPABASE_URL: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
-    SUPABASE_ANON_KEY: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
-  };
-  const hashAliasReq = new Request('https://10a40c63.vijay-visuals-site.pages.dev/api/auth/config');
-  const resolvedProdHash = resolveSupabaseBootstrap(productionEnv, hashAliasReq);
-  assert.equal(resolvedProdHash.url, 'https://glfeuwzaaazeqcbcsckm.supabase.co');
-  assert.equal(resolvedProdHash.usedPreviewFallback, false);
-
-  const authResp = await authConfigGet({
-    request: hashAliasReq,
-    env: productionEnv,
-  } as never);
-  const authJson = (await authResp.json()) as {
-    configured?: boolean;
-    environment?: string;
-    supabaseUrl?: string;
-    supabaseAnonKey?: string;
-  };
-  assert.equal(authResp.status, 200);
-  assert.equal(authJson.configured, true);
-  assert.equal(authJson.environment, 'production');
-  assert.equal(authJson.supabaseUrl, 'https://glfeuwzaaazeqcbcsckm.supabase.co');
-
-  assert.deepEqual(
-    resolveBrowserSupabaseBootstrap(
-      { url: '', anonKey: '' },
-      { url: authJson.supabaseUrl || '', anonKey: authJson.supabaseAnonKey || '' },
-      '10a40c63.vijay-visuals-site.pages.dev',
-      authJson.environment
-    ),
-    {
-      url: 'https://glfeuwzaaazeqcbcsckm.supabase.co',
-      anonKey: 'sb_publishable_8Spk6bd_wOzD7BD-LRVZdw_wmvNhFU_',
-    }
-  );
-
-  // Stable Preview alias remains strictly pinned to Preview even if release branch env leaks.
-  const previewLeak = resolveSupabaseBootstrap(productionEnv, previewRequest('/api/auth/config'));
-  assert.equal(previewLeak.url, VERIFIED_PREVIEW_SUPABASE_URL);
-  assert.equal(previewLeak.usedPreviewFallback, true);
-});
-
 await Promise.all(pending);
-console.log(`PASS preview auth config regression tests: ${passed}/20`);
+console.log(`PASS preview auth config regression tests: ${passed}`);

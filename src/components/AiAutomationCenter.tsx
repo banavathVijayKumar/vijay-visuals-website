@@ -64,9 +64,6 @@ export const AiAutomationCenter: React.FC<AiAutomationCenterProps> = ({
   const [wfApproval, setWfApproval] = useState(true);
 
   useEffect(() => {
-    if (ownedTenants[0] && !selectedTenantId) {
-      setSelectedTenantId(ownedTenants[0].id);
-    }
   }, [ownedTenants, selectedTenantId]);
 
   const loadWorkspace = useCallback(async (tenantId: number) => {

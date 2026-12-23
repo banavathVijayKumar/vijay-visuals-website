@@ -6,8 +6,7 @@
 // ============================================================================
 
 import { PagesContext, handleOptions, jsonResponse } from '../_shared';
-import { isStalePreviewSupabaseUrl, isVerifiedPreviewSupabaseUrl, resolveSupabaseBootstrap, withResolvedSupabaseEnv } from '../_previewSupabase';
-import { getSupabaseAdminConfig, probeSupabaseAdminClient } from './_supabaseAdmin';
+import { isStalePreviewSupabaseUrl, resolveSupabaseBootstrap, withResolvedSupabaseEnv } from '../_previewSupabase';
 
 const PLACEHOLDER_URLS = new Set(['https://your-project.supabase.co', 'https://your_project_ref.supabase.co']);
 const PLACEHOLDER_KEYS = new Set(['your-anon-key', 'your_supabase_anon_key']);
@@ -65,36 +64,18 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     isValidSupabaseUrl(supabaseUrl) &&
     isValidAnonKey(supabaseAnonKey) &&
     !isStalePreviewSupabaseUrl(supabaseUrl);
-  const environment = bootstrap.usedPreviewFallback || isStalePreviewSupabaseUrl(supabaseUrl) || isVerifiedPreviewSupabaseUrl(supabaseUrl)
-    ? 'preview'
-    : 'production';
-  // Boolean-only server diagnostics. The service-role/secret key value is never
-  // returned to the browser or written to logs. The probe only lists one user
-  // and proves that the configured admin credential belongs to this project.
-  const admin = getSupabaseAdminConfig(runtimeEnv, request);
-  const adminProbe = admin ? await probeSupabaseAdminClient(runtimeEnv, { requestOrHost: request }) : null;
-  const adminDiagnostics = {
-    hasServerAdminCredential: Boolean(admin),
-    serverAdminKeyFormat: admin?.keyFormat || null,
-    serverAdminProjectMatches: adminProbe?.ok === true,
-  };
 
+  // Public-only response: browser credentials plus the server-classified mode
+  // and a safe reason. No admin/service-role diagnostics, key formats, or
+  // project-match probes are exposed to the browser.
   return jsonResponse(
-    configured
-      ? {
-          configured: true,
-          environment,
-          supabaseUrl,
-          supabaseAnonKey,
-          ...adminDiagnostics,
-        }
-      : {
-          configured: false,
-          environment,
-          supabaseUrl: '',
-          supabaseAnonKey: '',
-          ...adminDiagnostics,
-        },
+    {
+      configured,
+      supabaseUrl: configured ? supabaseUrl : '',
+      supabaseAnonKey: configured ? supabaseAnonKey : '',
+      mode: bootstrap.mode,
+      reason: bootstrap.reason,
+    },
     200,
     { 'Cache-Control': 'no-store' }
   );

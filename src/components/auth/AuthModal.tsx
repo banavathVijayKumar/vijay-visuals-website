@@ -10,11 +10,13 @@ import {
   remainingPasswordResetHourlyBlockSeconds,
   remainingResetCooldownSeconds,
   requestPasswordReset,
+  resolveResetRequestMode,
   savePasswordResetHourlyBlock,
   savePasswordResetRequestTimestamp,
   submitPasswordReset,
   verifyResetOtp,
   type PasswordRecoveryClient,
+  type ResetRequestDelivery,
 } from '../../lib/authRecovery';
 import { X, Lock, Mail, User, Phone, KeyRound, CheckCircle2, ShieldCheck, ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { VijayVisualsLogo } from '../VijayVisualsLogo';
@@ -337,6 +339,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         error?: string;
         cooldownSeconds?: number;
         remainingSeconds?: number;
+        delivery?: ResetRequestDelivery;
       };
 
       if (!res.ok || !data.ok) {
@@ -344,7 +347,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
+      if (resolveResetRequestMode(data.delivery) === 'forgot') {
+        setMode('forgot');
+        setInfo(
+          'If an account exists for this email, a recovery link has been sent. Open it from your email to continue.'
+        );
+        return;
+      }
+
       setResetOtpDigits(['', '', '', '', '', '']);
+      setResetToken(null);
       setResetOtpCooldown(data.cooldownSeconds || data.remainingSeconds || 60);
       setInfo('A fresh 6-digit reset code has been dispatched to your email.');
       resetOtpInputsRef.current[0]?.focus();
@@ -403,7 +415,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         const persistedAt = savePasswordResetRequestTimestamp(Date.now());
         setLastResetRequestAt(persistedAt);
         setResetCooldown(remainingResetCooldownSeconds(persistedAt));
-        setInfo(result.message);
+
+        const nextMode = resolveResetRequestMode(result.delivery);
+        if (nextMode === 'forgot') {
+          setInfo(
+            'If an account exists for this email, a recovery link has been sent. Open it from your email to continue.'
+          );
+          return;
+        }
+
+        setResetOtpDigits(['', '', '', '', '', '']);
+        setResetToken(null);
+        setMode('verify_reset_otp');
+        setInfo('Enter the 6-digit reset code sent to your email. It expires in 10 minutes.');
+        resetOtpInputsRef.current[0]?.focus();
         return;
       }
 
@@ -431,14 +456,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       // 3. Complete Password Reset — supports both OTP resetToken and Supabase recovery session
       if (mode === 'reset_password') {
         const hasResetToken = Boolean(resetToken);
-        const client = hasResetToken ? null : await initSupabaseClient();
-        const result = await submitPasswordReset({
-          email,
-          resetToken,
-          client: client as unknown as PasswordRecoveryClient | null,
-          password,
-          confirmPassword,
-        });
+        const recoveryHashPresent =
+          typeof window !== 'undefined' &&
+          (window.location.hash.includes('type=recovery') ||
+            extractRecoveryUrlState(window.location.href).hasRecoveryParams);
+        const client = hasResetToken ? undefined : await initSupabaseClient();
+        const result = hasResetToken
+          ? await submitPasswordReset({
+              email,
+              resetToken,
+              client: undefined,
+              password,
+              confirmPassword,
+            })
+          : await submitPasswordReset({
+              email,
+              resetToken: null,
+              client: (client || (recoveryHashPresent ? null : null)) as unknown as PasswordRecoveryClient | null,
+              password,
+              confirmPassword,
+            });
         if (!result.ok) {
           if (
             result.code === 'INVALID_RECOVERY_SESSION' ||
@@ -1597,8 +1634,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               {mode === 'forgot' && (
                 <div className="mt-2 text-[11px] text-[#8E8EA2]">
+                  <p>We'll send a 6-digit reset code to your email. Codes expire in 10 minutes.</p>
                   <p>Check your spam/junk folder if you don't see the email.</p>
-                  <p>Recovery links expire in 1 hour. You can request a new one below.</p>
                 </div>
               )}
 
@@ -1616,7 +1653,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         ? `Hourly limit: ${hourlyRemainingSeconds}s`
                         : resetCooldown > 0
                           ? `Resend in ${resetCooldown}s`
-                          : 'Send Password Reset Link'
+                          : 'Send Reset Code'
                       : mode === 'reset_password'
                         ? 'Update Password'
                         : 'Sign In'}

@@ -75,9 +75,8 @@
 /loyalty/*                  /index.html  200
 /restaurant/*               /index.html  200
 /reviews/*                  /index.html  200
-/demo-bookings              /index.html  200
-/demo-bookings/             /index.html  200
-/demo-bookings/*            /index.html  200
+/demo-bookings              /index.html 200
+/demo-bookings/             /index.html 200
 /access-denied                /index.html  200
 /login                        /index.html  200
 /auth                         /index.html  200

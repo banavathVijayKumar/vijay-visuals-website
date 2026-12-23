@@ -53,7 +53,8 @@ describe('getSaasEntitlementStatus', () => {
 
   it('denies expired trial', async () => {
     const state:any = { tables:['saas_trial_grants','saas_module_subscriptions'], trial:{status:'active', started_at:'2026-01-01T00:00:00Z', expires_at:'2026-01-01T00:00:00Z'}, subs:[] };
-    const r = await getSaasEntitlementStatus(env(state), 'user1', 10, 'vcard');
+    // demo-bookings is NOT a FREE module — expired trial should still deny
+    const r = await getSaasEntitlementStatus(env(state), 'user1', 10, 'demo-bookings');
     expect(r.ok).toBe(false);
     expect(r.reason).toBe('TRIAL_EXPIRED');
   });
@@ -68,7 +69,8 @@ describe('getSaasEntitlementStatus', () => {
 
   it('denies when paid subscription is for different module', async () => {
     const state:any = { tables:['saas_trial_grants','saas_module_subscriptions'], trial:{status:'expired', started_at:'2026-01-01T00:00:00Z', expires_at:'2026-01-08T00:00:00Z'}, subs:[{module_code:'qr-loyalty'}] };
-    const r = await getSaasEntitlementStatus(env(state), 'user1', 10, 'vcard');
+    // demo-bookings is NOT a FREE module — paid sub for qr-loyalty does not grant demo-bookings
+    const r = await getSaasEntitlementStatus(env(state), 'user1', 10, 'demo-bookings');
     expect(r.ok).toBe(false);
     expect(r.reason).toBe('TRIAL_EXPIRED');
   });

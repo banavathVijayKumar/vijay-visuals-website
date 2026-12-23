@@ -129,7 +129,11 @@ export function BannerSlider({
     };
   }, [fetchFromApi]);
 
-  const effectiveBanners = providedBanners || (apiLoading ? [] : apiBanners);
+  const effectiveBanners = Array.isArray(providedBanners)
+    ? providedBanners
+    : Array.isArray(apiBanners)
+      ? apiBanners
+      : [];
   const activeBanner = effectiveBanners[activeIndex];
 
   useEffect(() => {

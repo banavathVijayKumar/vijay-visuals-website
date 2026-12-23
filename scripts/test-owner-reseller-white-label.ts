@@ -207,8 +207,8 @@ async function runTests() {
     const { sqlite, d1 } = buildFreshDatabase();
     const env: any = {
       DB: d1,
-      SUPABASE_URL: 'https://test-project.supabase.co',
-      SUPABASE_ANON_KEY: 'test-anon-key',
+      SUPABASE_URL: 'https://nflqxcrgwxoqvqbveisq.supabase.co',
+      SUPABASE_ANON_KEY: 'sb_publishable_BxyDJmuSmWNZaCFK1All7w_qqRN-LHW',
       PLATFORM_OWNER_EMAIL: OWNER_EMAIL,
       PLATFORM_OWNER_USER_ID: OWNER_UUID,
       RAZORPAY_KEY_ID: 'rzp_test_demoKey123456',

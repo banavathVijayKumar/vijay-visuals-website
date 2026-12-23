@@ -266,6 +266,7 @@ const env: Record<string, any> = {
   RAZORPAY_KEY_ID: 'rzp_test_localmockonly000000',
   VITE_SUPABASE_URL: 'https://mock-supabase.local',
   VITE_SUPABASE_ANON_KEY: 'mock-anon-key',
+  CF_PAGES_BRANCH: 'main',
 };
 
 function makeJwt(payload: Record<string, any>) {

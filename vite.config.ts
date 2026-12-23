@@ -4,20 +4,36 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
-import {isPreviewPagesBuildBranch, VERIFIED_PREVIEW_SUPABASE_URL} from './shared/previewAuthConfig';
+import {
+  isPreviewPagesBuildBranch,
+  isProductionPagesBranch,
+  isVerifiedPreviewSupabaseUrl,
+  VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  VERIFIED_PREVIEW_SUPABASE_URL,
+} from './shared/previewAuthConfig';
 
 /** Build-time value from the broken Preview environment. Never used as an auth target. */
 const KNOWN_STALE_PREVIEW_REF = 'nflqxcrgwxoqvqvbvejsa';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  // Cloudflare Pages injects CF_PAGES_BRANCH at build time. Non-production
-  // branches are Preview and must use the independently verified Preview
-  // Supabase project, regardless of a stale dashboard VITE_SUPABASE_URL.
+  // Cloudflare Pages injects CF_PAGES_BRANCH at build time. Production branches
+  // (main/master/release/*) keep their own Supabase project; every other Pages
+  // branch is Preview and uses the independently verified Preview project.
+  const isPagesBuild = process.env.CF_PAGES === '1';
   const isPreviewPagesBuild = isPreviewPagesBuildBranch(
     process.env.CF_PAGES,
     process.env.CF_PAGES_BRANCH
   );
+  // The browser needs the deployment mode when /api/auth/config predates the
+  // mode field. This build-time value is safe to ship: it contains no secrets.
+  const buildHostMode = isPreviewPagesBuild
+    ? 'preview'
+    : isPagesBuild
+      ? isProductionPagesBranch(process.env.CF_PAGES_BRANCH)
+        ? 'production'
+        : 'ambiguous'
+      : '';
   const configuredBuildSupabaseUrl = (
     process.env.VITE_SUPABASE_URL ||
     env.VITE_SUPABASE_URL ||
@@ -25,24 +41,43 @@ export default defineConfig(({mode}) => {
     env.SUPABASE_URL ||
     ''
   ).trim();
-  const hasStaleBuildRef = configuredBuildSupabaseUrl.includes(KNOWN_STALE_PREVIEW_REF);
-  // Stale Preview values are replaced at build time as defence in depth. The
-  // browser independently prefers /api/auth/config on every Preview host.
-  const buildSupabaseUrl = isPreviewPagesBuild || hasStaleBuildRef
-    ? VERIFIED_PREVIEW_SUPABASE_URL
-    : configuredBuildSupabaseUrl;
-  const buildSupabaseAnonKey = (
+  const configuredBuildSupabaseAnonKey = (
     process.env.VITE_SUPABASE_ANON_KEY ||
     env.VITE_SUPABASE_ANON_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     env.SUPABASE_ANON_KEY ||
     ''
   ).trim();
+  const hasStaleBuildRef = configuredBuildSupabaseUrl.includes(KNOWN_STALE_PREVIEW_REF);
+  const isVerifiedPreviewBuildUrl = isVerifiedPreviewSupabaseUrl(configuredBuildSupabaseUrl);
+  // Preview builds use the independently verified Preview project and key.
+  // Production Pages builds keep only non-Preview, non-stale credentials.
+  // Ambiguous Pages builds fail closed with no build credentials embedded.
+  let buildSupabaseUrl = configuredBuildSupabaseUrl;
+  let buildSupabaseAnonKey = configuredBuildSupabaseAnonKey;
+  if (isPagesBuild) {
+    if (isPreviewPagesBuild) {
+      buildSupabaseUrl = VERIFIED_PREVIEW_SUPABASE_URL;
+      buildSupabaseAnonKey = VERIFIED_PREVIEW_SUPABASE_ANON_KEY;
+    } else if (isProductionPagesBranch(process.env.CF_PAGES_BRANCH)) {
+      if (!configuredBuildSupabaseUrl || hasStaleBuildRef || isVerifiedPreviewBuildUrl) {
+        buildSupabaseUrl = '';
+        buildSupabaseAnonKey = '';
+      }
+    } else {
+      buildSupabaseUrl = '';
+      buildSupabaseAnonKey = '';
+    }
+  } else if (hasStaleBuildRef) {
+    buildSupabaseUrl = '';
+    buildSupabaseAnonKey = '';
+  }
 
   return {
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(buildSupabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(buildSupabaseAnonKey),
+      'import.meta.env.VITE_SUPABASE_HOST_MODE': JSON.stringify(buildHostMode),
     },
     plugins: [
       react(),
@@ -83,10 +118,9 @@ export default defineConfig(({mode}) => {
           ],
         },
         workbox: {
-          // Activate updated auth/app bundles immediately instead of pinning stale SW code.
-          skipWaiting: true,
+          // Wait for an explicit user-approved reload instead of taking over mid-session.
+          skipWaiting: false,
           clientsClaim: true,
-          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
           // Only the platform start page gets an offline shell. Tenant, auth,

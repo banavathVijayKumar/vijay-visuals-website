@@ -107,6 +107,38 @@ export function getBearerToken(request: Request): string {
   return match?.[1]?.trim() || '';
 }
 
+export function resolveLinkedAuthSubject(
+  existing: { id: string; auth_subject: string },
+  supaUserId: string
+): string {
+  if (existing.id === supaUserId || existing.auth_subject === supaUserId) {
+    return supaUserId;
+  }
+  return existing.auth_subject || supaUserId;
+}
+
+export function buildAuthSubjectSync(
+  existing: { id: string; auth_subject: string },
+  supaUserId: string,
+  values: { email: string; fullName: string; role: string }
+): { sql: string; params: unknown[] } {
+  const linkedSubject = resolveLinkedAuthSubject(existing, supaUserId);
+  const needsSubjectReconciliation =
+    existing.id === supaUserId && existing.auth_subject !== supaUserId;
+
+  if (needsSubjectReconciliation) {
+    return {
+      sql: `UPDATE vv_users SET auth_subject = ?, updated_at = datetime('now') WHERE id = ? AND auth_subject = ?`,
+      params: [supaUserId, existing.id, existing.auth_subject],
+    };
+  }
+
+  return {
+    sql: `UPDATE vv_users SET email = ?, full_name = ?, role = ?, auth_subject = ?, updated_at = datetime('now') WHERE id = ?`,
+    params: [values.email, values.fullName, values.role, linkedSubject, existing.id],
+  };
+}
+
 export async function requireUser(request: Request, env: CloudflareEnv): Promise<AuthResult> {
   const token = getBearerToken(request);
   if (!token) {
@@ -303,15 +335,14 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
       if (!fullName && existing.full_name) fullName = existing.full_name;
       // OTP registration creates the D1 row before Supabase issues a UID. Link
       // that row to the real identity so roles and suspensions cannot diverge.
-      const linkedSubject =
-        existing.auth_subject && existing.auth_subject !== supaUser.id && existing.id !== supaUser.id
-          ? supaUser.id
-          : existing.auth_subject || supaUser.id;
+      const sync = buildAuthSubjectSync(
+        existing,
+        supaUser.id,
+        { email: supaUser.email || '', fullName, role: vvRole }
+      );
       try {
-        await env.DB.prepare(
-          `UPDATE vv_users SET email = ?, full_name = ?, role = ?, auth_subject = ?, updated_at = datetime('now') WHERE id = ?`
-        )
-          .bind(supaUser.email || '', fullName, vvRole, linkedSubject, userId)
+        await env.DB.prepare(sync.sql)
+          .bind(...sync.params)
           .run();
       } catch (err) {
         // Role sync is non-fatal; the verified Supabase role still applies.

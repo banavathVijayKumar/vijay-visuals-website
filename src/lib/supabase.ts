@@ -158,6 +158,11 @@ function isUsableSupabaseConfig(url: string, anonKey: string): boolean {
 const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env || {};
 const buildSupabaseUrl = normalizeSupabaseUrl(String(viteEnv.VITE_SUPABASE_URL || ''));
 const buildSupabaseAnonKey = String(viteEnv.VITE_SUPABASE_ANON_KEY || '').trim();
+const buildHostMode = String(viteEnv.VITE_SUPABASE_HOST_MODE || '') as
+  | 'production'
+  | 'preview'
+  | 'ambiguous'
+  | '';
 const browserHostname = typeof window === 'undefined' ? '' : window.location.hostname;
 
 // Preview must use the authoritative runtime config from /api/auth/config.
@@ -203,14 +208,14 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       if (!res.ok || !contentType.includes('application/json')) {
-        console.warn('[SupabaseInit] /api/auth/config unavailable:', res.status);
         return null;
       }
       const data = (await res.json()) as {
         configured?: boolean;
-        environment?: string;
         supabaseUrl?: string;
         supabaseAnonKey?: string;
+        mode?: 'production' | 'preview' | 'ambiguous';
+        reason?: string;
       };
       const runtimeConfig = {
         url: normalizeSupabaseUrl(String(data?.supabaseUrl || '')),
@@ -220,7 +225,11 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
         { url: buildSupabaseUrl, anonKey: buildSupabaseAnonKey },
         runtimeConfig,
         browserHostname,
-        data?.environment
+        {
+          mode: data?.mode,
+          buildMode: buildHostMode || undefined,
+          reason: data?.reason,
+        }
       );
       if (
         data?.configured &&
@@ -230,13 +239,8 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
         isSupabaseConfigured = true;
         return supabase;
       }
-      console.warn(
-        '[SupabaseInit] Supabase client config rejected or incomplete:',
-        data?.configured ? 'bootstrap_mismatch' : 'not_configured'
-      );
       return null;
-    } catch (err) {
-      console.warn('[SupabaseInit] Failed to initialize Supabase client:', err instanceof Error ? err.name : 'unknown');
+    } catch {
       return null;
     } finally {
       if (!supabase) {

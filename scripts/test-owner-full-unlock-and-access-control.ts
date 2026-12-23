@@ -195,8 +195,8 @@ async function runTests() {
     const { sqlite, d1 } = buildFreshDatabase();
     const env: any = {
       DB: d1,
-      SUPABASE_URL: 'https://test-project.supabase.co',
-      SUPABASE_ANON_KEY: 'test-anon-key',
+      SUPABASE_URL: 'https://nflqxcrgwxoqvqbveisq.supabase.co',
+      SUPABASE_ANON_KEY: 'sb_publishable_BxyDJmuSmWNZaCFK1All7w_qqRN-LHW',
     };
 
     // 1. Platform Owner gets everything unlocked free without payment or trial usage
@@ -533,11 +533,22 @@ async function runTests() {
       }),
       env,
     } as any);
-    const custSaasEnt = await getSaasEntitlementStatus(
+    // Paid-only module (demo-bookings) must be denied once trial is revoked, while FREE core modules stay 'free'
+    const custFreeEnt = await getSaasEntitlementStatus(
       env,
       CUST_A_UUID,
       detailJson.selectedCustomer.saas.tenant.id,
       'qr-loyalty',
+      false
+    );
+    assert.equal(custFreeEnt.ok, true);
+    assert.equal(custFreeEnt.source, 'free');
+
+    const custSaasEnt = await getSaasEntitlementStatus(
+      env,
+      CUST_A_UUID,
+      detailJson.selectedCustomer.saas.tenant.id,
+      'demo-bookings',
       false
     );
     assert.equal(custSaasEnt.ok, false);

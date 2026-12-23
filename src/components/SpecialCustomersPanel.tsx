@@ -67,6 +67,8 @@ interface GrantHistoryEntry {
 
 interface CreateGrantData {
   customerEmail: string;
+  websiteId?: string;
+  publicSlug?: string;
   planCode: string;
   templateId?: string;
   accessType: 'package' | 'template' | 'both';
@@ -381,18 +383,18 @@ export function SpecialCustomersPanel({ onNotify }: SpecialCustomersPanelProps) 
     }
   };
 
-  const handleRenewGrant = async (grantId: number, durationMonths: number) => {
+  const handleRenewGrant = async (grantId: number, durationMonths: number, restoreLifetime = false) => {
     setActionLoading((prev) => ({ ...prev, [grantId]: true }));
     try {
-      const response = await apiFetch<{ ok: boolean; renewed: boolean }>(
+      const response = await apiFetch<{ ok: boolean; renewed?: boolean; restored?: boolean }>(
         `/api/platform-owner/special-customers/${grantId}`,
         {
           method: 'PATCH',
-          body: JSON.stringify({ action: 'renew', durationMonths }),
+          body: JSON.stringify(restoreLifetime ? { action: 'restore' } : { action: 'renew', durationMonths }),
         }
       );
 
-      if (response.ok && response.renewed) {
+      if (response.ok && (response.renewed || response.restored)) {
         onNotify('Grant renewed successfully.', 'success');
         loadGrants();
       } else {
@@ -564,16 +566,20 @@ export function SpecialCustomersPanel({ onNotify }: SpecialCustomersPanelProps) 
                             <UserX className="h-4 w-4" />
                           </button>
                         )}
-                        {(grant.status === 'expired' || grant.status === 'revoked') && !grant.isLifetime && (
+                        {(grant.status === 'expired' || grant.status === 'revoked') && (
                           <button
                             type="button"
                             onClick={() => {
-                              const months = prompt('Duration in months for renewal (1-120):', '12');
-                              if (months) handleRenewGrant(grant.id, parseInt(months, 10));
+                              if (grant.isLifetime) {
+                                handleRenewGrant(grant.id, 0, true);
+                              } else {
+                                const months = prompt('Duration in months for renewal (1-120):', '12');
+                                if (months) handleRenewGrant(grant.id, parseInt(months, 10));
+                              }
                             }}
                             disabled={actionLoading[grant.id]}
                             className="inline-flex items-center justify-center rounded-lg p-1.5 text-[#8E8EA2] hover:text-white hover:bg-[#242433] disabled:opacity-50"
-                            title="Renew Grant"
+                            title={grant.isLifetime ? 'Restore Grant' : 'Renew Grant'}
                           >
                             <RefreshCw className="h-4 w-4" />
                           </button>
@@ -624,6 +630,35 @@ export function SpecialCustomersPanel({ onNotify }: SpecialCustomersPanelProps) 
                   className="w-full px-4 py-2 rounded bg-[#14141E] border border-[#262636] text-white focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]"
                 />
                 <p className="mt-1 text-[10px] text-[#8E8EA2]">Must be an active verified customer account.</p>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#B0B0C0] mb-1">
+                  Target Website ID (optional, recommended for existing sites)
+                </label>
+                <input
+                  type="text"
+                  value={createForm.websiteId || ''}
+                  onChange={(e) => setCreateForm({ ...createForm, websiteId: e.target.value })}
+                  placeholder="e.g., web_03e6e8030eb5cdf38bf7"
+                  className="w-full px-4 py-2 rounded bg-[#14141E] border border-[#262636] text-white focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]"
+                />
+                <p className="mt-1 text-[10px] text-[#8E8EA2]">
+                  Use this to grant publish entitlement to an existing customer-owned website (owner+website scoped). Leave blank to create a new unpublished draft.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#B0B0C0] mb-1">
+                  Target Public Slug (optional)
+                </label>
+                <input
+                  type="text"
+                  value={createForm.publicSlug || ''}
+                  onChange={(e) => setCreateForm({ ...createForm, publicSlug: e.target.value })}
+                  placeholder="e.g., sweetys-kithan"
+                  className="w-full px-4 py-2 rounded bg-[#14141E] border border-[#262636] text-white focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]"
+                />
               </div>
 
               <div>

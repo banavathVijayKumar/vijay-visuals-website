@@ -23,8 +23,8 @@ export const vcardConfig: CrudConfig<any> = {
     return r.vcard;
   },
   create: async (payload: Record<string, unknown>) => {
-    const r = await apiFetch<{ vcard: { id: string } }>('/api/saas/vcards', { method: 'POST', body: payload });
-    return { id: r.vcard.id };
+    const r = await apiFetch<{ vcard: { id: string; nfcUrl: string; qrCodeUrl: string; businessName: string } }>('/api/saas/vcards', { method: 'POST', body: payload });
+    return { id: r.vcard.id, nfcUrl: r.vcard.nfcUrl, qrCodeUrl: r.vcard.qrCodeUrl, businessName: r.vcard.businessName };
   },
   update: async (id: string, payload: Record<string, unknown>) => {
     await apiFetch(`/api/saas/vcards/${id}`, { method: 'PATCH', body: payload });
@@ -38,7 +38,7 @@ export const vcardConfig: CrudConfig<any> = {
   isPublic: (v: any) => v.isPublic === true,
   publicUrl: (v: any) => v.nfcUrl ?? null,
   toForm: (v: any) => {
-    const social = v.socialLinks || {};
+    const social = v?.socialLinks || {};
     return v ? {
       businessName: v.businessName ?? '', tagline: v.tagline ?? '', description: v.description ?? '',
       firstName: v.firstName ?? '', lastName: v.lastName ?? '', title: v.title ?? '', email: v.email ?? '',

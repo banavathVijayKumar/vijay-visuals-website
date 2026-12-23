@@ -155,8 +155,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
   }
 
-  // List or single vCard.
-  if (id) {
+  // List or single vCard. When the last path segment is 'vcards' itself,
+  // this is the list endpoint (GET /api/saas/vcards), not a detail request.
+  if (id && id !== 'vcards') {
     try {
       const row = await env.DB.prepare(
         `SELECT * FROM saas_vcards WHERE id = ? AND tenant_id = ? LIMIT 1`
@@ -189,7 +190,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }, 200);
   } catch (err) {
     if (isMissingTableError(err)) {
-      return jsonResponse({ vcards: [], count: 0 }, 200);
+      return jsonResponse({ error: 'V-Card storage not available.', code: 'MIGRATION_REQUIRED' }, 503);
     }
     return jsonResponse({ error: 'Unable to load V-Cards.' }, 500);
   }
@@ -276,7 +277,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!phone) return jsonResponse({ error: 'Phone number is required.' }, 400);
 
   const vcardId = `vcard_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const nfcUrl = `https://vijay-visuals-site.pages.dev/vcard/${vcardId}`;
+  const nfcUrl = `${new URL(request.url).origin}/vcard/${vcardId}`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(nfcUrl)}`;
 
   const socialLinks = body.socialLinks && typeof body.socialLinks === 'object'

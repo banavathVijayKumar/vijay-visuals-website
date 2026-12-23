@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { BannerSlider, type PromoBanner } from './BannerSlider';
+import { HostingSection } from './HostingSection';
 import heroStudioImg from '../assets/images/hero_vijay_studio_1795055804014.jpg';
 import { SecurityTrustSlider } from './SecurityTrustSlider';
 import { FeatureExplanation } from './FeatureExplanation';
@@ -107,7 +108,7 @@ export function PremiumHomepage({
     apiFetch<{ banners: PromoBanner[] }>('/api/public/promotional-banners')
       .then((res) => {
         if (!cancelled) {
-          setPromoBanners(res.banners || []);
+          setPromoBanners(Array.isArray(res.banners) ? res.banners : []);
           setPromoLoading(false);
         }
       })
@@ -215,6 +216,9 @@ export function PremiumHomepage({
           </div>
         </div>
       </section>
+
+      {/* 2b. Hosting Plans, 7-Day Trial, Domains/SSL, FAQ & Billing Terms */}
+      <HostingSection lang={lang} onNavigate={onNavigate} />
 
       {/* 3. Security & Customer Trust Banner Slider */}
       <section id="security-trust-banner" className="py-0 sm:py-0 bg-[#050507]">

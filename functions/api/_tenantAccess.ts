@@ -737,23 +737,37 @@ async function findLifetimeEntitlement(
           .bind(row.id)
           .first<{ id: number; status: string; is_lifetime: number; expiry_date: string | null }>();
 
-        if (grant) {
-          const isExpiredByDate =
-            !grant.is_lifetime &&
-            Boolean(grant.expiry_date) &&
-            String(grant.expiry_date) < new Date().toISOString().slice(0, 10);
+        if (!grant) {
+          continue; // owner_comp must be backed by an auditable grant record
+        }
+        const status = String(grant.status || '').toLowerCase();
+        const isExpiredByDate =
+          !Number(grant.is_lifetime || 0) &&
+          Boolean(grant.expiry_date) &&
+          String(grant.expiry_date) < new Date().toISOString().slice(0, 10);
 
-          if (grant.status === 'revoked' || grant.status === 'expired' || isExpiredByDate) {
-            if (grant.status === 'active' && isExpiredByDate) {
-              await env.DB.prepare(
-                `UPDATE special_customer_grants SET status = 'expired', updated_at = datetime('now') WHERE id = ?`
-              )
-                .bind(grant.id)
-                .run()
-                .catch(() => {});
-            }
-            continue;
+        if (status === 'revoked' || status === 'expired' || isExpiredByDate) {
+          if (status === 'active' && isExpiredByDate) {
+            await env.DB.prepare(
+              `UPDATE special_customer_grants SET status = 'expired', updated_at = datetime('now') WHERE id = ?`
+            )
+              .bind(grant.id)
+              .run()
+              .catch(() => {});
+            await env.DB.prepare(
+              `UPDATE tenant_lifetime_entitlements SET status = 'revoked', updated_at = datetime('now') WHERE id = ? AND status = 'active'`
+            )
+              .bind(row.id)
+              .run()
+              .catch(() => {});
+            await env.DB.prepare(
+              `UPDATE customer_website_publications SET status = 'unpublished', updated_at = datetime('now') WHERE website_id = ? AND status = 'published'`
+            )
+              .bind(row.website_id)
+              .run()
+              .catch(() => {});
           }
+          continue;
         }
       } catch {
         // Optional special_customer_grants table on older fixtures

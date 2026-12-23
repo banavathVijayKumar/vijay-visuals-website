@@ -281,7 +281,7 @@ export function CrudModuleSection({ config, enabled, onEnable, onChange }: {
                         ) : null}
                         {pub && item.qrCodeUrl ? (
                           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#1e1e2c] bg-[#060609] p-2">
-                            <img src={item.qrCodeUrl} alt="QR code for this public link" className="h-16 w-16 rounded border border-white/10 bg-white" />
+                            <img src={item.qrCodeUrl} alt="QR code for this public link" width={64} height={64} loading="lazy" decoding="async" className="h-16 w-16 rounded border border-white/10 bg-white" />
                             <div className="text-[11px] text-[#B8B8C8]">
                               <p className="font-semibold text-[#ECC86A]">QR code</p>
                               <a href={item.qrCodeUrl} target="_blank" rel="noreferrer" className="underline">Open QR image</a>

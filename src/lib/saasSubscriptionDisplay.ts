@@ -6,6 +6,13 @@
 
 export type SaasSubscriptionStatus = 'active' | 'pending' | 'failed' | 'expired' | 'cancelled' | string;
 
+/** Four SaaS modules with genuine FREE core entitlement — mirrors server FREE_MODULE_CODES. */
+export const FREE_MODULE_CODES = ['vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews'] as const;
+
+export function isFreeModuleCode(moduleCode: string | undefined): moduleCode is (typeof FREE_MODULE_CODES)[number] {
+  return Boolean(moduleCode) && FREE_MODULE_CODES.includes(moduleCode as (typeof FREE_MODULE_CODES)[number]);
+}
+
 /** Statuses the platform owner may correct manually. 'active' is intentionally excluded. */
 export const ADMIN_CORRECTABLE_STATUSES = ['pending', 'failed', 'expired', 'cancelled'] as const;
 
@@ -60,7 +67,7 @@ export function getTrialDisplayState(entitlement: unknown, now = Date.now()): Tr
   return { label: 'unused', startedAt: null, expiresAt: null, remainingDays: null };
 }
 
-export type ModuleEntitlementState = 'paid' | 'trial' | 'none';
+export type ModuleEntitlementState = 'paid' | 'trial' | 'free' | 'none';
 
 /** Entitlement is read only from the server resolver and active subscription rows. */
 export function getModuleEntitlementState(
@@ -78,10 +85,12 @@ export function getModuleEntitlementState(
   if (activeCodes.includes(code)) return 'paid';
   // A 7-day trial is platform-wide for the authenticated owner, not per module.
   if (Boolean(data?.ok) && String(data?.source || '').toLowerCase() === 'trial') return 'trial';
+  // Genuine FREE core entitlement — server-recognized for approved modules only, not paid or trial.
+  if (isFreeModuleCode(code) && Boolean(data?.ok) && String(data?.source || '').toLowerCase() === 'free') return 'free';
   return 'none';
 }
 
-export type ModuleAccessState = 'paid-active' | 'trial-enabled' | 'trial-disabled' | 'not-entitled';
+export type ModuleAccessState = 'paid-active' | 'trial-enabled' | 'trial-disabled' | 'free-active' | 'not-entitled';
 
 /**
  * Combines server-computed entitlement with the customer-controlled
@@ -105,6 +114,10 @@ export function getModuleAccessState(
   // A 7-day trial is platform-wide for the authenticated owner, not per module.
   if (Boolean(data?.ok) && String(data?.source || '').toLowerCase() === 'trial') {
     return isEnabled ? 'trial-enabled' : 'trial-disabled';
+  }
+  // Genuine FREE core entitlement — server-recognized for approved modules only.
+  if (isFreeModuleCode(code) && Boolean(data?.ok) && String(data?.source || '').toLowerCase() === 'free') {
+    return 'free-active';
   }
   return 'not-entitled';
 }

@@ -116,8 +116,8 @@ check('Live keys become live only with webhook + all three readiness flags', () 
   assert.equal(status.keyIdPrefix, 'rzp_live_');
 });
 
-check('Edge status mirrors readiness flags and never enables live while locked', () => {
-  const locked = getEdgeRazorpayStatus(
+await checkAsync('Edge status mirrors readiness flags and never enables live while locked', async () => {
+  const locked = await getEdgeRazorpayStatus(
     env({
       RAZORPAY_KEY_ID: LIVE_KEY,
       PAYMENT_REFUND_POLICY_APPROVED: 'true',
@@ -129,7 +129,7 @@ check('Edge status mirrors readiness flags and never enables live while locked',
   assert.equal(locked.readiness.testModeVerified, false);
   assert.equal(locked.readiness.livePaymentAuthorized, false);
 
-  const live = getEdgeRazorpayStatus(
+  const live = await getEdgeRazorpayStatus(
     env({
       RAZORPAY_KEY_ID: LIVE_KEY,
       PAYMENT_REFUND_POLICY_APPROVED: 'true',

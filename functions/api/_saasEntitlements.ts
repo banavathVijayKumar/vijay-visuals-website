@@ -1,7 +1,14 @@
 ﻿import { CloudflareEnv, jsonResponse } from './_shared';
 import { isMissingTableError } from './_tenantAccess';
 
-export type SaasEntitlementSource = 'paid_subscription' | 'trial' | 'owner_free' | 'none';
+export type SaasEntitlementSource = 'paid_subscription' | 'trial' | 'free' | 'owner_free' | 'none';
+
+/** Four SaaS modules with genuine FREE core entitlement — server-recognized, not faked as paid. */
+export const FREE_MODULE_CODES = ['vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews'] as const;
+
+export function isFreeModuleCode(moduleCode: string | undefined): moduleCode is (typeof FREE_MODULE_CODES)[number] {
+  return Boolean(moduleCode) && FREE_MODULE_CODES.includes(moduleCode as (typeof FREE_MODULE_CODES)[number]);
+}
 
 export interface SaasEntitlementStatus {
   ok: boolean;
@@ -219,6 +226,15 @@ export async function getSaasEntitlementStatus(
       ok: true, source: 'trial', reason: 'TRIAL_ACTIVE', trialEligible: false, trialActive: true,
       trialConsumed: true, trialStartedAt: trial?.started_at || null, trialExpiresAt: trial?.expires_at || null,
       trialRemainingDays, paidActive: false, activeModuleCodes: [],
+    };
+  }
+  // FREE core entitlement — platform policy for approved modules only.
+  // Paid and trial take precedence; FREE is the fallback for approved modules.
+  if (isFreeModuleCode(moduleCode)) {
+    return {
+      ok: true, source: 'free', reason: 'FREE_ACCESS', trialEligible: false, trialActive: false,
+      trialConsumed, trialStartedAt: trial?.started_at || null, trialExpiresAt: trial?.expires_at || null,
+      trialRemainingDays: 0, paidActive: false, activeModuleCodes: [],
     };
   }
   return {

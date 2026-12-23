@@ -333,6 +333,15 @@ function seedVvUser(db: any, id: string, authSubject: string, email: string, rol
 // TEST SUITES
 // ============================================================================
 
+function shiftIsoDate(iso: string, days: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function istTodayIso(): string {
+  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 describe('SaaS Security — Unauthenticated Access (401)', () => {
   it('vcards GET returns 401 without token', async () => {
     const res = await callHandlerUnauthenticated(vcardsGet, 'GET', 'https://test/api/saas/vcards');
@@ -366,7 +375,7 @@ describe('SaaS Security — Unauthenticated Access (401)', () => {
       phoneNumber: '+919876543210',
       emailAddress: 'test@example.com',
       productInterests: ['vcard'],
-      preferredDate: '2026-12-20',
+      preferredDate: shiftIsoDate(istTodayIso(), 2),
       preferredTime: '10:00',
       consentGiven: true,
     }, null);
@@ -615,7 +624,7 @@ describe('SaaS Security — Invalid Request Payloads (400)', () => {
   it('demo-bookings: missing fullName returns 400', async () => {
     const res = await callHandler(
       demoBookingsPost, 'POST', 'https://test/api/saas/demo-bookings',
-      { phoneNumber: '+919876543210', emailAddress: 'test@example.com', productInterests: ['vcard'], preferredDate: '2026-12-20', preferredTime: '10:00', consentGiven: true },
+      { phoneNumber: '+919876543210', emailAddress: 'test@example.com', productInterests: ['vcard'], preferredDate: shiftIsoDate(istTodayIso(), 2), preferredTime: '10:00', consentGiven: true },
       null
     );
     assert.strictEqual(res.status, 400);
@@ -624,7 +633,7 @@ describe('SaaS Security — Invalid Request Payloads (400)', () => {
   it('demo-bookings: invalid email returns 400', async () => {
     const res = await callHandler(
       demoBookingsPost, 'POST', 'https://test/api/saas/demo-bookings',
-      { fullName: 'Test', phoneNumber: '+919876543210', emailAddress: 'not-an-email', productInterests: ['vcard'], preferredDate: '2026-12-20', preferredTime: '10:00', consentGiven: true },
+      { fullName: 'Test', phoneNumber: '+919876543210', emailAddress: 'not-an-email', productInterests: ['vcard'], preferredDate: shiftIsoDate(istTodayIso(), 2), preferredTime: '10:00', consentGiven: true },
       null
     );
     assert.strictEqual(res.status, 400);
@@ -633,7 +642,7 @@ describe('SaaS Security — Invalid Request Payloads (400)', () => {
   it('demo-bookings: missing consent returns 400', async () => {
     const res = await callHandler(
       demoBookingsPost, 'POST', 'https://test/api/saas/demo-bookings',
-      { fullName: 'Test', phoneNumber: '+919876543210', emailAddress: 'test@example.com', productInterests: ['vcard'], preferredDate: '2026-12-20', preferredTime: '10:00' },
+      { fullName: 'Test', phoneNumber: '+919876543210', emailAddress: 'test@example.com', productInterests: ['vcard'], preferredDate: shiftIsoDate(istTodayIso(), 2), preferredTime: '10:00' },
       null
     );
     assert.strictEqual(res.status, 400);
@@ -680,7 +689,7 @@ describe('SaaS Security — Duplicate Handling', () => {
       phoneNumber: '+919876543210',
       emailAddress: 'duplicate@example.com',
       productInterests: ['vcard'],
-      preferredDate: '2026-12-20',
+      preferredDate: shiftIsoDate(istTodayIso(), 2),
       preferredTime: '10:00',
       consentGiven: true,
     };
@@ -1092,7 +1101,7 @@ describe('SaaS — Frontend/API Contract Verification', () => {
   it('demo-bookings API returns camelCase fields', async () => {
     const res = await callHandler(
       demoBookingsPost, 'POST', 'https://test/api/saas/demo-bookings',
-      { fullName: 'Contract User', phoneNumber: '+919876543210', emailAddress: 'contract@test.com', productInterests: ['vcard'], preferredDate: '2026-12-20', preferredTime: '10:00', consentGiven: true },
+      { fullName: 'Contract User', phoneNumber: '+919876543210', emailAddress: 'contract@test.com', productInterests: ['vcard'], preferredDate: shiftIsoDate(istTodayIso(), 2), preferredTime: '10:00', consentGiven: true },
       null
     );
     assert.strictEqual(res.status, 201);

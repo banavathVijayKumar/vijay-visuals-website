@@ -35,10 +35,14 @@ interface GrantBody {
   isLifetime?: unknown;
   expiryDate?: unknown;
   reason?: unknown;
+  /** Optional: grant against an existing customer-owned website (preferred for existing sites). */
+  websiteId?: unknown;
+  /** Optional alternate selector for existing website. */
+  publicSlug?: unknown;
 }
 
 interface UpdateGrantBody {
-  action?: 'renew' | 'extend' | 'revoke';
+  action?: 'renew' | 'extend' | 'revoke' | 'restore';
   newExpiryDate?: unknown;
   additionalMonths?: unknown;
   durationMonths?: unknown;
@@ -266,12 +270,28 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('An active grant already exists for this customer with the same plan and template.', 409);
   }
 
-  // Create website publication for the customer if needed
-  let websiteId: string;
-  let publicSlug: string;
-  let businessName: string;
+  // Grant target: existing owned website (preferred) or create a new unpublished draft.
+  let websiteId = '';
+  let publicSlug = '';
+  let businessName = '';
+  const requestedWebsiteId = typeof body.websiteId === 'string' ? body.websiteId.trim() : '';
+  const requestedSlug = typeof body.publicSlug === 'string' ? body.publicSlug.trim().toLowerCase() : '';
 
-  if (accessType === 'package' || accessType === 'both') {
+  if (requestedWebsiteId || requestedSlug) {
+    const existing = await env.DB.prepare(
+      `SELECT website_id, owner_id, public_slug, business_name FROM customer_website_publications
+       WHERE (website_id = ? OR public_slug = ?) LIMIT 1`
+    )
+      .bind(requestedWebsiteId || requestedSlug, requestedSlug || requestedWebsiteId)
+      .first<{ website_id: string; owner_id: string; public_slug: string; business_name: string }>();
+    if (!existing) return errorJson('Target website not found for complimentary grant.', 404);
+    if (existing.owner_id !== customer.id && existing.owner_id !== customer.auth_subject) {
+      return errorJson('Target website does not belong to the selected customer. Customer isolation enforced.', 403);
+    }
+    websiteId = existing.website_id;
+    publicSlug = existing.public_slug;
+    businessName = existing.business_name;
+  } else if (accessType === 'package' || accessType === 'both') {
     // Create a website publication for the package
     websiteId = `sc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     publicSlug = `special-${customerEmail.split('@')[0]}-${Date.now().toString(36)}`.slice(0, 60);
@@ -459,10 +479,10 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
 
   const body = await parseJsonBody<UpdateGrantBody>(request);
   if (!body || !body.action) {
-    return errorJson('Action is required: "renew", "extend", or "revoke".', 400);
+    return errorJson('Action is required: "renew", "extend", "restore", or "revoke".', 400);
   }
 
-  const action = body.action;
+  const action = body.action === 'restore' ? 'renew' : body.action;
 
   // Fetch the grant
   const grant = await env.DB.prepare(
@@ -492,6 +512,11 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
     await env.DB.prepare(
       `UPDATE tenant_lifetime_entitlements SET status = 'revoked', updated_at = datetime('now') WHERE id = ?`
     ).bind(entitlementId).run();
+
+    // Unpublish the granted website so a revoked complimentary grant cannot remain live.
+    await env.DB.prepare(
+      `UPDATE customer_website_publications SET status = 'unpublished', updated_at = datetime('now') WHERE website_id = ? AND owner_id = ?`
+    ).bind(websiteId, String(grant.customer_user_id || '')).run();
 
     // Update grant status
     await env.DB.prepare(
@@ -576,11 +601,33 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
   }
 
   if (action === 'renew') {
+    if (Boolean(grant.is_lifetime)) {
+      // Lifetime grants have no expiry; restore is allowed for revoked lifetime grants.
+      if (currentStatus !== 'revoked') {
+        return errorJson('Cannot renew a lifetime grant.', 400);
+      }
+      await env.DB.prepare(
+        `UPDATE special_customer_grants SET status = 'active', revoked_at = NULL, revoked_by = NULL, updated_at = datetime('now') WHERE id = ?`
+      ).bind(grantId).run();
+      await env.DB.prepare(
+        `UPDATE tenant_lifetime_entitlements SET status = 'active', updated_at = datetime('now') WHERE id = ?`
+      ).bind(entitlementId).run();
+      await env.DB.prepare(
+        `INSERT INTO special_customer_grant_history (grant_id, action, previous_status, new_status, performed_by_owner_id, performed_by_owner_email, details_json)
+         VALUES (?, 'renewed', ?, 'active', ?, ?, ?)`
+      ).bind(grantId, currentStatus, auth.user.id, auth.user.email || auth.user.id, JSON.stringify({ reason: body.reason || null, restore: true, lifetime: true })).run();
+      await writeAuditLog(env, {
+        actorId: auth.user.id,
+        actorRole: auth.user.platformRole,
+        action: 'SPECIAL_CUSTOMER_RESTORED',
+        targetType: 'special_customer_grants',
+        targetId: String(grantId),
+        details: { customerEmail: grant.customer_email, planCode: grant.plan_code, previousStatus: currentStatus, lifetime: true },
+      });
+      return jsonResponse({ ok: true, restored: true, grantId, status: 'active', expiryDate: grant.expiry_date, action: 'renewed' });
+    }
     if (currentStatus !== 'active' && currentStatus !== 'expired') {
       return errorJson('Can only renew active or expired grants.', 400);
-    }
-    if (Boolean(grant.is_lifetime)) {
-      return errorJson('Lifetime grants cannot be renewed.', 400);
     }
 
     const durationMonths = body.durationMonths !== undefined ? Math.round(Number(body.durationMonths)) : null;

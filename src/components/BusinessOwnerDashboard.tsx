@@ -49,6 +49,7 @@ import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 import { SpecialCustomersPanel } from './SpecialCustomersPanel';
 import { OwnerAccessControlPanel } from './OwnerAccessControlPanel';
 import { OwnerResellerStudioPanel } from './OwnerResellerStudioPanel';
+import { OwnerOfflinePaymentsPanel } from './OwnerOfflinePaymentsPanel';
 import { AdminSaasPrices } from './AdminSaasPrices';
 import { AdminSaasSubscriptions } from './AdminSaasSubscriptions';
 
@@ -208,6 +209,7 @@ interface OwnerDashboardData {
 type ModuleKey =
   | 'overview'
   | 'finance'
+  | 'offline_payments'
   | 'reseller_earnings'
   | 'commission_settings'
   | 'customers'
@@ -229,6 +231,7 @@ const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<
   { key: 'reseller_studio', label: 'Reseller Studio & Website Builder', icon: Globe2 },
   { key: 'access_control', label: 'Access Control Center', icon: ShieldCheck },
   { key: 'finance', label: 'Financial Management', icon: WalletCards },
+  { key: 'offline_payments', label: 'Payment Management (Offline)', icon: CircleDollarSign },
   { key: 'reseller_earnings', label: 'Domain & Hosting Earnings', icon: Globe2 },
   { key: 'commission_settings', label: 'Commission Settings', icon: Sliders },
   { key: 'customers', label: 'Customers', icon: Users },
@@ -1212,6 +1215,10 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
 
           {module === 'special_customers' ? (
             <SpecialCustomersPanel onNotify={onNotify} />
+          ) : null}
+
+          {module === 'offline_payments' ? (
+            <OwnerOfflinePaymentsPanel onNotify={onNotify} />
           ) : null}
 
           {module === 'registration_metrics' ? (

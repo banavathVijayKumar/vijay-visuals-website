@@ -25,11 +25,10 @@ import {
   authorizePasswordResetRequest,
 } from '../_passwordResetRateLimit';
 import {
-  isPreviewPagesHost,
-  isStablePreviewHost,
-  isStalePreviewSupabaseUrl,
+  classifyPagesHost,
   resolveSupabaseBootstrap,
   STABLE_PREVIEW_ORIGIN,
+  PRODUCTION_PAGES_HOST,
 } from '../../_previewSupabase';
 import {
   ensureOtpTable,
@@ -48,6 +47,16 @@ const GENERIC_UNAVAILABLE_MESSAGE =
   'Password reset is unavailable right now. Please try again later.';
 const GENERIC_INVALID_MESSAGE = 'Please enter a valid email address.';
 
+type ResetDelivery = 'otp' | 'recovery_link';
+
+function deliveryResponse(
+  delivery: ResetDelivery,
+  message: string,
+  remainingSeconds: number
+): Record<string, unknown> {
+  return { ok: true, code: 'SUCCESS', message, delivery, remainingSeconds };
+}
+
 const ALLOWED_ORIGINS_ENV = 'PASSWORD_RESET_ALLOWED_ORIGINS';
 
 function isValidEmail(raw: unknown): boolean {
@@ -64,15 +73,23 @@ function requestHostname(request?: Request): string {
   }
 }
 
+function isProductionHashPagesHost(hostname: string): boolean {
+  return /^[0-9a-f]{8}\.vijay-visuals-site\.pages\.dev$/.test(hostname);
+}
+
 export function approvedOrigins(
   env: PagesContext['env'],
   request?: Request
 ): string[] {
   const hostname = requestHostname(request);
+  const branch = String((env as Record<string, unknown>)?.CF_PAGES_BRANCH || '').trim();
+  const classification = classifyPagesHost(hostname, branch);
 
-  if (hostname && (isStablePreviewHost(hostname) || isPreviewPagesHost(hostname))) {
-    return [STABLE_PREVIEW_ORIGIN];
-  }
+  // Preview callbacks are pinned to the exact stable alias, regardless of the
+  // preview hash host. Production uses the strict allowlist below. Ambiguous
+  // host+branch combinations fail closed and never fall back to Preview.
+  if (classification.mode === 'preview') return [STABLE_PREVIEW_ORIGIN];
+  if (classification.mode === 'ambiguous') return [];
 
   const configured = String((env as Record<string, unknown>)?.[ALLOWED_ORIGINS_ENV] || '');
   const origins: string[] = [];
@@ -93,7 +110,19 @@ export function approvedOrigins(
   const hostMatch = origins.find((origin) =>
     new URL(origin).hostname.toLowerCase().replace(/\.$/, '') === hostname
   );
-  return hostMatch ? [hostMatch] : [];
+  if (hostMatch) return [hostMatch];
+
+  // A production hash deployment may not be listed individually in every
+  // environment. If the stable production apex is approved, allow the request
+  // origin itself for that same trusted production Pages deployment.
+  if (
+    isProductionHashPagesHost(hostname) &&
+    origins.some((origin) => new URL(origin).hostname.toLowerCase() === PRODUCTION_PAGES_HOST)
+  ) {
+    return [`https://${hostname}`];
+  }
+
+  return [];
 }
 
 export function serverApprovedCallbackUrl(
@@ -104,8 +133,11 @@ export function serverApprovedCallbackUrl(
   return origins.length ? `${origins[0]}/` : '';
 }
 
-export function configuredSupabase(env: PagesContext['env']): { url: string; anonKey: string } {
-  const bootstrap = resolveSupabaseBootstrap(env);
+export function configuredSupabase(
+  env: PagesContext['env'],
+  requestOrHost?: Request | string
+): { url: string; anonKey: string } {
+  const bootstrap = resolveSupabaseBootstrap(env, requestOrHost);
   return {
     url: bootstrap.url.trim().replace(/\/+$/, ''),
     anonKey: bootstrap.anonKey.trim(),
@@ -185,7 +217,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         );
       }
       return json(
-        { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: 0 },
+        {
+          ...deliveryResponse('recovery_link', GENERIC_RESET_MESSAGE, 0),
+        },
         200
       );
     }
@@ -214,7 +248,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         {
           ok: false,
           code: rateLimit.code,
-          message: rateLimit.code === 'HOURLY_LIMIT' ? 'Too many reset requests. Please try again later.' : `Please wait ${rateLimit.remainingSeconds} seconds before requesting another reset link.`,
+          message: rateLimit.code === 'HOURLY_LIMIT' ? 'Too many reset requests. Please try again later.' : `Please wait ${rateLimit.remainingSeconds} seconds before requesting another reset.`,
           remainingSeconds: rateLimit.remainingSeconds,
         },
         429
@@ -305,12 +339,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
-    return json(
-      { ok: true, code: 'SUCCESS', message: GENERIC_RESET_MESSAGE, remainingSeconds: rateLimit.remainingSeconds },
-      200
-    );
+    return json(deliveryResponse('otp', GENERIC_RESET_MESSAGE, rateLimit.remainingSeconds), 200);
   } catch (error) {
-    console.error('Password reset request failed:', error instanceof Error ? error.message : error);
+    // Never log provider messages, tokens, OTPs, or request bodies.
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error('Password reset request failed:', errorName);
     return json(
       { ok: false, code: 'PROVIDER_ERROR', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },
       500

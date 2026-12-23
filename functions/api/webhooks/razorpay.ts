@@ -15,6 +15,7 @@ import {
   hasDurableWebsitePackageEntitlement,
   isPaidOneTimeWebsitePackage,
   provisionPaidWebsitePackage,
+  ensureWebsiteForPaidTemplateOrder,
 } from '../payments/_websitePackageProvisioning';
 import {
   sendPackageActivationEmail,
@@ -387,7 +388,19 @@ return json({
       }
     } else if (entitlementApplied && ledger.owner_id && (ledger.website_id || isTemplatePlanCode(ledger.plan_code || ''))) {
       const ownerId = ledger.owner_id;
-      const websiteId = ledger.website_id;
+      let websiteId = ledger.website_id;
+      if (!websiteId && isTemplatePlanCode(ledger.plan_code || '')) {
+        websiteId = await ensureWebsiteForPaidTemplateOrder(context.env, {
+          platformPaymentId: ledger.id,
+          ownerId,
+          planCode: ledger.plan_code || '',
+          planName: ledger.plan_name,
+          orderId,
+          razorpayPaymentId: paymentId,
+          notesJson: ledger.notes_json,
+          existingWebsiteId: ledger.website_id,
+        });
+      }
       let provisioningResult: Awaited<ReturnType<typeof provisionPaidWebsitePackage>> | null =
         null;
 

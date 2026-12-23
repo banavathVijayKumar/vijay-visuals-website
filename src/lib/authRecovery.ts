@@ -240,9 +240,18 @@ export async function establishRecoverySessionFromUrl(
   return { ok: false, attempted: false };
 }
 
+export type ResetRequestDelivery = 'otp' | 'recovery_link';
+
+export function resolveResetRequestMode(
+  delivery?: ResetRequestDelivery
+): 'forgot' | 'verify_reset_otp' {
+  return delivery === 'recovery_link' ? 'forgot' : 'verify_reset_otp';
+}
+
 export interface RecoveryActionResult {
   ok: boolean;
   message: string;
+  delivery?: ResetRequestDelivery;
   code:
     | 'SUCCESS'
     | 'SUCCESS_WITHOUT_REVOCATION'
@@ -437,6 +446,7 @@ export async function requestPasswordReset(
       ok?: boolean;
       code?: string;
       remainingSeconds?: number;
+      delivery?: ResetRequestDelivery;
     };
     const remainingSeconds =
       Number.isFinite(payload.remainingSeconds) && Number(payload.remainingSeconds) > 0
@@ -450,6 +460,7 @@ export async function requestPasswordReset(
         ok: true,
         code: 'SUCCESS',
         message: PASSWORD_RESET_GENERIC_MESSAGE,
+        delivery: payload.delivery,
         remainingSeconds: remainingSeconds || PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS,
       };
     }

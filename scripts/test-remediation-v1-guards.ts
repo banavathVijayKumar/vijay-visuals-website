@@ -7,7 +7,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifiedEmailGuard } from '../functions/api/_auth';
+import {
+  buildAuthSubjectSync,
+  resolveLinkedAuthSubject,
+  verifiedEmailGuard,
+} from '../functions/api/_auth';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -56,6 +60,81 @@ check('RV1-03 verified-email guard exists and fail-closes non-verified sessions'
   assert.equal(verifiedEmailGuard({ emailVerified: true } as any), true);
   assert.equal(verifiedEmailGuard({ emailVerified: false } as any), false);
   assert.equal(verifiedEmailGuard({} as any), false);
+});
+
+check('AUTH-RECON-01 matching vv_users.id corrects a stale auth_subject', () => {
+  assert.equal(
+    resolveLinkedAuthSubject(
+      {
+        id: '33d01166-324a-42ea-9744-077e26fe48d5',
+        auth_subject: 'e97381a6-a2e2-45ef-9e55-0ac56f9d35f9',
+      },
+      '33d01166-324a-42ea-9744-077e26fe48d5'
+    ),
+    '33d01166-324a-42ea-9744-077e26fe48d5'
+  );
+});
+
+check('AUTH-RECON-02 matching auth_subject is idempotent', () => {
+  assert.equal(
+    resolveLinkedAuthSubject(
+      {
+        id: 'legacy-id',
+        auth_subject: '33d01166-324a-42ea-9744-077e26fe48d5',
+      },
+      '33d01166-324a-42ea-9744-077e26fe48d5'
+    ),
+    '33d01166-324a-42ea-9744-077e26fe48d5'
+  );
+});
+
+check('AUTH-RECON-03 ambiguous id/subject mismatch does not guess a new subject', () => {
+  assert.equal(
+    resolveLinkedAuthSubject(
+      {
+        id: 'legacy-id',
+        auth_subject: 'old-subject',
+      },
+      '33d01166-324a-42ea-9744-077e26fe48d5'
+    ),
+    'old-subject'
+  );
+});
+
+check('AUTH-RECON-04 stale id match updates only auth_subject and preserves email', () => {
+  const sync = buildAuthSubjectSync(
+    {
+      id: '33d01166-324a-42ea-9744-077e26fe48d5',
+      auth_subject: 'e97381a6-a2e2-45ef-9e55-0ac56f9d35f9',
+    },
+    '33d01166-324a-42ea-9744-077e26fe48d5',
+    { email: 'new-owner@example.invalid', fullName: 'New Name', role: 'admin' }
+  );
+  assert.doesNotMatch(sync.sql, /email =/);
+  assert.deepEqual(sync.params, [
+    '33d01166-324a-42ea-9744-077e26fe48d5',
+    '33d01166-324a-42ea-9744-077e26fe48d5',
+    'e97381a6-a2e2-45ef-9e55-0ac56f9d35f9',
+  ]);
+});
+
+check('AUTH-RECON-05 current row keeps the full profile sync', () => {
+  const sync = buildAuthSubjectSync(
+    {
+      id: 'legacy-id',
+      auth_subject: '33d01166-324a-42ea-9744-077e26fe48d5',
+    },
+    '33d01166-324a-42ea-9744-077e26fe48d5',
+    { email: 'new-owner@example.invalid', fullName: 'New Name', role: 'admin' }
+  );
+  assert.match(sync.sql, /email = \?/);
+  assert.deepEqual(sync.params, [
+    'new-owner@example.invalid',
+    'New Name',
+    'admin',
+    '33d01166-324a-42ea-9744-077e26fe48d5',
+    'legacy-id',
+  ]);
 });
 
 const verify = source('functions/api/razorpay/verify.ts');
