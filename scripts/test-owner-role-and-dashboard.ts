@@ -579,15 +579,21 @@ await test('payment environment separates Sandbox, Live, and Unknown and never c
   assert.match(client, /EnvironmentBadge/);
 });
 
-await test('Owner is denied Super Admin and platform staff guards; Kalyani stays Super Admin only', async () => {
+await test('Owner passes Admin, Staff, Website, and Tenant guards; Kalyani stays Super Admin only without Owner rights', async () => {
   const ownerRequest = req('https://preview.local/api/platform/admin-summary', tokens.ownerCandidate);
   const ownerAdmin = await requireAdmin(ownerRequest, env as any);
-  assert.equal(ownerAdmin.ok, false);
-  assert.equal(ownerAdmin.response?.status, 403);
+  assert.equal(ownerAdmin.ok, true);
+  if (ownerAdmin.ok) {
+    assert.equal(ownerAdmin.user.isOwner, true);
+    assert.equal(ownerAdmin.user.isSuperAdmin, false);
+    assert.equal(ownerAdmin.user.platformRole, 'platform_owner');
+  }
 
   const ownerStaff = await requirePlatformStaff(ownerRequest, env as any);
-  assert.equal(ownerStaff.ok, false);
-  assert.equal(ownerStaff.response?.status, 403);
+  assert.equal(ownerStaff.ok, true);
+
+  const ownerOnly = await requireOwner(ownerRequest, env as any);
+  assert.equal(ownerOnly.ok, true);
 
   const adminRequest = req('https://preview.local/api/platform/admin-summary', tokens.admin);
   const admin = await requireAdmin(adminRequest, env as any);
@@ -607,6 +613,11 @@ await test('Owner is denied Super Admin and platform staff guards; Kalyani stays
   assert.equal(adminMe.user.isPlatformOwner, false);
   assert.equal(adminMe.isPlatformOwner, false);
   assert.equal(adminMe.user.email, 'kalyanibanavath6@gmail.com');
+
+  assert.deepEqual(
+    getAllowedDashboardTabs('platform_owner', 0, false),
+    ['customer', 'owner', 'delivery', 'super_admin']
+  );
 });
 
 await test('Customer stays end_customer with no platform Owner or Super Admin grant', async () => {

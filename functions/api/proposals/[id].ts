@@ -25,6 +25,7 @@ export async function onRequestGet(context: PagesContext<{ id: string }>): Promi
   const isOwner =
     proposal.owner_id === auth.user.id ||
     proposal.owner_id === auth.user.authSubject ||
+    auth.user.isOwner ||
     auth.user.isSuperAdmin;
 
   if (!isOwner) return errorJson('Forbidden.', 403);
@@ -48,6 +49,7 @@ export async function onRequestDelete(context: PagesContext<{ id: string }>): Pr
   const isOwner =
     proposal.owner_id === auth.user.id ||
     proposal.owner_id === auth.user.authSubject ||
+    auth.user.isOwner ||
     auth.user.isSuperAdmin;
 
   if (!isOwner) return errorJson('Forbidden.', 403);

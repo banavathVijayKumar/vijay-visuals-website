@@ -133,6 +133,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     // 2. Users from vv_users. Email confirmation is read from the identity
     // provider, not inferred from D1 ledger rows.
     try {
+      let ownerRow: { user_id?: string; email?: string } | null = null;
+      try {
+        ownerRow = await env.DB.prepare(
+          `SELECT user_id, email FROM platform_owner WHERE singleton_id = 1 AND status = 'active' LIMIT 1`
+        ).first<{ user_id?: string; email?: string }>();
+      } catch {
+        ownerRow = null;
+      }
+      const ownerUserId = String(ownerRow?.user_id || '').trim();
+      const ownerEmail = String(ownerRow?.email || '').trim().toLowerCase();
+
       const verification = await listSupabaseEmailVerification(env);
       const userRes = await env.DB.prepare(
         `SELECT id, email, full_name, role, status, created_at
@@ -144,13 +155,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           ? verification.byId.get(String(u.id)) ?? verification.byEmail.get(email) ?? false
           : null;
         const stableId = String(u.id || '');
+        const isProtectedOwner =
+          Boolean(ownerUserId && stableId === ownerUserId) ||
+          Boolean(ownerEmail && email === ownerEmail);
         users.push({
           id: stableId,
           uid: stableId,
           email: String(u.email || ''),
           name: String(u.full_name || u.email || 'User'),
           phone: '',
-          role: u.role === 'admin' ? 'admin' : 'customer',
+          role: isProtectedOwner ? 'platform_owner' : u.role === 'admin' ? 'admin' : 'customer',
+          isProtectedOwner,
           preferredLang: 'en',
           savedAddressesJson: '[]',
           accountStatus: String(u.status || 'active'),

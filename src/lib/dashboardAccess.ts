@@ -21,12 +21,14 @@ export function getAllowedDashboardTabs(
 
   // A user who owns at least one published website can open the owner
   // workspace even when their global profile role is still "customer".
-  const canOwn = normalized === 'business_owner' || normalized === 'super_admin' || ownedTenantCount > 0;
-  const canDeliver = deliveryEligible || normalized === 'super_admin';
+  // Verified Platform Owner has full administrative access across all tabs.
+  const isOwnerOrSuperAdmin = normalized === 'platform_owner' || normalized === 'super_admin';
+  const canOwn = isOwnerOrSuperAdmin || normalized === 'business_owner' || ownedTenantCount > 0;
+  const canDeliver = deliveryEligible || isOwnerOrSuperAdmin;
 
   if (canOwn) tabs.push('owner');
   if (canDeliver) tabs.push('delivery');
-  if (normalized === 'super_admin') tabs.push('super_admin');
+  if (isOwnerOrSuperAdmin) tabs.push('super_admin');
   return tabs;
 }
 

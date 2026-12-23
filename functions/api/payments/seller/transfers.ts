@@ -43,7 +43,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   // Super Admin global seller onboarding & transfer report
   if (!websiteId) {
-    if (!auth.user.isSuperAdmin) {
+    if (!auth.user.isOwner && !auth.user.isSuperAdmin) {
       return errorJson('websiteId query parameter is required.', 400);
     }
     const accountsRes = await env.DB.prepare(

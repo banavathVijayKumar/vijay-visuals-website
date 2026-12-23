@@ -56,7 +56,7 @@ export async function onRequestPatch(
       return jsonResponse({ error: 'Delivery partner profile not found.' }, 404);
     }
 
-    if (!auth.user.isSuperAdmin) {
+    if (!auth.user.isOwner && !auth.user.isSuperAdmin) {
       const isSelf =
         String(current.user_id || '') === auth.user.id ||
         String(current.user_id || '') === auth.user.authSubject ||

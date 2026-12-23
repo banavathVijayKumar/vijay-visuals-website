@@ -16,7 +16,7 @@ export type StaffAccessResult =
       ok: true;
       user: AuthenticatedUser;
       row: PublicationRow;
-      effectiveRole: TenantRole | 'super_admin' | 'platform_staff';
+      effectiveRole: TenantRole | 'platform_owner' | 'super_admin' | 'platform_staff';
       hasPermission: (permission: string) => boolean;
     }
   | {
@@ -85,8 +85,8 @@ export async function requireTenantStaffAccess(
 
   const { row, effectiveRole } = access;
 
-  // Business Owner has all permissions implicitly.
-  if (effectiveRole === 'business_owner') {
+  // Business Owner and Platform Owner have all permissions implicitly.
+  if (effectiveRole === 'business_owner' || effectiveRole === 'platform_owner') {
     return {
       ok: true,
       user,

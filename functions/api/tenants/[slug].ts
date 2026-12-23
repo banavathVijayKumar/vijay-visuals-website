@@ -548,12 +548,13 @@ export async function onRequestPatch(
     if (safeDraft) current.demoBuilderDraft = safeDraft;
   }
 
+  const hasAdminAccess = auth.user.isOwner || auth.user.isSuperAdmin;
   // Server-side subscription entitlement verification (never trust frontend planTier or published flags)
   const entitlement = await checkTenantSubscriptionEntitlement(
     env,
     access.row.website_id,
     auth.user.id,
-    auth.user.isSuperAdmin
+    hasAdminAccess
   );
 
   // If client requests publishing an unpublished website, verify entitlement
@@ -570,7 +571,7 @@ export async function onRequestPatch(
     }
   }
 
-  if (auth.user.isSuperAdmin) {
+  if (hasAdminAccess) {
     const validTiers = new Set(['website_only', 'website_pwa', 'enterprise_ai']);
     if (typeof body.planTier === 'string' && validTiers.has(body.planTier)) {
       current.planTier = body.planTier;

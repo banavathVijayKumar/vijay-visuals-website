@@ -115,11 +115,12 @@ export async function onRequestPatch(
     const isCustomerByEmail =
       Boolean(email) && String(existing.customer_email || '').trim().toLowerCase() === email;
 
-    if (!auth.user.isSuperAdmin && !isOwner && !isCustomerByEmail) {
+    const hasAdminAccess = auth.user.isOwner || auth.user.isSuperAdmin;
+    if (!hasAdminAccess && !isOwner && !isCustomerByEmail) {
       return errorJson('Forbidden: you cannot update this proposal.', 403);
     }
-    if (requestedStatus !== 'accepted' && !auth.user.isSuperAdmin) {
-      return errorJson('Only Super Admin can mark proposals converted or expired.', 403);
+    if (requestedStatus !== 'accepted' && !hasAdminAccess) {
+      return errorJson('Only Platform Owner or Super Admin can mark proposals converted or expired.', 403);
     }
 
     // Module 11 rule: never silently alter an already accepted quotation's pricing.

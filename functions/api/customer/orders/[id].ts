@@ -54,7 +54,7 @@ export async function onRequestPatch(
       order.customer_user_id === auth.user.authSubject ||
       (order.customer_email &&
         String(order.customer_email).toLowerCase() === auth.user.email.toLowerCase());
-    if (!ownsOrder && !auth.user.isSuperAdmin) {
+    if (!ownsOrder && !auth.user.isOwner && !auth.user.isSuperAdmin) {
       return jsonResponse({ error: 'Forbidden: you cannot modify another customer\'s order.' }, 403);
     }
 

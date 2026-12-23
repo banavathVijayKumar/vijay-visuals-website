@@ -270,7 +270,7 @@ export type TenantAccessResult =
       row: PublicationRow;
       parsed: Record<string, any>;
       parsedWebsite: Record<string, any>;
-      effectiveRole: TenantRole | 'super_admin' | 'platform_staff';
+      effectiveRole: TenantRole | 'platform_owner' | 'super_admin' | 'platform_staff';
     }
   | {
       ok: false;
@@ -357,6 +357,9 @@ export async function requireTenantOwnerAccess(
     parsedWebsite = {};
   }
 
+  if (user.isOwner) {
+    return { ok: true, row, parsed: parsedWebsite, parsedWebsite, effectiveRole: 'platform_owner' };
+  }
   if (user.isSuperAdmin) {
     return { ok: true, row, parsed: parsedWebsite, parsedWebsite, effectiveRole: 'super_admin' };
   }

@@ -61,6 +61,7 @@ export async function onRequestGet(
   const tenantRowId = Number(access.row.rowid || 0);
   const websiteId = access.row.website_id;
   const canViewPayroll =
+    auth.user.isOwner ||
     auth.user.isSuperAdmin ||
     access.effectiveRole === 'super_admin' ||
     access.effectiveRole === 'business_owner';

@@ -471,7 +471,7 @@ export async function onRequestPost(
       .first<{ cnt: number }>();
 
     const existingCount = Number(countRow?.cnt || 0);
-    if (!auth.user.isSuperAdmin && existingCount >= maxDomains) {
+    if (!auth.user.isOwner && !auth.user.isSuperAdmin && existingCount >= maxDomains) {
       return errorJson(
         `Your current plan allows up to ${maxDomains} custom domain(s). Upgrade your plan or remove an unused domain first.`,
         403

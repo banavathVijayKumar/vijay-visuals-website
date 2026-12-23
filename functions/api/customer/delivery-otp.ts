@@ -241,6 +241,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const orderUserId = String(authenticatedOrder.customer_user_id || '');
     const orderEmail = normalizeEmail(authenticatedOrder.customer_email);
     const ownsOrder =
+      user.isOwner ||
       user.isSuperAdmin ||
       (Boolean(orderUserId) &&
         (orderUserId === user.id || orderUserId === user.authSubject)) ||

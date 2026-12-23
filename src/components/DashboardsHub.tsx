@@ -662,11 +662,13 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
       } catch {
         setSavedAddresses([]);
       }
-      if (deliveryEligible && profile.role !== 'super_admin') {
+      const isOwnerOrSuperAdmin =
+        profile.role === 'platform_owner' || profile.role === 'super_admin';
+      if (deliveryEligible && !isOwnerOrSuperAdmin) {
         setRoleTab((prev) => (prev === 'owner' ? 'delivery' : prev));
       } else if (profile.role === 'customer' && ownerWorkspaceTenants.length === 0) {
         setRoleTab((prev) => (prev === 'owner' ? 'customer' : prev));
-      } else if (profile.role === 'super_admin' && !selectedTenantId && ownedTenants[0]) {
+      } else if (isOwnerOrSuperAdmin && !selectedTenantId && ownedTenants[0]) {
         setSelectedTenantId(ownedTenants[0].id);
       } else if (ownerWorkspaceTenants[0] && !selectedTenantId) {
         setSelectedTenantId(ownerWorkspaceTenants[0].id);
@@ -4897,34 +4899,40 @@ export const DashboardsHub: React.FC<DashboardsHubProps> = ({
                           <td className="py-3 px-4 text-white">{u.name || 'Member'}</td>
                           <td className="py-3 px-4 text-[#9E9EB2]">{u.email}</td>
                           <td className="py-3 px-4">
-                            <select
-                              value={u.role}
-                              onChange={async (e) => {
-                                const nextRole = e.target.value;
-                                try {
-                                  await apiFetch(`/api/admin/users/${encodeURIComponent(String(u.id))}/role`, {
-                                    method: 'PATCH',
-                                    body: JSON.stringify({ role: nextRole }),
-                                  });
-                                  await loadSuperAdmin();
-                                  onNotify(`Updated role for ${u.email}.`);
-                                } catch (err) {
-                                  await loadSuperAdmin();
-                                  onNotify(
-                                    `Could not update role for ${u.email}: ${
-                                      err instanceof Error ? err.message : 'request failed'
-                                    }`
-                                  );
-                                }
-                              }}
-                              className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1 text-xs text-white"
-                            >
-                              {['super_admin', 'business_owner', 'staff', 'delivery_partner', 'customer'].map((r) => (
-                                <option key={r} value={r}>
-                                  {r.replace('_', ' ')}
-                                </option>
-                              ))}
-                            </select>
+                            {u.role === 'platform_owner' ? (
+                              <span className="inline-flex items-center gap-1 rounded border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-2 py-1 text-[11px] font-semibold text-[#F5E2AC]">
+                                Platform Owner (Protected)
+                              </span>
+                            ) : (
+                              <select
+                                value={u.role}
+                                onChange={async (e) => {
+                                  const nextRole = e.target.value;
+                                  try {
+                                    await apiFetch(`/api/admin/users/${encodeURIComponent(String(u.id))}/role`, {
+                                      method: 'PATCH',
+                                      body: JSON.stringify({ role: nextRole }),
+                                    });
+                                    await loadSuperAdmin();
+                                    onNotify(`Updated role for ${u.email}.`);
+                                  } catch (err) {
+                                    await loadSuperAdmin();
+                                    onNotify(
+                                      `Could not update role for ${u.email}: ${
+                                        err instanceof Error ? err.message : 'request failed'
+                                      }`
+                                    );
+                                  }
+                                }}
+                                className="rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1 text-xs text-white"
+                              >
+                                {['super_admin', 'business_owner', 'staff', 'delivery_partner', 'customer'].map((r) => (
+                                  <option key={r} value={r}>
+                                    {r.replace('_', ' ')}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                           </td>
                         </tr>
                       ))}

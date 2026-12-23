@@ -151,7 +151,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     ? body.variants.map((v) => sanitizeText(v, 60)).filter(Boolean).slice(0, 20)
     : [];
 
-  const quota = await assertProductQuota(env, websiteId, String(access.row.owner_id), auth.user.isSuperAdmin);
+  const quota = await assertProductQuota(env, websiteId, String(access.row.owner_id), auth.user.isOwner || auth.user.isSuperAdmin);
   if (!quota.ok) return quota.error;
 
   const variantsJson = encodeProductMeta({

@@ -151,8 +151,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const gstAmount = Math.round((taxableSubtotal * effectiveGstPercent) / 100);
   const totalAmount = taxableSubtotal + gstAmount;
 
-  // Honest status: never activate paid subscription without verified payment; allow trial or Super Admin override
-  const status = auth.user.isSuperAdmin ? 'active' : 'trial';
+  const hasAdminOverride = auth.user.isOwner || auth.user.isSuperAdmin;
+  // Honest status: never activate paid subscription without verified payment; allow trial or Owner / Super Admin override
+  const status = hasAdminOverride ? 'active' : 'trial';
   const durationExpr = billingCycle === 'yearly' ? '+365 days' : '+30 days';
 
   const insertRes = await env.DB.prepare(
@@ -195,11 +196,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             : `${GST_NOT_CHARGED_NOTE} ${GST_NO_INPUT_TAX_CREDIT_NOTE}`,
         grandTotalInr: totalAmount,
       },
-      canPublish: auth.user.isSuperAdmin,
-      paymentRequiredForLivePublishing: !auth.user.isSuperAdmin,
-      paymentRequiredForLiveRenewal: !auth.user.isSuperAdmin,
-      message: auth.user.isSuperAdmin
-        ? `Super Admin activated ${plan.name} (${billingCycle}) plan.`
+      canPublish: hasAdminOverride,
+      paymentRequiredForLivePublishing: !hasAdminOverride,
+      paymentRequiredForLiveRenewal: !hasAdminOverride,
+      message: hasAdminOverride
+        ? `${auth.user.isOwner ? 'Platform Owner' : 'Super Admin'} activated ${plan.name} (${billingCycle}) plan.`
         : `Started ${plan.name} (${billingCycle}) in trial mode. You can save and privately preview your website. Complete verified Razorpay checkout before publishing it live.`,
     },
     201

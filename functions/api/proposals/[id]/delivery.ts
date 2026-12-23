@@ -42,7 +42,7 @@ export function isAuthorizedProposalDelivery(
   user: AuthenticatedUser,
   token?: string
 ): boolean {
-  if (user.isSuperAdmin) return true;
+  if (user.isOwner || user.isSuperAdmin) return true;
   const ownerId = String(proposal.owner_id || '');
   if (
     ownerId &&
@@ -80,7 +80,7 @@ export function resolveProposalDeliveryRecipient(
   const normalize = (value: string) => channel === 'whatsapp'
     ? value.replace(/\D/g, '')
     : value.trim().toLowerCase();
-  if (user.isSuperAdmin) return custom;
+  if (user.isOwner || user.isSuperAdmin) return custom;
   return normalize(custom) === normalize(stored) ? stored : '';
 }
 

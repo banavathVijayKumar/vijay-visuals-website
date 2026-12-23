@@ -59,7 +59,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const userId = auth.user.id;
     const authSub = auth.user.authSubject;
 
-    const publicationRes = auth.user.isSuperAdmin
+    const publicationRes = (auth.user.isOwner || auth.user.isSuperAdmin)
       ? await env.DB.prepare(
           `SELECT rowid, website_id, owner_id, public_slug, business_name, website_json, status,
                   published_at, created_at, updated_at

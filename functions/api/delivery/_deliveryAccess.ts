@@ -21,7 +21,7 @@ export async function checkDeliveryOrderAccess(
   websiteId: string
 ): Promise<DeliveryOrderAccess> {
   if (!env.DB || !websiteId) return { authorized: false, partnerId: null };
-  if (user.isSuperAdmin) return { authorized: true, partnerId: null };
+  if (user.isOwner || user.isSuperAdmin) return { authorized: true, partnerId: null };
 
   try {
     const pub = await env.DB.prepare(

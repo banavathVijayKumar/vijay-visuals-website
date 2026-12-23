@@ -57,7 +57,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   try {
     // 1. Load delivery partner profiles
     let partnerRows: Array<Record<string, any>> = [];
-    if (auth.user.isSuperAdmin) {
+    if (auth.user.isOwner || auth.user.isSuperAdmin) {
       const res = await env.DB.prepare(
         `SELECT id, website_id, user_id, full_name, email, role, status,
                 permissions_json, invited_by
@@ -144,7 +144,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       .map((p) => String(p.id));
     let ordersRes: Array<Record<string, any>> = [];
 
-    if (auth.user.isSuperAdmin) {
+    if (auth.user.isOwner || auth.user.isSuperAdmin) {
       const ords = await env.DB.prepare(
         `SELECT o.*, da.delivery_partner_user_id AS assignment_partner_id
          FROM store_orders o

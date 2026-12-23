@@ -110,6 +110,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (
       dom.owner_id !== auth.user.id &&
       dom.owner_id !== auth.user.authSubject &&
+      !auth.user.isOwner &&
       !auth.user.isSuperAdmin
     ) {
       return errorJson('Forbidden: cannot renew another customer’s domain.', 403);
@@ -265,6 +266,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (
     host.owner_id !== auth.user.id &&
     host.owner_id !== auth.user.authSubject &&
+    !auth.user.isOwner &&
     !auth.user.isSuperAdmin
   ) {
     return errorJson('Forbidden: cannot renew another customer’s hosting.', 403);

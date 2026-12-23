@@ -6,6 +6,16 @@
 -- indexes, foreign keys, and constraints.
 -- D1 does not support BEGIN/COMMIT in SQL API; each statement auto-commits.
 
+-- Create SaaS tenants anchor table if absent so foreign keys on saas_* tables resolve cleanly
+CREATE TABLE IF NOT EXISTS tenants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_tenants_owner ON tenants(owner_id);
+
 -- Create new table with 'demo-bookings' added to CHECK constraint
 CREATE TABLE IF NOT EXISTS saas_tenant_modules_new (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

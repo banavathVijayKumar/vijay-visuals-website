@@ -120,7 +120,7 @@ export async function onRequestPost(
     env,
     access.row.website_id,
     access.row.owner_id,
-    auth.user.isSuperAdmin
+    auth.user.isOwner || auth.user.isSuperAdmin
   );
   if (!quota.ok) return quota.error;
 

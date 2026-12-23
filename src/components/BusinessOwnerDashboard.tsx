@@ -47,6 +47,8 @@ import { OwnerTemplatePricing } from './OwnerTemplatePricing';
 import { OwnerTemplateDemos } from './OwnerTemplateDemos';
 import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 import { SpecialCustomersPanel } from './SpecialCustomersPanel';
+import { AdminSaasPrices } from './AdminSaasPrices';
+import { AdminSaasSubscriptions } from './AdminSaasSubscriptions';
 
 function formatBoolOrUnavailable(value: boolean | undefined): string {
   if (value === undefined) return 'Unavailable';
@@ -213,6 +215,8 @@ type ModuleKey =
   | 'settings'
   | 'security'
   | 'template_demos'
+  | 'saas_subscriptions'
+  | 'saas_prices'
   | 'special_customers'
   | 'registration_metrics';
 
@@ -227,6 +231,8 @@ const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<
   { key: 'ecommerce', label: 'E-Commerce', icon: ShoppingBag },
   { key: 'team', label: 'Team & Staff', icon: BadgeCheck },
   { key: 'settings', label: 'Pricing & Offers', icon: ClipboardList },
+  { key: 'saas_subscriptions', label: 'SaaS Subscriptions & Trials', icon: CreditCard },
+  { key: 'saas_prices', label: 'SaaS Pricing', icon: Coins },
   { key: 'security', label: 'Security', icon: ShieldCheck },
   { key: 'special_customers', label: 'Special Customers', icon: UserCheck },
   { key: 'registration_metrics', label: 'Registration Metrics', icon: Activity },
@@ -507,18 +513,48 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
           </p>
           <h1 className="font-luxury mt-2 text-3xl sm:text-4xl text-white">Business Owner Dashboard</h1>
           <p className="mt-2 text-sm text-[#9E9EB2]">
-            {data?.owner.fullName || 'Vijay Kumar'} · {data?.owner.title || 'Founder & Creative Director'}
+            {data?.owner.fullName || 'Vijay kumar Banavath'} · {data?.owner.title || 'Founder & Creative Director'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={busy}
-          className="inline-flex items-center justify-center gap-2 self-start rounded-full border border-[#D4AF37]/40 px-4 py-2 text-sm font-medium text-[#F5E2AC] hover:bg-[#D4AF37]/10 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={onGoDashboards}
+            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/40 bg-[#1A160B] px-4 py-2 text-xs font-semibold text-[#F5E2AC] hover:bg-[#D4AF37]/15"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            Admin &amp; Tenant Console
+          </button>
+          {onNavigate && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('builder')}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#2A2A38] bg-[#11111A] px-3.5 py-2 text-xs font-medium text-[#D5D5E2] hover:border-[#D4AF37]/60"
+              >
+                <Globe2 className="h-3.5 w-3.5 text-[#D4AF37]" />
+                Website Builder
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('saas-modules')}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#2A2A38] bg-[#11111A] px-3.5 py-2 text-xs font-medium text-[#D5D5E2] hover:border-[#D4AF37]/60"
+              >
+                <Package className="h-3.5 w-3.5 text-[#D4AF37]" />
+                SaaS Modules
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={busy}
+            className="inline-flex items-center justify-center gap-2 rounded-full border border-[#D4AF37]/40 px-4 py-2 text-sm font-medium text-[#F5E2AC] hover:bg-[#D4AF37]/10 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </header>
 
       {isPreviewLikeHost() && hasAccess && (
@@ -1030,6 +1066,18 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
 
           {module === 'template_demos' ? (
             <OwnerTemplateDemos onNotify={onNotify} />
+          ) : null}
+
+          {module === 'saas_subscriptions' ? (
+            <Panel title="SaaS Subscriptions &amp; 7-Day Trials" subtitle="Customer SaaS module subscriptions and trial grants">
+              <AdminSaasSubscriptions lang="en" onNotify={onNotify} />
+            </Panel>
+          ) : null}
+
+          {module === 'saas_prices' ? (
+            <Panel title="SaaS Package Pricing" subtitle="Monthly and yearly recurring price catalog for SaaS modules">
+              <AdminSaasPrices lang="en" onNotify={onNotify} />
+            </Panel>
           ) : null}
 
           {module === 'security' ? (

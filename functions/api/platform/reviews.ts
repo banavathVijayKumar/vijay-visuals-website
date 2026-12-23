@@ -50,7 +50,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (request.headers.get('Authorization')) {
     const auth = await requireUser(request, env);
     if (auth.ok) {
-      if (auth.user.isSuperAdmin) {
+      if (auth.user.isOwner || auth.user.isSuperAdmin) {
         canSeeModerated = true;
       } else if (resolvedWebsiteId) {
         const access = await requireWebsiteAccess(env, auth.user, resolvedWebsiteId, [
@@ -466,7 +466,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       .bind(reviewId)
       .first<{ id: number; website_id: string; reviewer_user_id: string }>();
     if (!existing) return errorJson('Review not found.', 404);
-    if (existing.reviewer_user_id !== auth.user.id && existing.reviewer_user_id !== auth.user.authSubject && !auth.user.isSuperAdmin) {
+    if (existing.reviewer_user_id !== auth.user.id && existing.reviewer_user_id !== auth.user.authSubject && !auth.user.isOwner && !auth.user.isSuperAdmin) {
       return errorJson('Forbidden: you can only edit your own review.', 403);
     }
 
@@ -510,6 +510,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (
       existing.reviewer_user_id !== auth.user.id &&
       existing.reviewer_user_id !== auth.user.authSubject &&
+      !auth.user.isOwner &&
       !auth.user.isSuperAdmin
     ) {
       return errorJson('Forbidden: you can only delete your own review.', 403);

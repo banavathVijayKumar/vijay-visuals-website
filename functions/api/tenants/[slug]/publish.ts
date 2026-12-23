@@ -57,7 +57,7 @@ async function handlePublish(
       env,
       access.row.website_id,
       auth.user.id,
-      auth.user.isSuperAdmin
+      auth.user.isOwner || auth.user.isSuperAdmin
     );
     maxWebsites = Math.max(1, Math.floor(Number(entitlement.maxWebsites) || 1));
 

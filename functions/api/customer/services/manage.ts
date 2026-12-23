@@ -67,6 +67,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (
       dom.owner_id !== auth.user.id &&
       dom.owner_id !== auth.user.authSubject &&
+      !auth.user.isOwner &&
       !auth.user.isSuperAdmin
     ) {
       return errorJson('Forbidden: you can only manage your own domains.', 403);
@@ -188,6 +189,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (
     host.owner_id !== auth.user.id &&
     host.owner_id !== auth.user.authSubject &&
+    !auth.user.isOwner &&
     !auth.user.isSuperAdmin
   ) {
     return errorJson('Forbidden: you can only manage your own hosting services.', 403);

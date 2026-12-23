@@ -26,7 +26,7 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
   if (!row) {
     return errorJson('Notification not found.', 404);
   }
-  if (!auth.user.isSuperAdmin && row.owner_id !== auth.user.id && row.owner_id !== auth.user.authSubject) {
+  if (!auth.user.isOwner && !auth.user.isSuperAdmin && row.owner_id !== auth.user.id && row.owner_id !== auth.user.authSubject) {
     return errorJson('Forbidden: you cannot modify another customer’s notification.', 403);
   }
 

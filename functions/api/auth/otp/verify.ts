@@ -66,6 +66,21 @@ export async function inspectD1RegistrationIdentity(
   }
 
   try {
+    try {
+      const ownerRow = await env.DB.prepare(
+        `SELECT user_id, email FROM platform_owner WHERE singleton_id = 1 LIMIT 1`
+      ).first<{ user_id?: string; email?: string }>();
+      const ownerEmail = String(ownerRow?.email || '').trim().toLowerCase();
+      if (
+        (ownerEmail && email.trim().toLowerCase() === ownerEmail) ||
+        (supabaseUserId && ownerRow?.user_id && supabaseUserId === ownerRow.user_id)
+      ) {
+        return d1IdentityConflict();
+      }
+    } catch {
+      // Optional table on partial local test schemas; continue to vv_users check.
+    }
+
     const result = await env.DB.prepare(
       `SELECT id, auth_provider, auth_subject, email, full_name, role, status
        FROM vv_users

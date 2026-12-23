@@ -37,9 +37,21 @@ interface AdminSubscriptionRow {
   updated_at?: string;
 }
 
+interface AdminTrialGrantRow {
+  id: number;
+  owner_user_id: string;
+  tenant_id: number;
+  status: string;
+  started_at?: string | null;
+  expires_at?: string | null;
+  consumed_at?: string | null;
+  source?: string | null;
+}
+
 export function AdminSaasSubscriptions({ lang, onNotify }: AdminSaasSubscriptionsProps) {
   const t = getI18n(lang);
   const [rows, setRows] = useState<AdminSubscriptionRow[]>([]);
+  const [trialGrants, setTrialGrants] = useState<AdminTrialGrantRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unauthorized, setUnauthorized] = useState(false);
@@ -49,6 +61,7 @@ export function AdminSaasSubscriptions({ lang, onNotify }: AdminSaasSubscription
   const [draftStatus, setDraftStatus] = useState<Record<number, string>>({});
   const [draftReason, setDraftReason] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [savingTrialId, setSavingTrialId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,10 +72,11 @@ export function AdminSaasSubscriptions({ lang, onNotify }: AdminSaasSubscription
       if (ownerFilter.trim()) params.set('ownerId', ownerFilter.trim());
       if (tenantFilter.trim() && Number.isFinite(Number(tenantFilter))) params.set('tenantId', String(Number(tenantFilter)));
       const query = params.toString();
-      const result = await apiFetch<{ subscriptions: AdminSubscriptionRow[]; migrationRequired?: boolean }>(
+      const result = await apiFetch<{ subscriptions: AdminSubscriptionRow[]; trialGrants?: AdminTrialGrantRow[]; migrationRequired?: boolean }>(
         `/api/saas/admin/subscriptions${query ? `?${query}` : ''}`
       );
       setRows(result.subscriptions || []);
+      setTrialGrants(result.trialGrants || []);
       setMigrationRequired(Boolean(result.migrationRequired));
     } catch (err: any) {
       const status = Number(err?.status || 0);
@@ -79,6 +93,22 @@ export function AdminSaasSubscriptions({ lang, onNotify }: AdminSaasSubscription
   useEffect(() => {
     load();
   }, [load]);
+
+  const applyTrialStatus = async (grant: AdminTrialGrantRow, nextStatus: 'expired' | 'revoked') => {
+    setSavingTrialId(grant.id);
+    try {
+      await apiFetch('/api/saas/admin/subscriptions', {
+        method: 'POST',
+        body: JSON.stringify({ id: grant.id, targetType: 'trial', status: nextStatus, reason: `owner_admin_${nextStatus}` }),
+      });
+      onNotify(`Trial #${grant.id} updated to ${nextStatus}.`, 'success');
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to update trial status.', 'error');
+    } finally {
+      setSavingTrialId(null);
+    }
+  };
 
   const applyCorrection = async (row: AdminSubscriptionRow) => {
     const status = String(draftStatus[row.id] || '').trim().toLowerCase();
@@ -255,6 +285,63 @@ export function AdminSaasSubscriptions({ lang, onNotify }: AdminSaasSubscription
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {!loading && !unauthorized && (
+        <div className="space-y-2 pt-2">
+          <h3 className="text-sm font-semibold text-white">7-Day Free Trial Grants ({trialGrants.length})</h3>
+          {trialGrants.length === 0 ? (
+            <div className="rounded-lg border border-[#20202D] bg-[#0D0D13] p-4 text-[#8E8EA2]">
+              No 7-day trial grants recorded yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-[#20202D] bg-[#0D0D13]">
+              <table className="w-full text-left text-[11px] min-w-[720px]">
+                <thead>
+                  <tr className="border-b border-[#1E1E2B] text-[#8E8EA2]">
+                    <th className="px-3 py-2">{t.saasAdminCustomer || 'Customer'}</th>
+                    <th className="px-3 py-2">{t.saasAdminTenant || 'Tenant'}</th>
+                    <th className="px-3 py-2">{t.saasAdminPaymentStatus || 'Status'}</th>
+                    <th className="px-3 py-2">Started</th>
+                    <th className="px-3 py-2">Expires</th>
+                    <th className="px-3 py-2">{t.saasAdminCorrection || 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trialGrants.map((grant) => (
+                    <tr key={grant.id} className="border-b border-[#14141E] last:border-0">
+                      <td className="px-3 py-2 font-mono text-[#B8B8C8]">{maskPaymentReference(grant.owner_user_id)}</td>
+                      <td className="px-3 py-2 font-mono-tabular text-white">{grant.tenant_id}</td>
+                      <td className="px-3 py-2 uppercase text-[#D5D5E2]">{grant.status}</td>
+                      <td className="px-3 py-2 text-[#B8B8C8]">{formatDate(grant.started_at)}</td>
+                      <td className="px-3 py-2 text-[#B8B8C8]">{formatDate(grant.expires_at)}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            disabled={savingTrialId === grant.id || grant.status !== 'active'}
+                            onClick={() => applyTrialStatus(grant, 'expired')}
+                            className="rounded border border-[#2A2A38] bg-[#12121A] px-2 py-1 text-[10px] text-[#D5D5E2] hover:border-[#D4AF37] disabled:opacity-50"
+                          >
+                            Expire
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingTrialId === grant.id || grant.status === 'revoked'}
+                            onClick={() => applyTrialStatus(grant, 'revoked')}
+                            className="rounded border border-rose-500/30 bg-rose-950/20 px-2 py-1 text-[10px] text-rose-200 hover:border-rose-500 disabled:opacity-50"
+                          >
+                            Revoke
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

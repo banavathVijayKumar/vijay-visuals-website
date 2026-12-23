@@ -6,7 +6,7 @@
 // ============================================================================
 
 export const PLATFORM_OWNER_EMAIL = 'vk66278@gmail.com';
-export const PLATFORM_OWNER_FULL_NAME = 'Vijay Kumar';
+export const PLATFORM_OWNER_FULL_NAME = 'Vijay kumar Banavath';
 export const PLATFORM_OWNER_TITLE = 'Founder & Creative Director';
 export const PLATFORM_OWNER_DASHBOARD_ROUTE = '/dashboards/platform-owner';
 

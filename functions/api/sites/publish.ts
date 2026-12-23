@@ -38,11 +38,12 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: C
       website_json: string;
     }>();
     const now = new Date().toISOString();
+    const hasAdminAccess = user.isOwner || user.isSuperAdmin;
     if (
       existing &&
       existing.owner_id !== user.id &&
       existing.owner_id !== user.authSubject &&
-      !user.isSuperAdmin
+      !hasAdminAccess
     ) {
       return jsonResponse({ error: 'This website URL is already in use. Change the business name and try again.' }, 409);
     }
@@ -64,7 +65,7 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: C
       env,
       websiteId,
       effectiveOwnerId,
-      user.isSuperAdmin
+      hasAdminAccess
     );
     const effectiveMaxWebsites = entitlement.hasActiveSubscription
       ? Math.max(1, Math.floor(Number(entitlement.maxWebsites) || 1))

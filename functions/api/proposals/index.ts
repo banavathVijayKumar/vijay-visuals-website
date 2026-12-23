@@ -103,11 +103,12 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (!auth.ok) return auth.response;
 
   try {
-    const query = auth.user.isSuperAdmin
+    const hasAdminAccess = auth.user.isOwner || auth.user.isSuperAdmin;
+    const query = hasAdminAccess
       ? 'SELECT * FROM platform_proposals ORDER BY created_at DESC LIMIT 100'
       : 'SELECT * FROM platform_proposals WHERE owner_id = ? OR owner_id = ? ORDER BY created_at DESC LIMIT 50';
 
-    const stmt = auth.user.isSuperAdmin
+    const stmt = hasAdminAccess
       ? env.DB.prepare(query)
       : env.DB.prepare(query).bind(auth.user.id, auth.user.authSubject);
 
@@ -345,7 +346,7 @@ export async function onRequestPut(context: PagesContext): Promise<Response> {
   const existing = await env.DB.prepare('SELECT * FROM platform_proposals WHERE id = ?').bind(id).first<Record<string, any>>();
   if (!existing) return errorJson('Proposal not found.', 404);
 
-  const isOwner = existing.owner_id === auth.user.id || existing.owner_id === auth.user.authSubject || auth.user.isSuperAdmin;
+  const isOwner = existing.owner_id === auth.user.id || existing.owner_id === auth.user.authSubject || auth.user.isOwner || auth.user.isSuperAdmin;
   if (!isOwner) return errorJson('Forbidden: you cannot edit this proposal.', 403);
 
   // Recalculate feature prices if provided

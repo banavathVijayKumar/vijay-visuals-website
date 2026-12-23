@@ -242,7 +242,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         proposal.owner_id === auth.user.id ||
         proposal.owner_id === auth.user.authSubject ||
         (proposal.customer_email && proposal.customer_email.toLowerCase() === auth.user.email.toLowerCase());
-      if (!isOwner && !auth.user.isSuperAdmin) {
+      if (!isOwner && !auth.user.isOwner && !auth.user.isSuperAdmin) {
         return errorJson('Forbidden: you cannot create an order for this proposal.', 403);
       }
     }

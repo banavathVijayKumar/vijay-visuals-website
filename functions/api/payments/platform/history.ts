@@ -77,7 +77,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (!auth.ok) return auth.response;
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
 
-  const res = auth.user.isSuperAdmin
+  const res = (auth.user.isOwner || auth.user.isSuperAdmin)
     ? await env.DB.prepare(
         `SELECT pp.id, pp.website_id, pp.owner_id, pp.purpose, pp.plan_code, pp.plan_name,
                 pp.billing_cycle, pp.base_amount_inr, pp.setup_fee_inr, pp.gst_amount_inr,

@@ -709,6 +709,17 @@ await it('Platform Owner role preserved in AuthenticatedUser', async () => {
   assert.equal(user.isSuperAdmin, false);
 });
 
+await it('Platform Owner can access any business tenant (effectiveRole: platform_owner)', async () => {
+  const result = await requireTenantOwnerAccess(
+    env,
+    makeAuthUser(platformOwner.id, platformOwner.authSubject, platformOwner.email, 'platform_owner'),
+    'web-alice-001',
+    ['business_owner', 'business_manager']
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.effectiveRole, 'platform_owner');
+});
+
 // -----------------------------------------------------------
 // Scenarios 29-34: Legitimate User Access
 // -----------------------------------------------------------

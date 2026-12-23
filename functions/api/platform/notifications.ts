@@ -103,7 +103,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       'business_manager',
     ]);
     if (!access.ok) return access.response;
-  } else if (!auth.user.isSuperAdmin) {
+  } else if (!auth.user.isOwner && !auth.user.isSuperAdmin) {
     return errorJson('websiteId query parameter is required.', 400);
   }
 
@@ -159,7 +159,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       'business_staff',
     ]);
     if (!access.ok) return access.response;
-  } else if (!auth.user.isSuperAdmin) {
+  } else if (!auth.user.isOwner && !auth.user.isSuperAdmin) {
     return errorJson('websiteId is required.', 400);
   }
 

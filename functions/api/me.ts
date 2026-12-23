@@ -59,20 +59,21 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   // role or unlock the Owner workspace.
   const ownerWorkspaceTenantIds: string[] = [];
   const deliveryProfiles: Array<Record<string, unknown>> = [];
+  const hasAdminScope = auth.user.isOwner || auth.user.isSuperAdmin;
   // Server-computed delivery portal eligibility. Never inferred from the
   // client-visible profile role: only an active delivery-partner membership
-  // (or unchanged super-admin access) can enable the delivery workspace.
-  let deliveryEligible = auth.user.isSuperAdmin;
+  // (or verified Platform Owner / Super Admin access) can enable the delivery workspace.
+  let deliveryEligible = hasAdminScope;
   let savedAddresses: string[] = [];
   let savedPhone = '';
 
   if (env.DB) {
-    // Load authorized websites: Super Admins see all active publications to manage & verify any tenant;
+    // Load authorized websites: Platform Owner & Super Admins see all active publications to manage & verify any tenant;
     // Business Owners & Staff see their owned or assigned tenants.
     try {
       let rows: PublicationRow[] = [];
       try {
-        if (auth.user.isSuperAdmin) {
+        if (hasAdminScope) {
           const pubs = await env.DB.prepare(
             `SELECT rowid, website_id, owner_id, business_name, public_slug, status, website_json, published_at, created_at, updated_at
              FROM customer_website_publications
@@ -114,7 +115,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           }
         }
       } catch {
-        if (auth.user.isSuperAdmin) {
+        if (hasAdminScope) {
           const pubs = await env.DB.prepare(
             `SELECT website_id, owner_id, business_name, public_slug, status, website_json, published_at, created_at, updated_at
              FROM customer_website_publications
@@ -148,7 +149,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           (Boolean(auth.user.authSubject) &&
             ownerId === String(auth.user.authSubject || '').trim().toLowerCase()) ||
           ownerId === String(auth.user.email || '').trim().toLowerCase();
-        if (auth.user.isSuperAdmin || isDirectOwner) {
+        if (hasAdminScope || isDirectOwner) {
           ownerWorkspaceTenantIds.push(row.website_id);
         }
         ownedTenants.push(

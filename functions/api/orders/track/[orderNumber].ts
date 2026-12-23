@@ -154,6 +154,7 @@ export async function onRequestGet(
           const orderCustomerUserId = String(order.customer_user_id || '');
           const orderCustomerEmail = String(order.customer_email || '').toLowerCase();
           if (
+            u.isOwner ||
             u.isSuperAdmin ||
             (orderCustomerUserId && (orderCustomerUserId === u.id || orderCustomerUserId === u.authSubject)) ||
             (orderCustomerEmail && orderCustomerEmail === (u.email || '').toLowerCase()) ||

@@ -541,6 +541,22 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             >
               Workspace Portals (Owner / Admin)
             </a>
+            {isPlatformOwner && (
+              <a
+                href={viewHref('owner-dashboard')}
+                onClick={(event) => handleViewClick(event, 'owner-dashboard')}
+                className="inline-flex min-h-11 w-full items-center py-2 px-3 rounded-lg text-xs font-semibold text-[#F5E2AC] bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20"
+              >
+                Exclusive Founder Workspace
+              </a>
+            )}
+            <a
+              href={viewHref('saas-modules')}
+              onClick={(event) => handleViewClick(event, 'saas-modules')}
+              className="inline-flex min-h-11 w-full items-center py-2 px-3 rounded-lg text-xs font-medium text-[#C4C4D4] hover:bg-[#151928] hover:text-white"
+            >
+              SaaS Product Modules
+            </a>
             <a
               href={viewHref('ai')}
               onClick={(event) => handleViewClick(event, 'ai')}

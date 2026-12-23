@@ -79,7 +79,7 @@ export async function onRequestPatch(
       env,
       String(existing.website_id),
       String(existing.owner_id || access.row.owner_id),
-      auth.user.isSuperAdmin
+      auth.user.isOwner || auth.user.isSuperAdmin
     );
     if (!quota.ok) return quota.error;
 

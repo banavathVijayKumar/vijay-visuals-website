@@ -49,7 +49,7 @@ export async function onRequestPatch(
       .first<{ website_id: string; owner_id: string }>();
 
     if (lead) {
-      if (!auth.user.isSuperAdmin && lead.owner_id !== auth.user.id && lead.owner_id !== auth.user.authSubject) {
+      if (!auth.user.isOwner && !auth.user.isSuperAdmin && lead.owner_id !== auth.user.id && lead.owner_id !== auth.user.authSubject) {
         return jsonResponse({ error: 'Forbidden: not authorized to update this lead.' }, 403);
       }
 
@@ -98,7 +98,7 @@ export async function onRequestPatch(
         const leads: any[] = Array.isArray(parsed.crmLeads) ? parsed.crmLeads : [];
         const match = leads.find((l) => Number(l.id) === leadId);
         if (match) {
-          if (!auth.user.isSuperAdmin && pub.owner_id !== auth.user.id && pub.owner_id !== auth.user.authSubject) {
+          if (!auth.user.isOwner && !auth.user.isSuperAdmin && pub.owner_id !== auth.user.id && pub.owner_id !== auth.user.authSubject) {
             return jsonResponse({ error: 'Forbidden: not authorized to update this lead.' }, 403);
           }
           if (body.stage) match.stage = sanitizeText(body.stage, 30);

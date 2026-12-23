@@ -128,6 +128,23 @@ export async function onRequestPatch(
     if (!existing) return errorJson('User not found.', 404);
     if (!existing.id) return errorJson('User not found.', 404);
 
+    try {
+      const ownerRow = await env.DB.prepare(
+        `SELECT user_id, email FROM platform_owner WHERE singleton_id = 1 LIMIT 1`
+      ).first<{ user_id?: string; email?: string }>();
+      const ownerUserId = String(ownerRow?.user_id || '').trim();
+      const ownerEmail = String(ownerRow?.email || '').trim().toLowerCase();
+      const targetEmail = String(existing.email || '').trim().toLowerCase();
+      if (
+        (ownerUserId && (existing.id === ownerUserId || existing.auth_subject === ownerUserId)) ||
+        (ownerEmail && targetEmail === ownerEmail)
+      ) {
+        return errorJson('The official Platform Owner account role is protected and cannot be modified.', 403);
+      }
+    } catch {
+      // Optional platform_owner table on partial local test schemas
+    }
+
     const authSubject =
       existing.auth_subject ||
       (/^[A-Za-z0-9_-]{3,80}$/.test(String(existing.id)) ? String(existing.id) : '');

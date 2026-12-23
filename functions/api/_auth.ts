@@ -216,12 +216,50 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
   if (isOwner && !fullName && ownerFullName) fullName = ownerFullName;
 
   // 4. Synchronize with existing D1 `vv_users` table and check suspension status.
-  // The Owner deliberately bypasses this sync: it has no vv_users row and must
-  // never be written back as 'customer' or 'admin'.
+  // The Owner never falls back to `'customer'` in `vv_users`: if a matching
+  // D1 mirror row already exists for the verified Owner, ensure it stays
+  // aligned with `role = 'admin'`, `status = 'active'`, and the Supabase UID.
   let status: 'active' | 'suspended' = 'active';
   let userId = supaUser.id;
   let isPlatformStaff = !isOwner && mappedRole === 'platform_staff';
   let staffPermissions: string[] = [];
+
+  if (env.DB && isOwner) {
+    try {
+      const existingOwnerMirror = await env.DB.prepare(
+        `SELECT id, auth_subject, role, status, full_name FROM vv_users
+         WHERE auth_subject = ? OR id = ? OR (? <> '' AND LOWER(email) = LOWER(?))
+         ORDER BY CASE WHEN auth_subject = ? THEN 0 WHEN id = ? THEN 1 ELSE 2 END
+         LIMIT 1`
+      )
+        .bind(supaUser.id, supaUser.id, normalizedEmail, normalizedEmail, supaUser.id, supaUser.id)
+        .first<{
+          id: string;
+          auth_subject: string;
+          role: string;
+          status: string;
+          full_name: string;
+        }>();
+
+      if (
+        existingOwnerMirror &&
+        (existingOwnerMirror.role !== 'admin' ||
+          existingOwnerMirror.status !== 'active' ||
+          existingOwnerMirror.auth_subject !== supaUser.id)
+      ) {
+        const syncedName = fullName || existingOwnerMirror.full_name || 'Vijay kumar Banavath';
+        await env.DB.prepare(
+          `UPDATE vv_users
+           SET email = ?, full_name = ?, role = 'admin', status = 'active', auth_subject = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+          .bind(supaUser.email || '', syncedName, supaUser.id, existingOwnerMirror.id)
+          .run();
+      }
+    } catch {
+      // Non-fatal: the singleton platform_owner table remains authoritative for Owner.
+    }
+  }
 
   if (env.DB && !isOwner) {
     let existing: {
@@ -349,13 +387,23 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
   };
 }
 
+export function hasPlatformAdminAccess(user: Pick<AuthenticatedUser, 'isOwner' | 'isSuperAdmin'>): boolean {
+  return Boolean(user.isOwner || user.isSuperAdmin);
+}
+
+export function hasPlatformStaffAccess(
+  user: Pick<AuthenticatedUser, 'isOwner' | 'isSuperAdmin' | 'isPlatformStaff'>
+): boolean {
+  return Boolean(user.isOwner || user.isSuperAdmin || user.isPlatformStaff);
+}
+
 export async function requireAdmin(request: Request, env: CloudflareEnv): Promise<AuthResult> {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth;
-  if (!auth.user.isSuperAdmin) {
+  if (!hasPlatformAdminAccess(auth.user)) {
     return {
       ok: false,
-      response: errorJson('Super Admin privileges are required for this action.', 403),
+      response: errorJson('Platform Owner or Super Admin privileges are required for this action.', 403),
     };
   }
   return auth;
@@ -367,19 +415,19 @@ export async function requirePlatformStaff(
 ): Promise<AuthResult> {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth;
-  if (!auth.user.isPlatformStaff) {
+  if (!hasPlatformStaffAccess(auth.user)) {
     return {
       ok: false,
-      response: errorJson('Vijay Visuals Platform Staff or Super Admin access is required.', 403),
+      response: errorJson('Vijay Visuals Platform Staff, Super Admin, or Platform Owner access is required.', 403),
     };
   }
   return auth;
 }
 
 /**
- * Owner-only guard. Deliberately separate from requireAdmin: a Super Admin or
- * platform staff member never passes this check, and an Owner never passes
- * requireAdmin/requirePlatformStaff.
+ * Owner-only guard. Deliberately stricter than requireAdmin: a Super Admin or
+ * platform staff member never passes this check, while the verified Platform
+ * Owner passes requireOwner, requireAdmin, and requirePlatformStaff.
  */
 export async function requireOwner(request: Request, env: CloudflareEnv): Promise<AuthResult> {
   const auth = await requireUser(request, env);
@@ -464,6 +512,10 @@ export async function requireWebsiteAccess(
 
   if (!website) {
     return { ok: false, response: errorJson('Website not found.', 404) };
+  }
+
+  if (user.isOwner) {
+    return { ok: true, website, effectiveRole: 'platform_owner' };
   }
 
   if (user.isSuperAdmin) {

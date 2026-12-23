@@ -915,6 +915,7 @@ function PlatformShell() {
             <BusinessOwnerDashboard
               onNotify={showToast}
               onGoDashboards={() => navigateTo('dashboards')}
+              onNavigate={(view) => navigateTo(view as AppView)}
             />
           </ErrorBoundary>
         )}
@@ -1036,10 +1037,11 @@ function PlatformShell() {
         initialMode={authModalMode}
         onClose={closeAuthModal}
         onSuccess={async (sbUser) => {
-          await handleSupabaseAuthSuccess(sbUser);
-          showToast(`Signed in securely as ${sbUser.full_name} (${sbUser.role}).`);
+          const authOutcome = await handleSupabaseAuthSuccess(sbUser);
+          const effectiveRole = authOutcome.isPlatformOwner ? 'platform_owner' : sbUser.role;
+          showToast(`Signed in securely as ${sbUser.full_name} (${effectiveRole}).`);
           if (activeView === 'studio' || activeView === 'login') {
-            navigateTo(sbUser.role === 'platform_owner' ? 'owner-dashboard' : 'customer-dashboard');
+            navigateTo(authOutcome.isPlatformOwner ? 'owner-dashboard' : 'customer-dashboard');
           }
         }}
       />

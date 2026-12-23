@@ -492,7 +492,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
   const [superAdmins, platformStaff, activePlans, totalPlans, lifetimeEntitlements] =
     await Promise.all([
-      scalar(db, `SELECT COUNT(*) AS cnt FROM vv_users WHERE role = 'admin'`),
+      scalar(
+        db,
+        `SELECT COUNT(*) AS cnt FROM vv_users WHERE role = 'admin' AND id NOT IN (SELECT user_id FROM platform_owner WHERE singleton_id = 1)`
+      ),
       scalar(db, `SELECT COUNT(*) AS cnt FROM platform_staff WHERE is_active = 1`),
       scalar(db, `SELECT COUNT(*) AS cnt FROM subscription_plans WHERE is_active = 1`),
       scalar(db, `SELECT COUNT(*) AS cnt FROM subscription_plans`),

@@ -135,7 +135,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const auth = await requireUser(request, env);
     if (!auth.ok) return auth.response;
 
-    const res = auth.user.isSuperAdmin
+    const res = (auth.user.isOwner || auth.user.isSuperAdmin)
       ? await env.DB.prepare('SELECT * FROM platform_proposals ORDER BY created_at DESC LIMIT 100').all()
       : await env.DB.prepare(
           'SELECT * FROM platform_proposals WHERE owner_id = ? OR owner_id = ? ORDER BY created_at DESC LIMIT 50'
@@ -214,7 +214,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       row.owner_id === auth.user.id ||
       row.owner_id === auth.user.authSubject ||
       (row.customer_email && row.customer_email.toLowerCase() === auth.user.email.toLowerCase());
-    if (!isOwner && !auth.user.isSuperAdmin) {
+    if (!isOwner && !auth.user.isOwner && !auth.user.isSuperAdmin) {
       return errorJson('Forbidden: you cannot accept another customer’s quotation.', 403);
     }
 

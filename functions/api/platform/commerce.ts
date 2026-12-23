@@ -559,6 +559,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const isOwner =
       order.owner_id === auth.user.id ||
       order.owner_id === auth.user.authSubject ||
+      auth.user.isOwner ||
       auth.user.isSuperAdmin;
     if (!isBuyer && !isOwner) {
       return errorJson('Forbidden: you do not have permission to cancel or return this order.', 403);
@@ -755,7 +756,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           403
         );
       }
-    } else if (!auth.user.isSuperAdmin) {
+    } else if (!auth.user.isOwner && !auth.user.isSuperAdmin) {
       const ownerAccess = await requireWebsiteAccess(env, auth.user, assignment.website_id, [
         'business_owner',
         'business_manager',
@@ -941,7 +942,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       env,
       websiteId,
       access.website.owner_id,
-      auth.user.isSuperAdmin
+      auth.user.isOwner || auth.user.isSuperAdmin
     );
     if (!quota.ok) return quota.error;
 

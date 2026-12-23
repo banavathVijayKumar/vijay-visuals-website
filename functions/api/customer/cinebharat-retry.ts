@@ -64,6 +64,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     payment.owner_id === userId ||
     payment.owner_id === authSub ||
     (Boolean(auth.user.email) && payment.owner_id.toLowerCase() === auth.user.email.toLowerCase()) ||
+    auth.user.isOwner ||
     auth.user.isSuperAdmin;
   if (!isOwner) {
     return errorJson('Forbidden: you do not own this payment.', 403);

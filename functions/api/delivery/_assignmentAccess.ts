@@ -70,7 +70,7 @@ export async function checkAssignedDeliveryAccess(
     assignment,
   };
 
-  if (user.isSuperAdmin) {
+  if (user.isOwner || user.isSuperAdmin) {
     return { ...result, authorized: true, isOwnerOrAdmin: true };
   }
 

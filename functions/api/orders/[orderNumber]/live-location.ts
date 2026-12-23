@@ -101,6 +101,7 @@ export async function onRequestGet(
         const customerUserId = String(order.customer_user_id || '');
         const customerEmail = String(order.customer_email || '').toLowerCase();
         trackingAuthorized =
+          auth.user.isOwner ||
           auth.user.isSuperAdmin ||
           (Boolean(customerUserId) &&
             (customerUserId === auth.user.id || customerUserId === auth.user.authSubject)) ||

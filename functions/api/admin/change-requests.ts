@@ -35,7 +35,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
 
-  if (!auth.user.isSuperAdmin && !auth.user.isPlatformStaff) {
+  if (!auth.user.isOwner && !auth.user.isSuperAdmin && !auth.user.isPlatformStaff) {
     return jsonResponse({ error: 'Forbidden: staff role required.' }, 403);
   }
 
@@ -91,7 +91,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
 
-  if (!auth.user.isSuperAdmin && !auth.user.isPlatformStaff) {
+  if (!auth.user.isOwner && !auth.user.isSuperAdmin && !auth.user.isPlatformStaff) {
     return jsonResponse({ error: 'Forbidden: staff role required.' }, 403);
   }
 

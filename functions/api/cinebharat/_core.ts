@@ -196,6 +196,7 @@ export async function resolveCineBharatPortalAccess(
     pub.owner_id === user.id ||
     pub.owner_id === user.authSubject ||
     (Boolean(user.email) && pub.owner_id.toLowerCase() === user.email.toLowerCase()) ||
+    user.isOwner ||
     user.isSuperAdmin;
 
   if (isOwner) {

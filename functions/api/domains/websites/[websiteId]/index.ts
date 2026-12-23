@@ -138,7 +138,7 @@ export async function onRequestPost(
     .bind(params.websiteId)
     .first<{ cnt: number }>();
 
-  if (!auth.user.isSuperAdmin && (activeCountRow?.cnt || 0) >= maxDomains) {
+  if (!auth.user.isOwner && !auth.user.isSuperAdmin && (activeCountRow?.cnt || 0) >= maxDomains) {
     return errorJson(
       `Your current plan allows up to ${maxDomains} active custom domain(s) for this website. Upgrade your plan or disconnect an unused domain first.`,
       403

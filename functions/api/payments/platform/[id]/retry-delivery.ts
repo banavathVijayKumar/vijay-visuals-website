@@ -55,6 +55,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
   const isOwner =
     payment.owner_id === auth.user.id ||
     payment.owner_id === auth.user.authSubject ||
+    auth.user.isOwner ||
     auth.user.isSuperAdmin;
 
   if (!isOwner) {

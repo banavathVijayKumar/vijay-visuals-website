@@ -140,15 +140,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     ? String(body.pwaThemeColor)
     : primaryColor;
 
+  const hasAdminAccess = auth.user.isOwner || auth.user.isSuperAdmin;
   // Verify server-side subscription entitlements (never trust client planTier or published flags)
   const entitlement = await checkTenantSubscriptionEntitlement(
     env,
     '',
     auth.user.id,
-    auth.user.isSuperAdmin
+    hasAdminAccess
   );
 
-  const planTier = auth.user.isSuperAdmin
+  const planTier = hasAdminAccess
     ? (['website_only', 'website_pwa', 'enterprise_ai'].includes(String(body.planTier || ''))
         ? String(body.planTier)
         : 'website_only')

@@ -106,7 +106,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const websiteIdParam = reqUrl.searchParams.get('websiteId') || reqUrl.searchParams.get('tenantId');
 
   try {
-    const isSuperAdmin = auth.user.isSuperAdmin || auth.user.isPlatformStaff;
+    const isSuperAdmin = auth.user.isOwner || auth.user.isSuperAdmin || auth.user.isPlatformStaff;
     let rows: { results?: any[] } = { results: [] };
 
     if (isSuperAdmin) {
@@ -389,7 +389,7 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   const text = sanitizeText(body.message || '', 2500);
   const nextStatus = body.status;
   const nextPriority = body.priority;
-  const isStaffOrAdmin = auth.user.isSuperAdmin || auth.user.isPlatformStaff;
+  const isStaffOrAdmin = auth.user.isOwner || auth.user.isSuperAdmin || auth.user.isPlatformStaff;
 
   try {
     const existing = await env.DB.prepare('SELECT * FROM support_tickets WHERE id = ? LIMIT 1')
