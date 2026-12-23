@@ -205,8 +205,63 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       invoices = invRes.results || [];
     } catch {}
 
+    // Resolve authoritative packageCode from durable entitlements / active subscriptions
+    // when website_json does not already carry it (e.g. reseller deals + offline settlements).
+    let authoritativePackageCode = w.packageCode;
+    let authoritativePackageName = w.packageName;
+    const isDealLocked =
+      resaleDeal && (resaleDeal.dealStatus === 'suspended' || resaleDeal.dealStatus === 'revoked');
+    if (isDealLocked) {
+      authoritativePackageCode = 'free-start';
+      authoritativePackageName = 'Suspended';
+    } else {
+      try {
+        const entRow = await env.DB.prepare(
+          `SELECT le.plan_code, COALESCE(sp.name, '') AS plan_name
+           FROM tenant_lifetime_entitlements le
+           LEFT JOIN subscription_plans sp ON sp.code = le.plan_code
+           WHERE le.website_id = ? AND le.status = 'active'
+           ORDER BY CASE le.entitlement_type
+             WHEN 'one_time_purchase' THEN 3
+             WHEN 'owner_comp' THEN 2
+             ELSE 1
+           END DESC, le.id DESC
+           LIMIT 1`
+        )
+          .bind(w.websiteId)
+          .first<{ plan_code: string; plan_name: string }>();
+        if (entRow?.plan_code) {
+          authoritativePackageCode = String(entRow.plan_code);
+          authoritativePackageName =
+            String(entRow.plan_name || '').trim() || resaleDeal?.packageName || authoritativePackageName;
+        }
+      } catch {}
+
+      if (!authoritativePackageCode || authoritativePackageCode === 'free-start') {
+        try {
+          const subRow = await env.DB.prepare(
+            `SELECT ts.plan_code, COALESCE(sp.name, '') AS plan_name
+             FROM tenant_subscriptions ts
+             LEFT JOIN subscription_plans sp ON sp.code = ts.plan_code
+             WHERE (ts.owner_id = ? OR ts.owner_id = ?) AND ts.status = 'active'
+             ORDER BY ts.id DESC
+             LIMIT 1`
+          )
+            .bind(userId, authSub)
+            .first<{ plan_code: string; plan_name: string }>();
+          if (subRow?.plan_code) {
+            authoritativePackageCode = String(subRow.plan_code);
+            authoritativePackageName =
+              String(subRow.plan_name || '').trim() || resaleDeal?.packageName || authoritativePackageName;
+          }
+        } catch {}
+      }
+    }
+
     dashboardWebsites.push({
       ...w,
+      packageCode: authoritativePackageCode,
+      packageName: authoritativePackageName || resaleDeal?.packageName || w.packageName,
       canEdit: auth.user.isOwner || !resaleDeal || (resaleDeal.dealStatus === 'active' && resaleDeal.customerEditAccess),
       canPublish: auth.user.isOwner || !resaleDeal || (resaleDeal.dealStatus === 'active' && resaleDeal.customerPublishPermission),
       productCount,

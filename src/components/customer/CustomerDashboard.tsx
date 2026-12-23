@@ -52,9 +52,20 @@ import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 import { TenantRecord } from '../../types/platform';
 
 export const PACKAGE_TIER_ORDER: Record<string, number> = {
-  'starter-website': 0,
-  'business-website': 1,
-  'ecommerce-website': 2,
+  'free-start': 0,
+  starter: 1,
+  'starter-preview': 1,
+  'starter-website': 1,
+  business: 2,
+  'business-website': 2,
+  'website-only': 2,
+  ecommerce: 3,
+  'ecommerce-website': 3,
+  'website-plus-pwa': 3,
+  'custom-dev-enterprise': 3,
+  'portal-cinebharat-premium': 3,
+  premium: 3,
+  enterprise: 3,
 };
 
 interface DashboardSection {
@@ -483,7 +494,8 @@ export function CustomerDashboard({
       <div className="flex h-full items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="w-8 h-8 border-4 border-[#D4AF37]/30 border-t-[#D4AF37] rounded-full animate-spin" />
-          <p className="text-[#8E8EA2] text-sm">Loading your dashboard...</p>\r\n        </div>
+          <p className="text-[#8E8EA2] text-sm">Loading your dashboard...</p>
+        </div>
       </div>
     );
   }
@@ -496,7 +508,8 @@ export function CustomerDashboard({
             <Lock className="w-6 h-6" />
           </div>
           <h3 className="text-white font-semibold mb-2">Unable to load dashboard</h3>
-          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto">{error}</p>\r\n          <button
+          <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto">{error}</p>
+          <button
             onClick={loadDashboard}
             className="mt-6 px-4 py-2 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors"
           >
@@ -659,7 +672,8 @@ export function CustomerDashboard({
             </div>
 
             <div className="px-2">
-              <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-4">Sections</p>\r\n              <nav className="space-y-1">
+              <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-4">Sections</p>
+              <nav className="space-y-1">
                 {DASHBOARD_SECTIONS.map((section) => {
                   const locked = isSectionLocked(section);
                   const active = activeSection === section.id;
@@ -691,7 +705,8 @@ export function CustomerDashboard({
 
             <div className="mt-auto p-4 border-t border-[#1A1A24]">
               <div className="px-2 mb-4">
-                <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-2">Current Package</p>\r\n                <div className="flex items-center gap-2 rounded bg-[#08080A]/30 border border-[#1A1A24] p-2">
+                <p className="text-xs text-[#8E8EA2] uppercase tracking-wider mb-2">Current Package</p>
+                <div className="flex items-center gap-2 rounded bg-[#08080A]/30 border border-[#1A1A24] p-2">
                   <div className="w-6 h-6 rounded bg-[#1A1A24] flex items-center justify-center text-[#D4AF37] text-xs">
                     <Briefcase className="w-3 h-3" />
                   </div>
@@ -719,7 +734,8 @@ export function CustomerDashboard({
                 {currentSection && isSectionLocked(currentSection)
                   ? t(currentSection.lockedMessage, currentSection.lockedMessageTe)
                   : t('Manage your websites, products, orders, and domains.', 'మీ వెబ్‌సైట్లు, ఉత్పత్తులు, ఆర్డRUSTxలు మరియు డొమైన్‌లను నిర్వహించండి.')}
-              </p>\r\n            </header>
+              </p>
+            </header>
 
             {currentSection && isSectionLocked(currentSection) ? (
               <LockedSectionCard
@@ -764,7 +780,8 @@ function LockedSectionCard({
       <h3 className="text-lg font-bold text-white mb-2">{section.title}</h3>
       <p className="text-[#A3A3B5] text-sm mb-6">
         This section requires {section.minTier > 0 ? 'Starter' : 'Business'} package or higher. Your current package: {currentPackage}.
-      </p>\r\n      <button
+      </p>
+      <button
         onClick={onUpgrade}
         className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-4 py-3 text-[#08080A] font-bold text-sm uppercase tracking-wide hover:bg-[#ECC86A] transition-colors"
       >
@@ -918,14 +935,16 @@ function ProductsSection({
           <h3 className="text-white font-semibold mb-2">{t('No products yet', 'ఇంకా ఉత్పత్తులు లేవు')}</h3>
           <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
             {t('Add your first product to start selling.', 'అమ్మకాలు ప్రారంభించడానికి మీ మొదటి ఉత్పత్తి ని జోడించండి.')}
-          </p>\r\n          <button className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
+          </p>
+          <button className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
             <Plus className="w-4 h-4 mr-2" />
             {t('Add Product', 'ఉత్పత్తి జోడించండి')}
           </button>
         </div>
       ) : (
         <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-          <p className="text-[#8E8EA2] text-sm">{t('Product management across all your websites.', 'మీ అందరి వెబ్‌సైట్లలోని ఉత్పత్తుల నిర్వహణ.')}</p>\r\n          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <p className="text-[#8E8EA2] text-sm">{t('Product management across all your websites.', 'మీ అందరి వెబ్‌సైట్లలోని ఉత్పత్తుల నిర్వహణ.')}</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {websites.flatMap((w) =>
               Array.from({ length: w.productCount }, (_, i) => (
                 <div key={`${w.websiteId}-${i}`} className="rounded-lg border border-[#1A1A24] bg-[#0E0E15] p-4">
@@ -980,10 +999,12 @@ function OrdersSection({
           <h3 className="text-white font-semibold mb-2">{t('No orders yet', 'ఇంకా ఆర్డర్లు లేవు')}</h3>
           <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto">
             {t('Customer orders will appear here.', 'కర్స్టమర్ ఆర్డర్లు ఇక్కడ చూపిస్తాయి.')}
-          </p>\r\n        </div>
+          </p>
+        </div>
       ) : (
         <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
-          <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Recent Orders', 'చివరివ النسب ఆర్డర్లు')}</h3>\r\n          <div className="overflow-x-auto">
+          <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Recent Orders', 'చివరివ النسب ఆర్డర్లు')}</h3>
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#1A1A24] text-xs text-[#6B6B80] uppercase">
@@ -1059,7 +1080,8 @@ function DomainsSection({
           <h3 className="text-white font-semibold mb-2">{t('No domains connected', 'కోనీ డొమైన్‌లు కనెక్టెడ్ లేవు')}</h3>
           <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
             {t('Connect a custom domain to your website.', 'మీ వెబ్‌సైటుకు ఒక కస్టమ్ డొమైన్ కనెక్ట్ చేయండి.')}
-          </p>\r\n          <button className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
+          </p>
+          <button className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors">
             <Plus className="w-4 h-4 mr-2" />
             {t('Connect Domain', 'డొమైన్ కనెక్ట్ చేయండి')}
           </button>
@@ -1228,7 +1250,8 @@ function TemplatesSection({
           <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
           <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
             {t('Create a website to manage templates.', 'టెంప్లేట్లను నిర్వహించడానికి వెబ్‌సైట్ సృష్టించండి.')}
-          </p>\r\n        </div>
+          </p>
+        </div>
       )}
     </div>
   );
@@ -1273,7 +1296,8 @@ function PagesSection({
           <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
           <p className="text-[#8E8EA2] text-sm max-w-xs mx-auto mb-6">
             {t('Create a website to manage pages.', 'పేజీలను నిర్వహించడానికి వెబ్‌సైట్ సృష్టించండి.')}
-          </p>\r\n        </div>
+          </p>
+        </div>
       ) : (
         <div className="space-y-4">
           {websites.map((w) => (
@@ -1578,8 +1602,10 @@ function StubSection({ children, title, subtitle }: { children: React.ReactNode;
   return (
     <div className="rounded-2xl border border-[#242433] bg-[#0D0D14] p-8">
       <h3 className="text-lg font-bold text-white mb-2">{title}</h3>
-      <p className="text-[#A3A3B5] text-sm mb-4">{subtitle}</p>\r\n      <div className="rounded-lg border border-[#242433] bg-[#08080A]/50 p-6 text-center">
-        <p className="text-[#6B6B80] text-xs">{children}</p>\r\n      </div>
+      <p className="text-[#A3A3B5] text-sm mb-4">{subtitle}</p>
+      <div className="rounded-lg border border-[#242433] bg-[#08080A]/50 p-6 text-center">
+        <p className="text-[#6B6B80] text-xs">{children}</p>
+      </div>
     </div>
   );
 }
@@ -1608,7 +1634,8 @@ function WebsitesList({
         <h3 className="text-white font-semibold mb-2">{t('No websites yet', 'ఇంకా వెబ్‌సైట్లు లేవు')}</h3>
         <p className="text-[#8E8EA2] text-sm max-w-xs mb-6">
           {t('Create your first website to start selling online.', 'ఆన్లైన్లో అమ్మకాలు ప్రారంభించడానికి మీ మొదటి వెబ్‌సైట్ ని సృష్టించండి.')}
-        </p>\r\n        <button
+        </p>
+        <button
           onClick={() => onOpenBuilder?.()}
           className="px-6 py-3 rounded bg-[#D4AF37] text-[#08080A] font-semibold hover:bg-[#ECC86A] transition-colors"
         >
@@ -1794,10 +1821,12 @@ function StatCard({
     <div className="rounded-xl border border-[#1A1A24] bg-[#08080A]/50 p-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{label}</p>\r\n          <div className="flex items-baseline gap-1 mt-1">
+          <p className="text-xs text-[#6B6B80] uppercase tracking-wider">{label}</p>
+          <div className="flex items-baseline gap-1 mt-1">
             <span className="text-2xl font-bold text-[#E8E8ED]">{value}</span>
           </div>
-          <p className={`text-xs mt-1 font-medium ${subtitleColor}`}>{subtitle}</p>\r\n        </div>
+          <p className={`text-xs mt-1 font-medium ${subtitleColor}`}>{subtitle}</p>
+        </div>
         <div className="w-8 h-8 rounded bg-[#1A1A24] flex items-center justify-center text-[#8E8EA2]">
           {icon}
         </div>
@@ -1826,7 +1855,8 @@ function QuickActionCard({
         {icon}
       </div>
       <h3 className="text-sm font-semibold text-[#E8E8ED] mb-1">{title}</h3>
-      <p className="text-xs text-[#8E8EA2]">{description}</p>\r\n    </div>
+      <p className="text-xs text-[#8E8EA2]">{description}</p>
+    </div>
   );
 }
 
