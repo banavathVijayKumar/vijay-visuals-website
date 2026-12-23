@@ -9,10 +9,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import {
   buildCleanRecoveryReturnUrl,
+  captureInitialRecoveryHref,
   completePasswordRecovery,
   completePasswordReset,
   establishRecoverySessionFromUrl,
   extractRecoveryUrlState,
+  getInitialRecoveryUrlState,
   hasPendingPasswordRecovery,
   isRecoverySession,
   markPendingPasswordRecovery,
@@ -539,5 +541,23 @@ describe('URL recovery parsing & session establishment', () => {
     markPendingPasswordRecovery(mockStorage);
     expect(hasPendingPasswordRecovery(mockStorage)).toBe(true);
     expect(map.get(PENDING_RECOVERY_SESSION_KEY)).toBe('1');
+  });
+
+  it('preserves initial recovery hash and expired error parameters captured before URL cleanup', () => {
+    captureInitialRecoveryHref(
+      'https://vijay-visuals-site.pages.dev/#access_token=rec_preinit&type=recovery'
+    );
+    const cleanedState = getInitialRecoveryUrlState('https://vijay-visuals-site.pages.dev/');
+    expect(cleanedState.hasRecoveryParams).toBe(true);
+    expect(cleanedState.hasHashRecovery).toBe(true);
+
+    captureInitialRecoveryHref(
+      'https://vijay-visuals-site.pages.dev/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'
+    );
+    const expiredFallbackState = getInitialRecoveryUrlState('https://vijay-visuals-site.pages.dev/');
+    expect(expiredFallbackState.hasError).toBe(true);
+    expect(expiredFallbackState.isExpired).toBe(true);
+
+    captureInitialRecoveryHref('https://vijay-visuals-site.pages.dev/');
   });
 });

@@ -206,6 +206,23 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     // suspended memberships therefore fail closed here.
     if (deliveryProfiles.length > 0) deliveryEligible = true;
 
+    // Load durable profile name from vv_users so profile edits persist across reloads
+    let dbFullName = '';
+    try {
+      const userRow = await env.DB.prepare(
+        `SELECT full_name FROM vv_users
+         WHERE id = ? OR auth_subject = ?
+         ORDER BY updated_at DESC LIMIT 1`
+      )
+        .bind(auth.user.id, auth.user.authSubject)
+        .first<{ full_name: string }>();
+      if (userRow?.full_name && userRow.full_name.trim()) {
+        dbFullName = userRow.full_name.trim();
+      }
+    } catch {
+      // Non-fatal fallback to identity provider name
+    }
+
     // Load saved addresses & phone from optional customer_addresses table
     try {
       const addrRes = await env.DB.prepare(
@@ -222,6 +239,30 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     } catch {
       // Optional table may not be migrated yet
     }
+
+    return jsonResponse({
+      user: {
+        id: 1,
+        uid: auth.user.id,
+        email: auth.user.email,
+        name: dbFullName || auth.user.fullName || auth.user.email.split('@')[0],
+        phone: savedPhone || auth.user.phone || '',
+        role: mapRoleToUi(auth.user.supabaseRole, ownerWorkspaceTenantIds.length > 0, auth.user.isOwner),
+        supabaseRole: auth.user.supabaseRole,
+        isPlatformOwner: auth.user.isOwner,
+        emailVerified: Boolean(auth.user.emailVerified),
+        phoneVerified: false,
+        preferredLang: 'en',
+        savedAddressesJson: JSON.stringify(savedAddresses),
+      },
+      ownedTenants,
+      ownerWorkspaceTenantIds,
+      deliveryProfiles,
+      deliveryEligible,
+      // Top-level server-derived flag consumed by useAuth() to hydrate the
+      // Business Owner route. Keep in sync with user.isPlatformOwner.
+      isPlatformOwner: auth.user.isOwner,
+    });
   }
 
   return jsonResponse({

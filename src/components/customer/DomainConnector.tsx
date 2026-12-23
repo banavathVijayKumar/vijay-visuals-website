@@ -43,14 +43,25 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
   const loadDomains = useCallback(async () => {
     if (!websiteId) return;
     setLoading(true);
+    setError(null);
     try {
-      const res = await apiFetch<{ ok: true; domains: Domain[]; cnameTarget?: string }>(
+      const res = await apiFetch<{ ok?: boolean; domains?: any[]; cnameTarget?: string }>(
         `/api/domains/my`
       );
-      if (res.ok) {
-        const siteDomains = (res.domains || []).filter(
-          (d: any) => String(d.website_id || d.websiteId) === websiteId
-        );
+      if (res.ok || Array.isArray(res.domains)) {
+        const siteDomains: Domain[] = (res.domains || [])
+          .filter((d: any) => !d.website_id && !d.websiteId ? false : String(d.website_id || d.websiteId) === websiteId)
+          .map((d: any) => ({
+            id: Number(d.id),
+            domain: String(d.domain || d.domain_name || ''),
+            status: String(d.status || 'pending'),
+            sslStatus: String(d.sslStatus || d.ssl_status || 'pending'),
+            dnsStatus: String(d.dnsStatus || d.dns_status || 'pending'),
+            isPrimary: Boolean(d.isPrimary ?? d.is_primary),
+            expiryDate: d.expiryDate ?? d.expires_at ?? d.renewal_date ?? null,
+            verificationToken: d.verificationToken || d.verification_token || '',
+            dnsTarget: d.dnsTarget || res.cnameTarget || 'vijay-visuals-site.pages.dev',
+          }));
         setDomains(siteDomains);
       } else {
         setError('Failed to load domains.');

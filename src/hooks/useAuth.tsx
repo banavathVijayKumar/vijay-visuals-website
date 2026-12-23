@@ -1,7 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User as SupabaseUser, SupabaseClient } from '@supabase/supabase-js';
 import {
   authService,
+  consumeEarlyPasswordRecoveryEvent,
   getSupabaseClient,
   initSupabaseClient,
   isSupabaseConfigured as initialSupabaseConfigured,
@@ -14,6 +15,7 @@ import {
   clearPendingPasswordRecovery,
   establishRecoverySessionFromUrl,
   extractRecoveryUrlState,
+  getInitialRecoveryUrlState,
   hasPendingPasswordRecovery,
   isRecoverySession,
   markPendingPasswordRecovery,
@@ -110,21 +112,22 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Detect recovery state IMMEDIATELY at page load, before any Supabase initialization
-  // strips URL hash/query recovery parameters.
+  // Detect recovery state from live URL or the pre-initialization snapshot captured
+  // before Supabase client creation could strip URL hash/query parameters.
   const [initialRecoveryUrlState] = useState(() => {
     if (typeof window !== 'undefined') {
-      return extractRecoveryUrlState(window.location.href);
+      return getInitialRecoveryUrlState(window.location.href);
     }
-    return extractRecoveryUrlState('');
+    return getInitialRecoveryUrlState('');
   });
   const [recoveryHashDetected] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      const state = extractRecoveryUrlState(window.location.href);
+      const state = getInitialRecoveryUrlState(window.location.href);
       return state.hasRecoveryParams || window.location.hash.includes('type=recovery');
     }
     return false;
   });
+  const activeUrlRecoveryRef = useRef<boolean>(initialRecoveryUrlState.hasRecoveryParams);
 
   const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -144,7 +147,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'register' | 'forgot' | 'reset_password'>(
     initialRecoveryUrlState.hasError ? 'reset_password' : 'signin'
   );
-  const clearRecoveryLinkError = useCallback(() => setRecoveryLinkError(null), []);
+  const clearRecoveryLinkError = useCallback(() => {
+    activeUrlRecoveryRef.current = false;
+    setRecoveryLinkError(null);
+  }, []);
 
   const syncUserFromSession = useCallback(async (activeSession: Session | null): Promise<{ isPlatformOwner: boolean }> => {
     setSession(activeSession);
@@ -270,8 +276,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // If recovery URL params were detected at page load, ensure the reset modal opens
     // with the appropriate session state or invalid/expired-link message.
     const handleRecoveryHash = async (client: SupabaseClient | null) => {
+      const earlyRecoveryEvent = consumeEarlyPasswordRecoveryEvent();
       const pendingRecovery = hasPendingPasswordRecovery();
-      if (!recoveryHashDetected && !pendingRecovery) return;
+      if (!recoveryHashDetected && !pendingRecovery && !earlyRecoveryEvent) return;
       if (initialRecoveryUrlState.hasError) return;
 
       // Wait a tick for Supabase to process hash/code and establish session
@@ -345,20 +352,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
           if (!mounted) return;
 
-          const hashIndicatesRecovery = typeof window !== 'undefined' &&
-            (window.location.hash.includes('type=recovery') ||
-              extractRecoveryUrlState(window.location.href).hasRecoveryParams);
+          const earlyRecoveryEvent = consumeEarlyPasswordRecoveryEvent();
+          const hashIndicatesRecovery =
+            (typeof window !== 'undefined' &&
+              (window.location.hash.includes('type=recovery') ||
+                extractRecoveryUrlState(window.location.href).hasRecoveryParams)) ||
+            (activeUrlRecoveryRef.current && event !== 'USER_UPDATED');
 
           // Only treat the session as a recovery session when Supabase explicitly
-          // signals PASSWORD_RECOVERY or the recovery hash is present in the URL,
-          // AND a usable session actually exists. A normal INITIAL_SESSION for an
-          // already signed-in visitor must never open the "Set New Password" modal
-          // or sign the visitor out.
-          const passwordRecoveryEvent = event === 'PASSWORD_RECOVERY';
+          // signals PASSWORD_RECOVERY or the recovery hash/captured pre-init URL
+          // indicates recovery AND a usable session actually exists.
+          const passwordRecoveryEvent = event === 'PASSWORD_RECOVERY' || earlyRecoveryEvent;
           const isRecovery =
-            isRecoverySession(nextSession) && (passwordRecoveryEvent || hashIndicatesRecovery);
+            event !== 'USER_UPDATED' &&
+            isRecoverySession(nextSession) &&
+            (passwordRecoveryEvent || hashIndicatesRecovery);
 
           if (isRecovery) {
+            activeUrlRecoveryRef.current = false;
             markPendingPasswordRecovery();
             cleanUrlAfterRecovery();
             setRecoveryLinkError(null);
@@ -366,13 +377,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setAuthModalMode('reset_password');
             setAuthModalOpen(true);
           } else if (passwordRecoveryEvent) {
+            activeUrlRecoveryRef.current = false;
             clearPendingPasswordRecovery();
             cleanUrlAfterRecovery();
             setRecoveryLinkError(PASSWORD_RECOVERY_INVALID_MESSAGE);
             setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
             setAuthModalMode('reset_password');
             setAuthModalOpen(true);
-          } else if (event === 'SIGNED_OUT') {
+          } else if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+            activeUrlRecoveryRef.current = false;
             clearPendingPasswordRecovery();
           }
 

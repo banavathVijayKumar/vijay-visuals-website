@@ -198,6 +198,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
               body: JSON.stringify({ email }),
             }
           );
+          if (otpRes.status === 429) {
+            return json(
+              {
+                ok: false,
+                code: 'COOLDOWN',
+                message: 'Please wait 60 seconds before requesting another reset link.',
+                remainingSeconds: 60,
+              },
+              429
+            );
+          }
           if (!otpRes.ok) {
             return json(
               { ok: false, code: 'PROVIDER_UNAVAILABLE', message: GENERIC_UNAVAILABLE_MESSAGE, remainingSeconds: 0 },

@@ -3,6 +3,7 @@ import {
   resolveBrowserSupabaseBootstrap,
   shouldUseRuntimeSupabaseConfig,
 } from '../../shared/previewAuthConfig';
+import { captureInitialRecoveryHref, markPendingPasswordRecovery } from './authRecovery';
 
 // Types for Multi-Tenant Website Builder & Delivery System
 export type UserRole = 'platform_owner' | 'super_admin' | 'admin' | 'shop_owner' | 'delivery_boy' | 'customer' | 'support_agent';
@@ -172,6 +173,26 @@ const initialSupabaseConfig = useRuntimeSupabaseConfig
   ? null
   : { url: buildSupabaseUrl, anonKey: buildSupabaseAnonKey };
 
+let earlyPasswordRecoveryDetected = false;
+
+export function consumeEarlyPasswordRecoveryEvent(): boolean {
+  const detected = earlyPasswordRecoveryDetected;
+  earlyPasswordRecoveryDetected = false;
+  return detected;
+}
+
+function createMonitoredSupabaseClient(url: string, anonKey: string): SupabaseClient {
+  captureInitialRecoveryHref();
+  const client = createClient(url, anonKey);
+  client.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      earlyPasswordRecoveryDetected = true;
+      markPendingPasswordRecovery();
+    }
+  });
+  return client;
+}
+
 export let isSupabaseConfigured: boolean = Boolean(
   initialSupabaseConfig &&
     isUsableSupabaseConfig(initialSupabaseConfig.url, initialSupabaseConfig.anonKey)
@@ -179,7 +200,7 @@ export let isSupabaseConfigured: boolean = Boolean(
 
 export let supabase: SupabaseClient | null =
   initialSupabaseConfig && isSupabaseConfigured
-    ? createClient(initialSupabaseConfig.url, initialSupabaseConfig.anonKey)
+    ? createMonitoredSupabaseClient(initialSupabaseConfig.url, initialSupabaseConfig.anonKey)
     : null;
 
 let runtimeInitPromise: Promise<SupabaseClient | null> | null = null;
@@ -235,7 +256,7 @@ export async function initSupabaseClient(): Promise<SupabaseClient | null> {
         data?.configured &&
         isUsableSupabaseConfig(effectiveConfig.url, effectiveConfig.anonKey)
       ) {
-        supabase = createClient(effectiveConfig.url, effectiveConfig.anonKey);
+        supabase = createMonitoredSupabaseClient(effectiveConfig.url, effectiveConfig.anonKey);
         isSupabaseConfigured = true;
         return supabase;
       }

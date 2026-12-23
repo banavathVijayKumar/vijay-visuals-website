@@ -235,8 +235,16 @@ test('TemplateSalesPage uses server GST and never invents client-side GST', () =
   const src = readSrc('src/components/TemplateSalesPage.tsx');
   // The platform is GST-unregistered until the server reports otherwise, so the
   // pre-load fallback must be 0% rather than a hard-coded 18%.
-  assertContains(src, 'templateGstPercent !== null ? templateGstPercent : 0', 'uses server GST with 0% fallback');
-  assertContains(src, 'const gstAmount = Math.round((basePrice * 0) / 100);', 'no client-invented GST amount');
+  const usesZeroConstant =
+    src.includes('const GST_PERCENT = 0;') &&
+    src.includes('templateGstPercent !== null ? templateGstPercent : GST_PERCENT') &&
+    src.includes('const gstAmount = Math.round((basePrice * GST_PERCENT) / 100);');
+  const usesZeroInline =
+    src.includes('templateGstPercent !== null ? templateGstPercent : 0') &&
+    src.includes('const gstAmount = Math.round((basePrice * 0) / 100);');
+  if (!usesZeroConstant && !usesZeroInline) {
+    throw new Error('uses server GST with 0% fallback: expected 0% GST_PERCENT fallback in TemplateSalesPage.tsx');
+  }
 });
 
 // ---------------------------------------------------------------------------

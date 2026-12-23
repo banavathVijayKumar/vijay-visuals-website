@@ -5,7 +5,9 @@
 // ============================================================================
 
 import { handleOptions, json } from './_shared';
-import { APPROVED_PACKAGE_CODES, getTemplatePackage } from '../../src/lib/templatePackageMapping';
+import {
+  getTemplateEffectivePackage,
+} from '../../src/lib/templatePackageMapping';
 import {
   TEMPLATES_DATA,
   TEMPLATE_CLAIM_DISCLOSURE,
@@ -27,7 +29,7 @@ export async function onRequestGet(): Promise<Response> {
       if (!id || !name || !demoSlug) return null;
 
       const visual = getTemplateVisual(id);
-      const pkg = getTemplatePackage(id);
+      const effectivePkg = getTemplateEffectivePackage(id);
 
       return {
         id,
@@ -41,8 +43,9 @@ export async function onRequestGet(): Promise<Response> {
         preview_bg: String(t.preview_bg || ''),
         features: Array.isArray(t.features) ? t.features.map((f) => String(f)) : [],
         demo_slug: demoSlug,
-        package_code: pkg?.packageCode ?? null,
-        package_name: pkg ? APPROVED_PACKAGE_CODES[pkg.packageCode].name : null,
+        package_code: effectivePkg?.packageCode ?? null,
+        package_name: effectivePkg?.packageName ?? null,
+        recommended_upgrade_code: effectivePkg?.recommendedUpgradeCode ?? null,
         assets: {
           hero: visual.hero,
           gallery: [...visual.gallery],

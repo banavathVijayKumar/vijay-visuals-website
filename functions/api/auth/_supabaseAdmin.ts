@@ -305,7 +305,7 @@ export async function provisionVerifiedCustomer(
   input: ProvisionCustomerInput,
   deps: AdminDeps = {}
 ): Promise<ProvisionCustomerResult> {
-  const config = getSupabaseAdminConfig(env);
+  const config = getSupabaseAdminConfig(env, deps.requestOrHost);
   if (!config) {
     return { ok: false, code: 'ADMIN_CREDENTIAL_MISSING', status: 503 };
   }
@@ -384,7 +384,7 @@ export async function listSupabaseEmailVerification(
 ): Promise<{ available: boolean; byId: Map<string, boolean>; byEmail: Map<string, boolean> }> {
   const byId = new Map<string, boolean>();
   const byEmail = new Map<string, boolean>();
-  const config = getSupabaseAdminConfig(env);
+  const config = getSupabaseAdminConfig(env, deps.requestOrHost);
   if (!config) return { available: false, byId, byEmail };
 
   try {

@@ -126,8 +126,11 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
   const body = await parseJsonBody<{ status?: string; notes?: string }>(request);
   if (!body) return errorJson('Invalid JSON body.', 400);
 
-  const allowedStatuses = ['placed', 'confirmed', 'packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled', 'refunded'];
-  const nextStatus = body.status && allowedStatuses.includes(String(body.status)) ? String(body.status) : String(existing.order_status || 'placed');
+  const allowedStatuses = ['placed', 'confirmed', 'packed', 'out_for_delivery', 'delivered', 'cancelled', 'return_requested', 'returned'];
+  if (body.status !== undefined && !allowedStatuses.includes(String(body.status))) {
+    return errorJson('Invalid order status.', 400);
+  }
+  const nextStatus = body.status ? String(body.status) : String(existing.order_status || 'placed');
   const nextNotes = body.notes !== undefined ? sanitizeText(body.notes, 500) : String(existing.return_reason || '');
 
   await env.DB.prepare(

@@ -29,6 +29,8 @@ export default defineConfig({
       'scripts/test-moduleconfigs-vcard-resilience.test.ts',
       'scripts/test-owner-complimentary-grants.test.ts',
       'scripts/test-owner-offline-payments.test.ts',
+      'scripts/test-production-recovery-link-e2e.test.ts',
+      'scripts/test-customer-dashboard-and-50-templates.test.ts',
     ],
     testTimeout: 600000,
     hookTimeout: 600000,

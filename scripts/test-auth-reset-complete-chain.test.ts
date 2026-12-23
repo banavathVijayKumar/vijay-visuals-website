@@ -321,4 +321,36 @@ describe('reset-request → reset-verify → reset-complete', () => {
       .get(EMAIL, 'password_recovery');
     expect(otpRows.count).toBe(0);
   });
+
+  it('surfaces HTTP 429 cooldown instead of 503 when Supabase /auth/v1/recover rate-limits', async () => {
+    const db = new DatabaseSync(':memory:');
+    await runSchema(db);
+    const env = makeMockEnv(db, {
+      RESEND_API_KEY: '',
+      GMAIL_OAUTH_CLIENT_ID: '',
+      GMAIL_OAUTH_REFRESH_TOKEN: '',
+      GMAIL_SENDER_EMAIL: '',
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: any) => {
+        const url = typeof input === 'string' ? input : (input as Request).url;
+        if (url.includes('/auth/v1/recover')) return jsonResponse({ msg: 'For security purposes, you can only request this after 60 seconds.' }, 429);
+        return jsonResponse({ error: 'unexpected fetch' }, 500);
+      })
+    );
+
+    const requestRes = await resetRequestEndpoint(
+      makeContext(
+        makeRequest('POST', '/api/auth/password/reset-request', { email: EMAIL }, 'example.com'),
+        env
+      )
+    );
+    const requestBody: any = await requestRes.json();
+    expect(requestRes.status).toBe(429);
+    expect(requestBody.ok).toBe(false);
+    expect(requestBody.code).toBe('COOLDOWN');
+    expect(requestBody.remainingSeconds).toBe(60);
+  });
 });

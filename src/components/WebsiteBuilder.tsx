@@ -2029,12 +2029,32 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#9D9DB0] mb-1">Facebook / YouTube URL</label>
+                <label className="block text-xs text-[#9D9DB0] mb-1">Facebook URL</label>
                 <input
                   type="url"
                   value={socialLinks.facebook}
                   onChange={(e) => setSocialLinks((s) => ({ ...s, facebook: e.target.value }))}
                   placeholder="https://facebook.com/..."
+                  className="w-full rounded-md border border-[#2A2A38] bg-[#08080C] px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#9D9DB0] mb-1">YouTube URL</label>
+                <input
+                  type="url"
+                  value={socialLinks.youtube}
+                  onChange={(e) => setSocialLinks((s) => ({ ...s, youtube: e.target.value }))}
+                  placeholder="https://youtube.com/@..."
+                  className="w-full rounded-md border border-[#2A2A38] bg-[#08080C] px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#9D9DB0] mb-1">External Website URL (Optional)</label>
+                <input
+                  type="url"
+                  value={socialLinks.website}
+                  onChange={(e) => setSocialLinks((s) => ({ ...s, website: e.target.value }))}
+                  placeholder="https://..."
                   className="w-full rounded-md border border-[#2A2A38] bg-[#08080C] px-3 py-2 text-xs text-white"
                 />
               </div>
@@ -2071,6 +2091,47 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   placeholder="Official online storefront with verified products, gallery & instant enquiry."
                   className="w-full rounded-md border border-[#2A2A38] bg-[#08080C] px-3 py-2 text-xs text-white"
                 />
+              </div>
+              <div className="col-span-2 rounded-lg border border-[#D4AF37]/25 bg-[#12100A] p-3 text-[11px] space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#ECC86A]">
+                    Vertical Guide: {category || templateName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lower = (category || '').toLowerCase();
+                      if (lower.includes('restaurant') || lower.includes('kitchen') || lower.includes('bakery') || lower.includes('sweet') || lower.includes('tea') || lower.includes('juice') || lower.includes('coffee') || lower.includes('ice cream') || lower.includes('food') || lower.includes('catering')) {
+                        setBusinessHours((prev) => (!prev || prev.includes('Sample') ? 'Mon–Sun: 9:00 AM – 10:30 PM' : prev));
+                        setDeliveryInfo((prev) => (!prev || prev.includes('Sample') ? 'Fresh delivery within 5 km · Dine-in & Takeaway' : prev));
+                        setCtaText('View Menu & Order');
+                      } else if (lower.includes('clothing') || lower.includes('fashion') || lower.includes('jewel')) {
+                        setBusinessHours((prev) => (!prev || prev.includes('Sample') ? 'Mon–Sun: 10:30 AM – 9:30 PM' : prev));
+                        setDeliveryInfo((prev) => (!prev || prev.includes('Sample') ? 'Pan-India shipping · Express WhatsApp styling' : prev));
+                        setCtaText('Explore Collection');
+                      } else if (lower.includes('electronic') || lower.includes('mobile') || lower.includes('hardware')) {
+                        setBusinessHours((prev) => (!prev || prev.includes('Sample') ? 'Mon–Sat: 10:00 AM – 9:00 PM' : prev));
+                        setDeliveryInfo((prev) => (!prev || prev.includes('Sample') ? 'Genuine brand warranty · Same-day local delivery' : prev));
+                        setCtaText('Browse Models & Specs');
+                      } else if (lower.includes('grocery') || lower.includes('supermarket') || lower.includes('dairy') || lower.includes('organic') || lower.includes('florist')) {
+                        setBusinessHours((prev) => (!prev || prev.includes('Sample') ? 'Daily: 7:00 AM – 10:00 PM' : prev));
+                        setDeliveryInfo((prev) => (!prev || prev.includes('Sample') ? 'Morning & evening local delivery slots' : prev));
+                        setCtaText('Shop Daily Catalogue');
+                      } else {
+                        setBusinessHours((prev) => (!prev || prev.includes('Sample') ? 'Mon–Sat: 9:30 AM – 7:30 PM' : prev));
+                        setDeliveryInfo((prev) => (!prev || prev.includes('Sample') ? 'Verified consultations & quick WhatsApp support' : prev));
+                        setCtaText('Explore Services & Enquire');
+                      }
+                      onNotify('Applied category defaults for hours, delivery info, and CTA.');
+                    }}
+                    className="rounded border border-[#D4AF37]/40 px-2 py-0.5 text-[10px] font-semibold text-[#ECC86A] hover:bg-[#D4AF37]/15"
+                  >
+                    Apply Vertical Preset
+                  </button>
+                </div>
+                <p className="text-[#A3A3B5]">
+                  Customize shop name, logo, hero banner, 18-photo categorized gallery, hours, WhatsApp, SEO tags, and product/service items with prices &amp; specs.
+                </p>
               </div>
             </div>
           </div>
@@ -2185,6 +2246,14 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                           Available
                         </label>
                       </div>
+                      <input
+                        type="text"
+                        value={product.specs || ''}
+                        onChange={(event) => updateProduct(product.id, { specs: event.target.value })}
+                        placeholder="Brand, warranty, size/weight, or menu highlights (optional)"
+                        aria-label="Product specs or highlights"
+                        className="w-full rounded border border-[#2A2A38] bg-[#08080C] px-2 py-1.5 text-[11px] text-white"
+                      />
                       <textarea
                         rows={2}
                         value={product.description}

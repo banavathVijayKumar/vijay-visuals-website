@@ -409,7 +409,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       password,
       fullName: resolvedName,
       phone,
-    });
+    }, { requestOrHost: request });
     if (!provision.ok) {
       const safeMessages: Record<string, string> = {
         ADMIN_CREDENTIAL_MISSING: 'Account provisioning is not configured. Please try again later.',

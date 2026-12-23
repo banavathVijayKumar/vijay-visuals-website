@@ -48,9 +48,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const cleanEmail = sanitizeText(body.email, 254).trim().toLowerCase();
   const resetToken = String(body.resetToken).trim();
-  const password = String(body.password).trim();
+  const password = String(body.password || '');
 
-  if (password.length < 6 || password.length > 128) {
+  if (password.length < 6 || password.length > 128 || !password.trim()) {
     return errorJson('Password must be between 6 and 128 characters.', 400);
   }
 
@@ -100,7 +100,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 
   // Configure Supabase admin client
-  const config = getSupabaseAdminConfig(env);
+  const config = getSupabaseAdminConfig(env, request);
   if (!config) {
     return errorJson(GENERIC_UNAVAILABLE_MESSAGE, 503);
   }

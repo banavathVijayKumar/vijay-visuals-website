@@ -3,7 +3,7 @@ import { ExternalLink, LogOut, Menu, Sparkles, User, X, ArrowRight } from 'lucid
 import { AppView } from '../types/platform';
 import { getI18n, Lang } from '../data/content';
 import { useAuth } from '../hooks/useAuth';
-import { getSupabaseClient } from '../lib/supabase';
+import { getSupabaseClient, initSupabaseClient } from '../lib/supabase';
 import { getScrollBehavior } from '../lib/motion';
 
 interface NavbarProps {
@@ -34,7 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
       setPasswordMessage('New passwords do not match.');
       return;
     }
-    const client = getSupabaseClient();
+    const client = (await initSupabaseClient()) || getSupabaseClient();
     if (!client || !profile?.email) {
       setPasswordMessage('Account service is unavailable. Please try again later.');
       return;

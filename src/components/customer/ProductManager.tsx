@@ -54,6 +54,8 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
   const [openModal, setOpenModal] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
 
   const loadProducts = useCallback(async () => {
     if (!websiteId) return;
@@ -87,6 +89,7 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
         category: formData.category,
         description: formData.description,
         price: Number(formData.price) || 0,
+        compareAtPrice: Number(formData.compareAtPrice) > 0 ? Number(formData.compareAtPrice) : 0,
         stock: Number(formData.stock) || 0,
         sku: formData.sku,
         barcode: formData.barcode,
@@ -127,7 +130,18 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
     }
   };
 
-  const formatPrice = (p: number) => `₹${p.toLocaleString()}`;
+  const formatPrice = (p: number) => `₹${p.toLocaleString('en-IN')}`;
+  const categories = Array.from(new Set(products.map((p) => p.category || 'General').filter(Boolean)));
+  const filteredProducts = products.filter((p) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      p.sku.toLowerCase().includes(q) ||
+      p.category.toLowerCase().includes(q);
+    const matchesCategory = categoryFilter === 'all' || (p.category || 'General') === categoryFilter;
+    return matchesSearch && matchesCategory;
+  });
 
   if (loading) {
     return (
@@ -139,7 +153,7 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#E8E8ED]">Product Catalogue</h2>
           <p className="text-[#8E8EA2] text-sm">
@@ -152,6 +166,26 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
         >
           <Plus className="w-4 h-4" /> Add Product
         </button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3">
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search products by name, SKU, or category..."
+          className="flex-1 rounded-lg border border-[#252534] bg-[#0E0E15] px-3 py-2 text-xs text-white placeholder-[#6B6B80] outline-none focus:border-[#D4AF37]"
+        />
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="rounded-lg border border-[#252534] bg-[#0E0E15] px-3 py-2 text-xs text-white outline-none focus:border-[#D4AF37]"
+        >
+          <option value="all">All Categories ({products.length})</option>
+          {categories.map((cat) => (
+            <option key={cat} value={cat}>{cat}</option>
+          ))}
+        </select>
       </div>
 
       {error && (
@@ -175,14 +209,16 @@ export function ProductManager({ lang = 'en', websiteId }: ProductManagerProps) 
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1A1A24]">
-              {products.length === 0 ? (
+              {filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-[#6B6B80] text-sm">
-                    No products yet. Add your first product to start selling.
+                    {products.length === 0
+                      ? 'No products yet. Add your first product to start selling.'
+                      : 'No products match your search or category filter.'}
                   </td>
                 </tr>
               ) : (
-                products.map((p) => (
+                filteredProducts.map((p) => (
                   <tr key={p.id} className="hover:bg-[#08080A]/30 transition-colors">
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-3">
@@ -289,13 +325,14 @@ function ProductModal({
     category: product?.category || 'General',
     description: product?.description || '',
     price: String(product?.price || 0),
+    compareAtPrice: String(product?.compareAtPrice || ''),
     stock: String(product?.stock || 0),
     sku: product?.sku || '',
     barcode: product?.barcode || '',
     imageUrl: product?.imageUrl || '',
     featured: product?.featured ? 'true' : 'false',
     bestseller: product?.bestseller ? 'true' : 'false',
-    active: product?.active ? 'true' : 'false',
+    active: product ? (product.active ? 'true' : 'false') : 'true',
   });
 
   return (
@@ -329,13 +366,23 @@ function ProductModal({
               />
             </div>
             <div>
-              <label className="block text-xs text-[#6B6B80] uppercase mb-1">Price (₹)</label>
+              <label className="block text-xs text-[#6B6B80] uppercase mb-1">Selling Price (₹)</label>
               <input
                 className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
                 type="number"
                 value={formData.price}
                 onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                 required
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#6B6B80] uppercase mb-1">MRP / Original Price (₹)</label>
+              <input
+                className="w-full px-3 py-2 rounded bg-[#08080A] border border-[#1A1A24] text-[#E8E8ED] focus:border-[#D4AF37] outline-none"
+                type="number"
+                value={formData.compareAtPrice}
+                placeholder="Optional discount MRP"
+                onChange={(e) => setFormData({ ...formData, compareAtPrice: e.target.value })}
               />
             </div>
             <div>

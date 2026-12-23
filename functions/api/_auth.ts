@@ -332,7 +332,9 @@ export async function requireUser(request: Request, env: CloudflareEnv): Promise
       if (existing.status === 'suspended') {
         status = 'suspended';
       }
-      if (!fullName && existing.full_name) fullName = existing.full_name;
+      if (existing.full_name && existing.full_name.trim()) {
+        fullName = existing.full_name.trim();
+      }
       // OTP registration creates the D1 row before Supabase issues a UID. Link
       // that row to the real identity so roles and suspensions cannot diverge.
       const sync = buildAuthSubjectSync(

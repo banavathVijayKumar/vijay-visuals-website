@@ -461,6 +461,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           (window.location.hash.includes('type=recovery') ||
             extractRecoveryUrlState(window.location.href).hasRecoveryParams);
         const client = hasResetToken ? undefined : await initSupabaseClient();
+        if (!hasResetToken && !client && recoveryHashPresent) {
+          console.warn('[AuthModal] Recovery link detected, but Supabase client is unavailable.');
+        }
         const result = hasResetToken
           ? await submitPasswordReset({
               email,
@@ -472,7 +475,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           : await submitPasswordReset({
               email,
               resetToken: null,
-              client: (client || (recoveryHashPresent ? null : null)) as unknown as PasswordRecoveryClient | null,
+              client: client as unknown as PasswordRecoveryClient | null,
               password,
               confirmPassword,
             });
@@ -1117,7 +1120,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {error && (
           <div className="mb-4 p-3 rounded bg-[#2D1418] border border-[#E53E3E]/50 text-[#FFBDBD] text-xs space-y-2">
             <p>{error}</p>
-            {mode === 'reset_password' && (recoveryLinkInvalid || error.toLowerCase().includes('expired') || error.toLowerCase().includes('invalid')) && (
+            {mode === 'reset_password' && (recoveryLinkInvalid || error.toLowerCase().includes('expired') || error.toLowerCase().includes('invalid') || error.toLowerCase().includes('new reset link')) && (
               <button
                 type="button"
                 onClick={() => switchMode('forgot')}
@@ -1635,6 +1638,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {mode === 'forgot' && (
                 <div className="mt-2 text-[11px] text-[#8E8EA2]">
                   <p>We'll send a 6-digit reset code to your email. Codes expire in 10 minutes.</p>
+                  <p>Where email OTP is unavailable, a secure recovery link is emailed directly instead.</p>
                   <p>Check your spam/junk folder if you don't see the email.</p>
                 </div>
               )}

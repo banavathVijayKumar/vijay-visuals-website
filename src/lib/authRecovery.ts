@@ -61,6 +61,43 @@ export interface PasswordRecoveryClient {
 
 export const PENDING_RECOVERY_SESSION_KEY = 'vv_password_recovery_pending';
 
+let capturedInitialRecoveryHref: string | null =
+  typeof window !== 'undefined' ? window.location.href : null;
+
+/**
+ * Captures the initial browser URL before Supabase SDK initialization can strip
+ * recovery hashes or query parameters (e.g. `#access_token=...&type=recovery`).
+ */
+export function captureInitialRecoveryHref(explicitHref?: string | null): string {
+  if (typeof explicitHref === 'string') {
+    capturedInitialRecoveryHref = explicitHref;
+  } else if (capturedInitialRecoveryHref === null && typeof window !== 'undefined') {
+    capturedInitialRecoveryHref = window.location.href;
+  }
+  return capturedInitialRecoveryHref || '';
+}
+
+/**
+ * Returns recovery state from the live URL if present, falling back to the
+ * pre-initialization URL captured before Supabase processed/cleaned the hash.
+ */
+export function getInitialRecoveryUrlState(currentHref?: string | null): RecoveryUrlState {
+  const liveHref =
+    typeof currentHref === 'string'
+      ? currentHref
+      : typeof window !== 'undefined'
+        ? window.location.href
+        : '';
+  const liveState = extractRecoveryUrlState(liveHref);
+  if (liveState.hasRecoveryParams || liveState.hasError) {
+    return liveState;
+  }
+  if (capturedInitialRecoveryHref && capturedInitialRecoveryHref !== liveHref) {
+    return extractRecoveryUrlState(capturedInitialRecoveryHref);
+  }
+  return liveState;
+}
+
 export interface RecoveryUrlState {
   hasRecoveryParams: boolean;
   hasHashRecovery: boolean;

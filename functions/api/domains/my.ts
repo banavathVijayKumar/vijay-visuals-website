@@ -61,8 +61,16 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     .bind(userId, authSub)
     .all();
 
-  const domains = (domainsRes.results || []).map((d) => ({
+  const cnameTarget = getCnameTarget(env);
+  const domains = (domainsRes.results || []).map((d: any) => ({
     ...d,
+    domain: d.domain_name,
+    sslStatus: d.ssl_status || 'pending',
+    dnsStatus: d.dns_status || 'pending',
+    isPrimary: Boolean(d.is_primary),
+    expiryDate: d.expires_at || d.renewal_date || null,
+    verificationToken: d.verification_token || '',
+    dnsTarget: cnameTarget,
     is_primary: Boolean(d.is_primary),
     auto_renew: Boolean(d.auto_renew),
     auto_renew_supported: Boolean(d.auto_renew_supported),
@@ -70,7 +78,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   }));
 
   return json({
-    cnameTarget: getCnameTarget(env),
+    ok: true,
+    cnameTarget,
     websites: websitesRes.results || [],
     domains,
     events: eventsRes.results || [],
