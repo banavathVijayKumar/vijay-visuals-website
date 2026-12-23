@@ -626,14 +626,22 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
       });
       return jsonResponse({ ok: true, restored: true, grantId, status: 'active', expiryDate: grant.expiry_date, action: 'renewed' });
     }
-    if (currentStatus !== 'active' && currentStatus !== 'expired') {
-      return errorJson('Can only renew active or expired grants.', 400);
+    const isRestoringRevoked = currentStatus === 'revoked';
+    if (currentStatus !== 'active' && currentStatus !== 'expired' && !isRestoringRevoked) {
+      return errorJson('Can only renew or restore active, expired, or revoked grants.', 400);
     }
 
     const durationMonths = body.durationMonths !== undefined ? Math.round(Number(body.durationMonths)) : null;
     const newExpiryDate = parseExpiryDate(body.newExpiryDate);
+    const existingFutureExpiry =
+      isRestoringRevoked &&
+      typeof grant.expiry_date === 'string' &&
+      grant.expiry_date.trim().length > 0 &&
+      new Date(grant.expiry_date) > new Date()
+        ? grant.expiry_date.trim().slice(0, 10)
+        : null;
 
-    if (!durationMonths && !newExpiryDate) {
+    if (!durationMonths && !newExpiryDate && !(body.action === 'restore' && existingFutureExpiry)) {
       return errorJson('Either durationMonths or newExpiryDate is required for renew.', 400);
     }
     if (durationMonths !== null && (durationMonths < 1 || durationMonths > 120)) {
@@ -650,16 +658,20 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
     let finalExpiryDate: string;
     if (newExpiryDate) {
       finalExpiryDate = newExpiryDate;
-    } else {
+    } else if (durationMonths) {
       const baseDate = currentStatus === 'expired' && grant.expiry_date ? new Date(grant.expiry_date as string) : new Date();
-      baseDate.setMonth(baseDate.getMonth() + (durationMonths || 0));
+      baseDate.setMonth(baseDate.getMonth() + durationMonths);
       finalExpiryDate = baseDate.toISOString().slice(0, 10);
+    } else {
+      finalExpiryDate = existingFutureExpiry as string;
     }
 
     const newStatus = 'active';
 
     await env.DB.prepare(
-      `UPDATE special_customer_grants SET status = ?, expiry_date = ?, updated_at = datetime('now') WHERE id = ?`
+      `UPDATE special_customer_grants
+       SET status = ?, expiry_date = ?, revoked_at = NULL, revoked_by = NULL, updated_at = datetime('now')
+       WHERE id = ?`
     ).bind(newStatus, finalExpiryDate, grantId).run();
 
     // If entitlement was revoked, reactivate it
@@ -675,19 +687,27 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
     ).bind(grantId, currentStatus, newStatus, auth.user.id, auth.user.email || auth.user.id, JSON.stringify({
       durationMonths,
       newExpiryDate: finalExpiryDate,
+      restore: isRestoringRevoked,
       reason: body.reason || '',
     })).run();
 
     await writeAuditLog(env, {
       actorId: auth.user.id,
       actorRole: auth.user.platformRole,
-      action: 'SPECIAL_CUSTOMER_RENEWED',
+      action: isRestoringRevoked ? 'SPECIAL_CUSTOMER_RESTORED' : 'SPECIAL_CUSTOMER_RENEWED',
       targetType: 'special_customer_grants',
       targetId: String(grantId),
-      details: { customerEmail: grant.customer_email, newExpiryDate: finalExpiryDate, reason: body.reason || '' },
+      details: { customerEmail: grant.customer_email, newExpiryDate: finalExpiryDate, restored: isRestoringRevoked, reason: body.reason || '' },
     });
 
-    return jsonResponse({ ok: true, renewed: true, grantId, newExpiryDate: finalExpiryDate, status: newStatus });
+    return jsonResponse({
+      ok: true,
+      renewed: true,
+      ...(isRestoringRevoked ? { restored: true } : {}),
+      grantId,
+      newExpiryDate: finalExpiryDate,
+      status: newStatus,
+    });
   }
 
   return errorJson('Invalid action. Must be "renew", "extend", or "revoke".', 400);

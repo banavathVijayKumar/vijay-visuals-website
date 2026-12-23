@@ -383,19 +383,24 @@ export function SpecialCustomersPanel({ onNotify }: SpecialCustomersPanelProps) 
     }
   };
 
-  const handleRenewGrant = async (grantId: number, durationMonths: number, restoreLifetime = false) => {
+  const handleRenewGrant = async (grantId: number, durationMonths: number, useRestoreAction = false) => {
     setActionLoading((prev) => ({ ...prev, [grantId]: true }));
     try {
+      const payload = useRestoreAction
+        ? durationMonths > 0
+          ? { action: 'restore', durationMonths }
+          : { action: 'restore' }
+        : { action: 'renew', durationMonths };
       const response = await apiFetch<{ ok: boolean; renewed?: boolean; restored?: boolean }>(
         `/api/platform-owner/special-customers/${grantId}`,
         {
           method: 'PATCH',
-          body: JSON.stringify(restoreLifetime ? { action: 'restore' } : { action: 'renew', durationMonths }),
+          body: JSON.stringify(payload),
         }
       );
 
       if (response.ok && (response.renewed || response.restored)) {
-        onNotify('Grant renewed successfully.', 'success');
+        onNotify(response.restored ? 'Grant restored successfully.' : 'Grant renewed successfully.', 'success');
         loadGrants();
       } else {
         onNotify('Failed to renew grant.', 'error');
@@ -573,13 +578,16 @@ export function SpecialCustomersPanel({ onNotify }: SpecialCustomersPanelProps) 
                               if (grant.isLifetime) {
                                 handleRenewGrant(grant.id, 0, true);
                               } else {
-                                const months = prompt('Duration in months for renewal (1-120):', '12');
-                                if (months) handleRenewGrant(grant.id, parseInt(months, 10));
+                                const months = prompt('Duration in months for renewal (1-120):', String(grant.durationMonths || 12));
+                                const parsed = months ? parseInt(months, 10) : NaN;
+                                if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 120) {
+                                  handleRenewGrant(grant.id, parsed, grant.status === 'revoked');
+                                }
                               }
                             }}
                             disabled={actionLoading[grant.id]}
                             className="inline-flex items-center justify-center rounded-lg p-1.5 text-[#8E8EA2] hover:text-white hover:bg-[#242433] disabled:opacity-50"
-                            title={grant.isLifetime ? 'Restore Grant' : 'Renew Grant'}
+                            title={grant.isLifetime || grant.status === 'revoked' ? 'Restore Grant' : 'Renew Grant'}
                           >
                             <RefreshCw className="h-4 w-4" />
                           </button>

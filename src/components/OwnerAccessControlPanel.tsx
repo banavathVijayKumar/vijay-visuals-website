@@ -230,7 +230,7 @@ export const OwnerAccessControlPanel: React.FC<OwnerAccessControlPanelProps> = (
               Centralized Customer Entitlement, Hosting, Domain &amp; SaaS Access Control
             </h2>
             <p className="mt-1 text-xs text-[#C7D7D0]">
-              Owner account ({data?.ownerIdentity?.email || 'verified'}) gets all {templates.length} templates,
+              Owner account ({data?.ownerIdentity?.email || 'verified'}) gets all {data ? `${templates.length} ` : ''}templates,
               unlimited websites (capacity ceiling 1,000), builder features &amp; all 5 SaaS modules free (₹0).
               Complimentary grants to customers never create fake payment rows or auto-charge billing records.
             </p>

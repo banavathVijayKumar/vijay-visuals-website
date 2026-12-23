@@ -18,6 +18,7 @@ import {
 import {
   onRequestGet as specialCustomersGet,
   onRequestPost as specialCustomersPost,
+  onRequestPatch as specialCustomersPatch,
 } from '../functions/api/platform-owner/special-customers.ts';
 import { onRequestGet as packageStatusGet } from '../functions/api/customer/package-status.ts';
 import { onRequestPost as draftCreatePost } from '../functions/api/customer/website-draft/create.ts';
@@ -365,6 +366,37 @@ async function runTests() {
 
     const custEntRevoked = await checkTenantSubscriptionEntitlement(env, pkgGrantJson.websiteId, CUST_A_UUID, false, false);
     assert.equal(custEntRevoked.canPublish, false);
+
+    // Restoring a revoked time-limited grant via /api/platform-owner/special-customers/:id must succeed and re-enable access
+    const restoreTimeLimitedRes = await specialCustomersPatch({
+      request: authedRequest(`/api/platform-owner/special-customers/${pkgGrantJson.grantId}`, ownerToken, 'PATCH', {
+        action: 'restore',
+        durationMonths: 6,
+        reason: 'QA restore time-limited grant',
+      }),
+      params: { id: String(pkgGrantJson.grantId) },
+      env,
+    } as any);
+    assert.equal(restoreTimeLimitedRes.status, 200);
+    const restoreTimeLimitedJson = await restoreTimeLimitedRes.json() as any;
+    assert.equal(restoreTimeLimitedJson.ok, true);
+    assert.equal(restoreTimeLimitedJson.restored, true);
+    assert.equal(restoreTimeLimitedJson.status, 'active');
+
+    const custEntRestored = await checkTenantSubscriptionEntitlement(env, pkgGrantJson.websiteId, CUST_A_UUID, false, false);
+    assert.equal(custEntRestored.canPublish, true);
+
+    const reRevokeRes = await specialCustomersPatch({
+      request: authedRequest(`/api/platform-owner/special-customers/${pkgGrantJson.grantId}`, ownerToken, 'PATCH', {
+        action: 'revoke',
+        reason: 'Cleanup after restore regression test',
+      }),
+      params: { id: String(pkgGrantJson.grantId) },
+      env,
+    } as any);
+    assert.equal(reRevokeRes.status, 200);
+    const custEntReRevoked = await checkTenantSubscriptionEntitlement(env, pkgGrantJson.websiteId, CUST_A_UUID, false, false);
+    assert.equal(custEntReRevoked.canPublish, false);
 
     // Expired limited-duration grant must also stop unlocking access
     const pastGrant = await accessMgmtPost({
