@@ -512,12 +512,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         'D1 customer profile created. Ask customer to complete email OTP sign-in or password reset if Supabase Admin provisioning is not active.';
 
       if (password.length >= 6) {
-        const supaRes = await provisionVerifiedCustomer(env, {
-          email,
-          password,
-          fullName,
-          phone: phone || '9999999999',
-        });
+        const supaRes = await provisionVerifiedCustomer(
+          env,
+          {
+            email,
+            password,
+            fullName,
+            phone: phone || '9999999999',
+          },
+          { requestOrHost: request }
+        );
         if (supaRes.ok) {
           resolvedUserId = supaRes.userId;
           supabaseProvisioned = true;

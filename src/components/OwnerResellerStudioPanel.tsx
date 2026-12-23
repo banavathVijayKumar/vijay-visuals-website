@@ -335,6 +335,39 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
     }
   };
 
+  const handleTogglePublish = async (w: StudioWebsiteItem) => {
+    if (busy) return;
+    const nextPublished = w.status !== 'published';
+    if (
+      nextPublished &&
+      w.deal &&
+      w.deal.payment_status !== 'paid' &&
+      w.deal.payment_status !== 'complimentary'
+    ) {
+      onNotify(
+        'Cannot publish an unpaid website. Verify Cash/UPI/Razorpay payment or assign a ₹0 complimentary entitlement first.',
+        'error'
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch(`/api/tenants/${w.tenantRowId}/publish`, {
+        method: 'POST',
+        body: { published: nextPublished },
+      });
+      onNotify(
+        nextPublished ? `"${w.businessName}" is now published live.` : `"${w.businessName}" unpublished.`,
+        'success'
+      );
+      await loadData();
+    } catch (err: any) {
+      onNotify(err?.message || 'Unable to update publication status.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleOpenInBuilder = async (tenantRowId: number) => {
     await refreshProfile();
     onOpenBuilder(tenantRowId);
@@ -390,8 +423,8 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
       autoRenewConsent: paymentMode === 'razorpay' && billingCycle !== 'one_time' && autoRenewConsent,
       renewalDate,
       expiryDate,
-      publishNow: publishOnCreate,
-      unlockImmediately: true,
+      publishNow: paymentMode === 'complimentary' ? publishOnCreate : false,
+      unlockImmediately: paymentMode === 'complimentary',
     });
 
     if (res?.websiteId) {
@@ -593,7 +626,30 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
                   placeholder="Tagline / Headline"
                   className="w-full rounded border border-[#2A2A38] bg-[#0B0B11] px-3 py-2 text-white"
                 />
-                <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Starter ₹2,999', price: '2999', name: 'Starter Website Package' },
+                    { label: 'Gold ₹7,999', price: '7999', name: 'Business Website Package' },
+                    { label: 'Premium ₹14,999', price: '14999', name: 'E-Commerce Website Package' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setBasePackageInr(preset.price);
+                        setPackageName(preset.name);
+                      }}
+                      className={`rounded border px-2 py-1 text-[11px] font-semibold ${
+                        basePackageInr === preset.price
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#F5E2AC]'
+                          : 'border-[#2A2A38] bg-[#0B0B11] text-[#B8B8C8] hover:text-white'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <label className="space-y-1">
                     <span className="text-[#9E9EB2]">Brand Color</span>
                     <input
@@ -604,12 +660,22 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
                     />
                   </label>
                   <label className="space-y-1">
-                    <span className="text-[#9E9EB2]">Selling Price (₹)</span>
+                    <span className="text-[#9E9EB2]">Package Price (₹)</span>
                     <input
                       type="number"
                       min={0}
                       value={basePackageInr}
                       onChange={(e) => setBasePackageInr(e.target.value)}
+                      className="w-full rounded border border-[#2A2A38] bg-[#0B0B11] px-2.5 py-2 text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[#9E9EB2]">Discount (₹)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={discountInr}
+                      onChange={(e) => setDiscountInr(e.target.value)}
                       className="w-full rounded border border-[#2A2A38] bg-[#0B0B11] px-2.5 py-2 text-white"
                     />
                   </label>
@@ -620,20 +686,22 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
                       onChange={(e) => setPaymentMode(e.target.value as any)}
                       className="w-full rounded border border-[#2A2A38] bg-[#0B0B11] px-2 py-2 text-white"
                     >
-                      <option value="razorpay">Razorpay Invoice</option>
+                      <option value="razorpay">Razorpay Checkout</option>
+                      <option value="manual_external">Cash / UPI / Bank (Offline)</option>
                       <option value="complimentary">Complimentary (₹0)</option>
-                      <option value="manual_external">Manual External</option>
                     </select>
                   </label>
                 </div>
-                <label className="flex items-center gap-2 text-[#D5D5E2]">
-                  <input
-                    type="checkbox"
-                    checked={publishOnCreate}
-                    onChange={(e) => setPublishOnCreate(e.target.checked)}
-                  />
-                  Publish live immediately (or leave as Draft to customize in Website Builder first)
-                </label>
+                {paymentMode === 'complimentary' && (
+                  <label className="flex items-center gap-2 text-[#D5D5E2]">
+                    <input
+                      type="checkbox"
+                      checked={publishOnCreate}
+                      onChange={(e) => setPublishOnCreate(e.target.checked)}
+                    />
+                    Publish ₹0 complimentary site live immediately
+                  </label>
+                )}
 
                 <button
                   type="button"
@@ -826,6 +894,18 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
                               className="inline-flex items-center gap-1 rounded bg-[#D4AF37] px-2.5 py-1 text-[11px] font-bold text-[#08080A] hover:brightness-110"
                             >
                               <Edit3 className="w-3 h-3" /> Edit in Builder
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleTogglePublish(w)}
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                                w.status === 'published'
+                                  ? 'border-amber-500/40 text-amber-200 hover:bg-amber-500/10'
+                                  : 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10'
+                              }`}
+                            >
+                              {w.status === 'published' ? 'Unpublish' : 'Publish'}
                             </button>
                             <button
                               type="button"

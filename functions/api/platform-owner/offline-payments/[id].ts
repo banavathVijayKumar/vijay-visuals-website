@@ -41,10 +41,79 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
     const planCode = sanitizeText(String(row.plan_code || ''), 80).toLowerCase();
     if (!planCode || !isAuthorizedWebsitePackageCode(planCode)) return errorJson('A valid plan code is required before verifying/activating this offline payment.', 400);
     if (!Number.isInteger(Number(row.amount_inr)) || Number(row.amount_inr) <= 0) return errorJson('Invalid offline payment amount.', 400);
-    if (row.payment_kind === 'partial') return errorJson('Partial payment is recorded but cannot activate entitlement until full verified settlement is recorded.', 409);
-    if (row.expected_amount_inr > 0 && Number(row.amount_inr) < Number(row.expected_amount_inr)) return errorJson('Received amount is less than expected amount; cannot verify as full entitlement-activating payment.', 409);
+
+    const priorRow = await env.DB.prepare(
+      `SELECT COALESCE(SUM(amount_inr), 0) AS total_verified
+       FROM offline_payment_records
+       WHERE website_id = ? AND owner_id = ? AND status = 'verified' AND id != ?`
+    ).bind(row.website_id, row.owner_id, id).first<{ total_verified: number }>();
+    const priorVerifiedInr = Number(priorRow?.total_verified || 0);
+    const cumulativeVerifiedInr = priorVerifiedInr + Number(row.amount_inr);
+    const expectedAmountInr = Number(row.expected_amount_inr || 0);
+    const isPartialOnly =
+      row.payment_kind === 'partial' && (expectedAmountInr <= 0 || cumulativeVerifiedInr < expectedAmountInr);
+
+    if (isPartialOnly) {
+      if (body?.requireEntitlement === true) {
+        return errorJson('Partial payment is recorded but cannot activate entitlement until full verified settlement is recorded.', 409);
+      }
+      const remainingBalanceInr = expectedAmountInr > 0 ? Math.max(0, expectedAmountInr - cumulativeVerifiedInr) : 0;
+      await env.DB.prepare(
+        `UPDATE offline_payment_records SET status='verified', verified_by_owner_id=?, verified_by_owner_email=?, verified_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='recorded'`
+      ).bind(auth.user.id, auth.user.email || '', id).run();
+      await env.DB.prepare(
+        `INSERT INTO offline_payment_audit (payment_id, action, previous_status, new_status, performed_by_owner_id, performed_by_owner_email, details_json) VALUES (?, 'verified', 'recorded', 'verified', ?, ?, ?)`
+      ).bind(
+        id,
+        auth.user.id,
+        auth.user.email || '',
+        JSON.stringify({
+          reason,
+          amountInr: row.amount_inr,
+          method: row.method,
+          referenceNumber: row.reference_number || '',
+          partialAdvanceOnly: true,
+          entitlementActivated: false,
+          cumulativeVerifiedInr,
+          remainingBalanceInr,
+        })
+      ).run();
+      await writeAuditLog(env, {
+        actorId: auth.user.id,
+        actorRole: 'owner',
+        action: 'offline_payment_advance_verified',
+        targetType: 'offline_payment_record',
+        targetId: String(id),
+        details: {
+          websiteId: row.website_id,
+          ownerId: row.owner_id,
+          planCode,
+          amountInr: row.amount_inr,
+          cumulativeVerifiedInr,
+          remainingBalanceInr,
+          entitlementActivated: false,
+        },
+      });
+      const updated = await loadPayment(env, id);
+      return jsonResponse({
+        ok: true,
+        payment: updated ? mapRow(updated) : null,
+        entitlementId: null,
+        partialAdvanceVerified: true,
+        cumulativeVerifiedInr,
+        remainingBalanceInr,
+      });
+    }
+
+    if (expectedAmountInr > 0 && cumulativeVerifiedInr < expectedAmountInr) {
+      return errorJson(
+        `Verified total (₹${cumulativeVerifiedInr}) is less than expected amount (₹${expectedAmountInr}). Remaining balance: ₹${expectedAmountInr - cumulativeVerifiedInr}.`,
+        409
+      );
+    }
+
     await env.DB.prepare(`UPDATE offline_payment_records SET status='verified', verified_by_owner_id=?, verified_by_owner_email=?, verified_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='recorded'`).bind(auth.user.id, auth.user.email || '', id).run();
-    await env.DB.prepare(`INSERT INTO offline_payment_audit (payment_id, action, previous_status, new_status, performed_by_owner_id, performed_by_owner_email, details_json) VALUES (?, 'verified', 'recorded', 'verified', ?, ?, ?)`).bind(id, auth.user.id, auth.user.email || '', JSON.stringify({ reason, amountInr: row.amount_inr, method: row.method, referenceNumber: row.reference_number || '' })).run();
+    await env.DB.prepare(`INSERT INTO offline_payment_audit (payment_id, action, previous_status, new_status, performed_by_owner_id, performed_by_owner_email, details_json) VALUES (?, 'verified', 'recorded', 'verified', ?, ?, ?)`).bind(id, auth.user.id, auth.user.email || '', JSON.stringify({ reason, amountInr: row.amount_inr, method: row.method, referenceNumber: row.reference_number || '', cumulativeVerifiedInr })).run();
     const sourceReference = `offline_payment:${id}`;
     const provision = await provisionLifetimeEntitlement(env, { websiteId: row.website_id, ownerId: row.owner_id, planCode, entitlementType: 'one_time_purchase', source: 'owner_verified_offline_payment', sourceReference, paymentReference: sourceReference });
     if (!provision.ok || !provision.entitlementId) {
@@ -52,8 +121,56 @@ export async function onRequestPatch(context: PagesContext<{ id: string }>): Pro
       return errorJson('Payment was verified but entitlement activation failed. No fake entitlement was created.', 500);
     }
     await env.DB.prepare(`UPDATE offline_payment_records SET entitlement_id=?, entitlement_activated_at=datetime('now'), updated_at=datetime('now') WHERE id=?`).bind(provision.entitlementId, id).run();
-    await env.DB.prepare(`INSERT INTO offline_payment_audit (payment_id, action, previous_status, new_status, performed_by_owner_id, performed_by_owner_email, details_json) VALUES (?, 'entitlement_activated', 'verified', 'verified', ?, ?, ?)`).bind(id, auth.user.id, auth.user.email || '', JSON.stringify({ entitlementId: provision.entitlementId, planCode, websiteId: row.website_id, ownerId: row.owner_id, sourceReference })).run();
-    await writeAuditLog(env, { actorId: auth.user.id, actorRole:'owner', action:'offline_payment_verified', targetType:'offline_payment_record', targetId:String(id), details:{ websiteId: row.website_id, ownerId: row.owner_id, planCode, amountInr: row.amount_inr, entitlementId: provision.entitlementId } });
-    const updated = await loadPayment(env, id); return jsonResponse({ ok:true, payment: updated ? mapRow(updated) : null, entitlementId: provision.entitlementId });
+    await env.DB.prepare(`INSERT INTO offline_payment_audit (payment_id, action, previous_status, new_status, performed_by_owner_id, performed_by_owner_email, details_json) VALUES (?, 'entitlement_activated', 'verified', 'verified', ?, ?, ?)`).bind(id, auth.user.id, auth.user.email || '', JSON.stringify({ entitlementId: provision.entitlementId, planCode, websiteId: row.website_id, ownerId: row.owner_id, sourceReference, cumulativeVerifiedInr })).run();
+
+    // Keep linked reseller deal & honest invoice ledger synced when 0061 tables exist
+    let invoiceNumber: string | null = null;
+    try {
+      const deal = await env.DB.prepare(`SELECT id, customer_email, discount_inr, selling_price_inr, package_name FROM owner_reseller_deals WHERE website_id = ? LIMIT 1`)
+        .bind(row.website_id)
+        .first<Record<string, any>>();
+      if (deal?.id) {
+        await env.DB.prepare(`UPDATE owner_reseller_deals SET payment_status = 'paid', payment_mode = 'manual_external', updated_at = datetime('now') WHERE id = ?`)
+          .bind(deal.id)
+          .run();
+        const extRef = row.reference_number || sourceReference;
+        const existingInv = await env.DB.prepare(`SELECT invoice_number FROM owner_reseller_invoices WHERE deal_id = ? AND external_receipt_ref = ? LIMIT 1`)
+          .bind(deal.id, extRef)
+          .first<{ invoice_number: string }>();
+        if (existingInv?.invoice_number) {
+          invoiceNumber = existingInv.invoice_number;
+        } else {
+          const totalInr = Math.max(expectedAmountInr, cumulativeVerifiedInr, Number(deal.selling_price_inr || 0));
+          const discountInr = Number(deal.discount_inr || 0);
+          invoiceNumber = `VV-OFF-${id}`;
+          await env.DB.prepare(
+            `INSERT INTO owner_reseller_invoices (
+              invoice_number, deal_id, website_id, customer_user_id, customer_email,
+              subtotal_inr, discount_inr, gst_percent, gst_amount_inr, total_inr,
+              line_items_json, payment_method, external_receipt_ref, status, issued_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, 'issued', datetime('now'), datetime('now'))`
+          )
+            .bind(
+              invoiceNumber,
+              deal.id,
+              row.website_id,
+              row.owner_id,
+              row.customer_email || String(deal.customer_email || ''),
+              totalInr + discountInr,
+              discountInr,
+              totalInr,
+              JSON.stringify([{ label: String(deal.package_name || row.plan_name || planCode), amountInr: totalInr + discountInr }]),
+              row.method,
+              extRef
+            )
+            .run();
+        }
+      }
+    } catch {
+      // Optional migration 0061 tables
+    }
+
+    await writeAuditLog(env, { actorId: auth.user.id, actorRole:'owner', action:'offline_payment_verified', targetType:'offline_payment_record', targetId:String(id), details:{ websiteId: row.website_id, ownerId: row.owner_id, planCode, amountInr: row.amount_inr, cumulativeVerifiedInr, entitlementId: provision.entitlementId, invoiceNumber } });
+    const updated = await loadPayment(env, id); return jsonResponse({ ok:true, payment: updated ? mapRow(updated) : null, entitlementId: provision.entitlementId, cumulativeVerifiedInr, remainingBalanceInr: 0, invoiceNumber });
   } catch (err) { console.error('Failed to verify/reject offline payment:', err); return errorJson('Unable to update offline payment record.', 500); }
 }

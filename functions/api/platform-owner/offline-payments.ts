@@ -142,7 +142,95 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
        LIMIT 200`
     ).bind(...binds).all<OfflinePaymentRow>();
 
-    return jsonResponse({ ok: true, payments: (rows.results || []).map(mapRow) });
+    const payments = (rows.results || []).map(mapRow);
+
+    // Build website ledger summary (expected vs verified/pending offline payments + active entitlement)
+    let websites: Array<{
+      websiteId: string;
+      ownerId: string;
+      customerEmail: string;
+      businessName: string;
+      publicSlug: string;
+      siteStatus: string;
+      expectedAmountInr: number;
+      verifiedPaidInr: number;
+      recordedPendingInr: number;
+      remainingBalanceInr: number;
+      entitlementId: number | null;
+      packageName: string;
+    }> = [];
+    try {
+      const siteRows = await env.DB.prepare(
+        `SELECT p.website_id, p.owner_id, p.public_slug, p.business_name, p.status AS site_status,
+                u.email AS owner_email
+         FROM customer_website_publications p
+         LEFT JOIN vv_users u ON u.id = p.owner_id OR u.auth_subject = p.owner_id
+         ORDER BY p.created_at DESC
+         LIMIT 200`
+      ).all<Record<string, any>>();
+
+      const dealBySite = new Map<string, { sellingPriceInr: number; packageName: string }>();
+      try {
+        const deals = await env.DB.prepare(
+          `SELECT website_id, selling_price_inr, package_name FROM owner_reseller_deals`
+        ).all<Record<string, any>>();
+        for (const d of deals.results || []) {
+          dealBySite.set(String(d.website_id), {
+            sellingPriceInr: Number(d.selling_price_inr || 0),
+            packageName: String(d.package_name || ''),
+          });
+        }
+      } catch {
+        // Optional migration 0061 table
+      }
+
+      const entBySite = new Map<string, number>();
+      try {
+        const ents = await env.DB.prepare(
+          `SELECT website_id, MAX(id) AS ent_id FROM tenant_lifetime_entitlements WHERE status = 'active' GROUP BY website_id`
+        ).all<Record<string, any>>();
+        for (const e of ents.results || []) {
+          entBySite.set(String(e.website_id), Number(e.ent_id));
+        }
+      } catch {
+        // Optional table
+      }
+
+      const sumsBySite = new Map<string, { verified: number; recorded: number; maxExpected: number }>();
+      for (const p of payments) {
+        const cur = sumsBySite.get(p.websiteId) || { verified: 0, recorded: 0, maxExpected: 0 };
+        if (p.status === 'verified') cur.verified += p.amountInr;
+        if (p.status === 'recorded') cur.recorded += p.amountInr;
+        if (p.expectedAmountInr > cur.maxExpected) cur.maxExpected = p.expectedAmountInr;
+        sumsBySite.set(p.websiteId, cur);
+      }
+
+      websites = (siteRows.results || []).map((s: Record<string, any>) => {
+        const wid = String(s.website_id);
+        const deal = dealBySite.get(wid);
+        const sums = sumsBySite.get(wid) || { verified: 0, recorded: 0, maxExpected: 0 };
+        const expected = deal?.sellingPriceInr || sums.maxExpected || 0;
+        const remaining = expected > 0 ? Math.max(0, expected - sums.verified) : 0;
+        return {
+          websiteId: wid,
+          ownerId: String(s.owner_id || ''),
+          customerEmail: String(s.owner_email || ''),
+          businessName: String(s.business_name || ''),
+          publicSlug: String(s.public_slug || ''),
+          siteStatus: String(s.site_status || 'unpublished'),
+          expectedAmountInr: expected,
+          verifiedPaidInr: sums.verified,
+          recordedPendingInr: sums.recorded,
+          remainingBalanceInr: remaining,
+          entitlementId: entBySite.get(wid) || null,
+          packageName: deal?.packageName || '',
+        };
+      });
+    } catch {
+      websites = [];
+    }
+
+    return jsonResponse({ ok: true, payments, websites });
   } catch (err) {
     console.error('Failed to load offline payments:', err);
     return errorJson('Unable to load offline payment records.', 500);
@@ -181,10 +269,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!Number.isInteger(expectedAmountInr) || expectedAmountInr < 0) return errorJson('expectedAmountInr must be a whole-rupee amount.', 400);
   if (!paymentKind) return errorJson('paymentKind must be "full" or "partial".', 400);
   if (planCode && !isAuthorizedWebsitePackageCode(planCode)) return errorJson('Invalid plan code.', 400);
-  if (paymentKind === 'full' && expectedAmountInr > 0 && amountInr < expectedAmountInr) {
-    return errorJson('A full payment cannot be less than the expected amount.', 400);
-  }
-
   try {
     // Server-side exact customer+website ownership resolution.
     const site = await env.DB.prepare(
@@ -195,6 +279,21 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const ownerId = String(site.owner_id);
     if (ownerIdInput && ownerIdInput !== ownerId) {
       return errorJson('Owner/customer does not match the selected website.', 409);
+    }
+
+    const priorVerifiedRow = await env.DB.prepare(
+      `SELECT COALESCE(SUM(amount_inr), 0) AS total_verified
+       FROM offline_payment_records
+       WHERE website_id = ? AND owner_id = ? AND status = 'verified'`
+    ).bind(websiteId, ownerId).first<{ total_verified: number }>();
+    const priorVerifiedInr = Number(priorVerifiedRow?.total_verified || 0);
+
+    if (paymentKind === 'full' && expectedAmountInr > 0 && priorVerifiedInr + amountInr < expectedAmountInr) {
+      const remainingNeeded = Math.max(0, expectedAmountInr - priorVerifiedInr);
+      return errorJson(
+        `A full/final settlement cannot leave an unpaid balance (verified prior ₹${priorVerifiedInr} + ₹${amountInr} < expected ₹${expectedAmountInr}; remaining balance ₹${remainingNeeded}). Use "Partial" for advance payments.`,
+        400
+      );
     }
 
     // Resolve customer email from owner identity for audit/display; never trust client as authority.

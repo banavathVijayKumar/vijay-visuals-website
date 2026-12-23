@@ -22,6 +22,11 @@ import { onRequestGet as customerDashboardGet } from '../functions/api/customer/
 import { onRequestGet as meGet } from '../functions/api/me.ts';
 import { onRequestPost as razorpayCreateOrderPost } from '../functions/api/razorpay/create-order.ts';
 import { onRequestPost as razorpayWebhookPost } from '../functions/api/webhooks/razorpay.ts';
+import {
+  onRequestGet as offlinePaymentsGet,
+  onRequestPost as offlinePaymentsPost,
+} from '../functions/api/platform-owner/offline-payments.ts';
+import { onRequestPatch as offlinePaymentIdPatch } from '../functions/api/platform-owner/offline-payments/[id].ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -664,6 +669,165 @@ async function runTests() {
       .prepare(`SELECT COUNT(*) AS cnt FROM vv_audit_log WHERE action LIKE 'RESELLER_%'`)
       .get() as any;
     assert.ok(Number(auditCnt.cnt) >= 6, 'Reseller actions must be recorded in vv_audit_log');
+
+    // 10. Shop-to-shop Cash advance + UPI remaining balance -> honest receipt -> entitlement activation -> publish
+    const shopSiteRes = await resellerStudioPost(
+      ctx(
+        authedRequest('/api/platform-owner/reseller-studio', ownerToken, 'POST', {
+          action: 'create_customer_website',
+          customerId: CUST_B_UUID,
+          businessName: 'Shop Sri Ganesh Sweets',
+          slug: 'shop-sri-ganesh-sweets',
+          templateId: 'bakery',
+          packageName: 'Business Website Package',
+          billingCycle: 'one_time',
+          basePackageInr: 7999,
+          discountInr: 0,
+          paymentMode: 'manual_external',
+          publishNow: false,
+          unlockImmediately: false,
+        })
+      ) as any
+    );
+    assert.equal(shopSiteRes.status, 201);
+    const shopSiteJson = (await shopSiteRes.json()) as any;
+    const shopWebId = String(shopSiteJson.websiteId);
+    const shopSlug = String(shopSiteJson.publicSlug);
+
+    // Unpaid customer cannot publish yet (402 PAYMENT_REQUIRED)
+    const unpaidPubRes = await publishSitePost(
+      ctx(
+        authedRequest('/api/sites/publish', custBToken, 'POST', {
+          slug: shopSlug,
+          businessName: 'Shop Sri Ganesh Sweets',
+          website: { name: 'Shop Sri Ganesh Sweets', templateId: 'bakery' },
+        })
+      ) as any
+    );
+    assert.equal(unpaidPubRes.status, 402, 'Unpaid shop website must not publish without payment or comp grant');
+
+    // Record ₹3,000 Cash partial advance
+    const advRes = await offlinePaymentsPost(
+      ctx(
+        authedRequest('/api/platform-owner/offline-payments', ownerToken, 'POST', {
+          websiteId: shopWebId,
+          customerEmail: CUST_B_EMAIL,
+          planCode: 'business-website',
+          planName: 'Business Website Package',
+          expectedAmountInr: 7999,
+          amountInr: 3000,
+          method: 'cash',
+          paymentDate: '2026-12-23',
+          referenceNumber: 'CASH-ADV-101',
+          paymentKind: 'partial',
+        })
+      ) as any
+    );
+    assert.equal(advRes.status, 201);
+    const advId = Number(((await advRes.json()) as any).payment.id);
+
+    // Verify advance -> status=verified, NO entitlement activated, remaining=₹4,999
+    const advVerifyRes = await offlinePaymentIdPatch(
+      ctx(
+        authedRequest(`/api/platform-owner/offline-payments/${advId}`, ownerToken, 'PATCH', {
+          action: 'verify',
+        }),
+        { id: String(advId) }
+      ) as any
+    );
+    assert.equal(advVerifyRes.status, 200);
+    const advVerifyJson = (await advVerifyRes.json()) as any;
+    assert.equal(advVerifyJson.partialAdvanceVerified, true);
+    assert.equal(advVerifyJson.entitlementId, null);
+    assert.equal(advVerifyJson.remainingBalanceInr, 4999);
+
+    // Attempt full settlement below remaining balance must fail 400
+    const underBalRes = await offlinePaymentsPost(
+      ctx(
+        authedRequest('/api/platform-owner/offline-payments', ownerToken, 'POST', {
+          websiteId: shopWebId,
+          planCode: 'business-website',
+          expectedAmountInr: 7999,
+          amountInr: 1000,
+          method: 'upi',
+          paymentDate: '2026-12-23',
+          referenceNumber: 'UPI-SHORT-1',
+          paymentKind: 'full',
+        })
+      ) as any
+    );
+    assert.equal(underBalRes.status, 400, 'Underpaid full settlement must be rejected');
+
+    // Record ₹4,999 UPI remaining balance & verify -> activates entitlement + settles deal + creates VV-OFF receipt
+    const balRes = await offlinePaymentsPost(
+      ctx(
+        authedRequest('/api/platform-owner/offline-payments', ownerToken, 'POST', {
+          websiteId: shopWebId,
+          customerEmail: CUST_B_EMAIL,
+          planCode: 'business-website',
+          planName: 'Business Website Package',
+          expectedAmountInr: 7999,
+          amountInr: 4999,
+          method: 'upi',
+          paymentDate: '2026-12-23',
+          referenceNumber: 'UPI-BAL-202',
+          paymentKind: 'full',
+        })
+      ) as any
+    );
+    assert.equal(balRes.status, 201);
+    const balId = Number(((await balRes.json()) as any).payment.id);
+
+    const balVerifyRes = await offlinePaymentIdPatch(
+      ctx(
+        authedRequest(`/api/platform-owner/offline-payments/${balId}`, ownerToken, 'PATCH', {
+          action: 'verify',
+        }),
+        { id: String(balId) }
+      ) as any
+    );
+    assert.equal(balVerifyRes.status, 200);
+    const balVerifyJson = (await balVerifyRes.json()) as any;
+    assert.ok(Number(balVerifyJson.entitlementId) > 0, 'Full verified settlement activates paid entitlement');
+    assert.equal(balVerifyJson.cumulativeVerifiedInr, 7999);
+    assert.equal(balVerifyJson.remainingBalanceInr, 0);
+    assert.equal(balVerifyJson.invoiceNumber, `VV-OFF-${balId}`);
+
+    // GET summary shows verifiedPaid=7999, remainingBalance=0
+    const offListRes = await offlinePaymentsGet(
+      ctx(authedRequest('/api/platform-owner/offline-payments', ownerToken)) as any
+    );
+    assert.equal(offListRes.status, 200);
+    const offListJson = (await offListRes.json()) as any;
+    const siteSummary = (offListJson.websites || []).find((w: any) => w.websiteId === shopWebId);
+    assert.equal(siteSummary?.verifiedPaidInr, 7999);
+    assert.equal(siteSummary?.remainingBalanceInr, 0);
+
+    // Zero fake Razorpay platform_payments rows were fabricated for offline cash/UPI sales
+    const fakeRzpCount = sqlite
+      .prepare(`SELECT COUNT(*) AS cnt FROM platform_payments WHERE website_id = ? OR razorpay_payment_id IN ('CASH-ADV-101', 'UPI-BAL-202')`)
+      .get(shopWebId) as any;
+    assert.equal(Number(fakeRzpCount.cnt), 0, 'Offline cash/UPI flow must never fabricate Razorpay platform_payments rows');
+
+    // Now Customer B can edit & publish their own paid website, while Customer A stays 403 isolated
+    const paidPubRes = await publishSitePost(
+      ctx(
+        authedRequest('/api/sites/publish', custBToken, 'POST', {
+          slug: shopSlug,
+          businessName: 'Shop Sri Ganesh Sweets',
+          website: { name: 'Shop Sri Ganesh Sweets', templateId: 'bakery', phone: '+91-9000011111' },
+        })
+      ) as any
+    );
+    assert.equal(paidPubRes.status, 200);
+
+    const custACrossEdit = await tenantPatch(
+      ctx(
+        authedRequest(`/api/tenants/${shopSlug}`, custAToken, 'PATCH', { tagline: 'Hacked' }),
+        { slug: shopSlug }
+      ) as any
+    );
+    assert.equal(custACrossEdit.status, 403, 'Customer A must be denied cross-tenant edit on Customer B site');
 
     console.log('ALL OWNER RESELLER & WHITE-LABEL SYSTEM TESTS PASSED!');
   } finally {
