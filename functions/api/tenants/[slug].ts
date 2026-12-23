@@ -412,6 +412,43 @@ export async function onRequestPatch(
     return jsonResponse({ error: 'Invalid JSON request payload.' }, 400);
   }
 
+  if (!auth.user.isOwner) {
+    try {
+      const dealGate = await env.DB!.prepare(
+        `SELECT deal_status, customer_edit_access, customer_publish_permission
+         FROM owner_reseller_deals WHERE website_id = ? LIMIT 1`
+      )
+        .bind(access.row.website_id)
+        .first<{ deal_status: string; customer_edit_access: number; customer_publish_permission: number }>();
+      if (dealGate) {
+        if (
+          dealGate.deal_status === 'suspended' ||
+          dealGate.deal_status === 'revoked' ||
+          !dealGate.customer_edit_access
+        ) {
+          return jsonResponse(
+            {
+              error: 'Editing access for this website has been suspended or revoked by Platform Owner.',
+              code: 'DEAL_ACCESS_SUSPENDED',
+            },
+            403
+          );
+        }
+        if (body.published === true && !dealGate.customer_publish_permission) {
+          return jsonResponse(
+            {
+              error: 'Website publishing permission is disabled by Platform Owner.',
+              code: 'PUBLISH_PERMISSION_DISABLED',
+            },
+            403
+          );
+        }
+      }
+    } catch {
+      // Optional migration 0061 table
+    }
+  }
+
   const current = { ...access.parsedWebsite };
   const nextName =
     typeof body.name === 'string' && body.name.trim()
@@ -554,7 +591,8 @@ export async function onRequestPatch(
     env,
     access.row.website_id,
     auth.user.id,
-    hasAdminAccess
+    hasAdminAccess,
+    Boolean(auth.user.isOwner)
   );
 
   // If client requests publishing an unpublished website, verify entitlement

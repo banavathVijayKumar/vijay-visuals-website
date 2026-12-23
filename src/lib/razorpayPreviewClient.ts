@@ -334,6 +334,7 @@ export async function createRazorpayCheckoutOrder(
     billingCycle?: 'monthly' | 'yearly';
     purpose?: RazorpayPurpose;
     websiteId?: string;
+    resellerDealId?: number;
     /** Optional customer customization JSON string, stored server-side with the payment record. */
     customization?: string;
     hostname?: string;
@@ -348,7 +349,7 @@ export async function createRazorpayCheckoutOrder(
   }
 
   // Deliberately contains no amount, price, GST or currency from the browser.
-  const body: Record<string, string> = {
+  const body: Record<string, string | number> = {
     planCode,
     billingCycle: input.billingCycle === 'yearly' ? 'yearly' : 'monthly',
     purpose: input.purpose || 'platform_subscription',
@@ -356,6 +357,9 @@ export async function createRazorpayCheckoutOrder(
   };
   const websiteId = String(input.websiteId || '').trim();
   if (websiteId) body.websiteId = websiteId;
+  if (typeof input.resellerDealId === 'number' && Number.isFinite(input.resellerDealId) && input.resellerDealId > 0) {
+    body.resellerDealId = Math.floor(input.resellerDealId);
+  }
 
   const order = await send<RazorpayServerOrder>('/api/razorpay/create-order', {
     method: 'POST',
@@ -374,6 +378,7 @@ export async function createRazorpayTestOrder(
     billingCycle?: 'monthly' | 'yearly';
     purpose?: RazorpayPurpose;
     websiteId?: string;
+    resellerDealId?: number;
     /** Optional customer customization JSON string, stored server-side with the payment record. */
     customization?: string;
   },
@@ -462,6 +467,7 @@ export interface PrepareRazorpayTestCheckoutOptions {
   billingCycle?: 'monthly' | 'yearly';
   purpose?: RazorpayPurpose;
   websiteId?: string;
+  resellerDealId?: number;
   prefill?: { name?: string; email?: string; contact?: string };
   /** Optional customer customization JSON string, stored server-side with the payment record. */
   customization?: string;
@@ -502,6 +508,7 @@ export async function prepareRazorpayCheckout(
           billingCycle: options.billingCycle,
           purpose: options.purpose,
           websiteId: options.websiteId,
+          resellerDealId: options.resellerDealId,
           customization: options.customization,
           hostname: options.hostname,
         },

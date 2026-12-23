@@ -207,12 +207,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     tenantId?: string | number;
     purpose?: string;
     proposalId?: string;
+    resellerDealId?: number;
     secureToken?: string;
     customization?: string;
   }>(context.request);
 
   const planCode = sanitizeText(body?.planCode || '', 40).toLowerCase();
   const proposalId = body?.proposalId ? Number(body.proposalId) : null;
+  const resellerDealId = body?.resellerDealId ? Number(body.resellerDealId) : null;
   const secureToken = typeof body?.secureToken === 'string' ? body.secureToken.trim() : '';
   const customization = typeof body?.customization === 'string' ? body.customization.trim() : '';
 
@@ -352,6 +354,150 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             gstAmountInr,
           },
           message: 'Verify the payment signature server-side. PAID status is set only by a verified Razorpay webhook.',
+        },
+        201
+      );
+    } catch (error) {
+      return razorpayCreateOrderErrorResponse(error, context);
+    }
+  }
+
+  // Owner-priced customer reseller deal checkout: amount comes strictly from D1 owner_reseller_deals
+  if (resellerDealId && Number.isInteger(resellerDealId) && resellerDealId > 0) {
+    const deal = await context.env.DB.prepare(
+      `SELECT * FROM owner_reseller_deals WHERE id = ? LIMIT 1`
+    )
+      .bind(resellerDealId)
+      .first<Record<string, any>>();
+
+    if (!deal) {
+      return errorJson('Reseller deal not found.', 404);
+    }
+    const ownsDeal =
+      deal.customer_user_id === auth.user.id ||
+      deal.customer_user_id === auth.user.authSubject ||
+      (deal.customer_email && String(deal.customer_email).toLowerCase() === (auth.user.email || '').toLowerCase());
+    if (!ownsDeal && !auth.user.isOwner) {
+      return errorJson('Forbidden: you cannot pay for another customer deal.', 403);
+    }
+    if (deal.deal_status === 'revoked' || deal.deal_status === 'suspended') {
+      return errorJson('This website deal is suspended or revoked.', 409);
+    }
+    if (deal.payment_mode !== 'razorpay') {
+      return errorJson('Online Razorpay payment is not enabled for this package.', 400);
+    }
+    if (deal.payment_status === 'paid') {
+      return errorJson('This website package has already been paid.', 409);
+    }
+
+    const baseAmountInr = Math.round(Number(deal.selling_price_inr || 0));
+    if (!Number.isFinite(baseAmountInr) || baseAmountInr <= 0) {
+      return errorJson('Reseller deal selling price must be greater than ₹0 for Razorpay checkout.', 400);
+    }
+
+    const gstConfig = await getPlatformGstConfig(context.env);
+    const gstPercent = resolveEffectiveGstPercent(
+      gstConfig.registrationStatus,
+      gstConfig.taxRatePercent ?? 18
+    );
+    const gstAmountInr = Math.round((baseAmountInr * gstPercent) / 100);
+    const totalAmountInr = baseAmountInr + gstAmountInr;
+    const effectiveCycle =
+      deal.billing_cycle === 'monthly' || deal.billing_cycle === 'yearly'
+        ? String(deal.billing_cycle)
+        : 'one_time';
+    const planCodeFinal = 'business-website';
+    const planNameFinal = sanitizeText(String(deal.package_name || 'Custom Website Package'), 120);
+    const receipt = `rzp_res_${Date.now().toString(36)}_${randomHex(3)}`.slice(0, 40);
+    const notes = {
+      gateway: `razorpay_${status.mode}`,
+      plan_code: planCodeFinal,
+      plan_name: planNameFinal,
+      user_id: auth.user.id,
+      website_id: String(deal.website_id || ''),
+      purpose: 'website_purchase',
+      reseller_deal_id: String(deal.id),
+      deal_number: String(deal.deal_number || ''),
+      base_amount_inr: String(baseAmountInr),
+      discount_inr: String(Number(deal.discount_inr || 0)),
+      gst_percent: String(gstPercent),
+      gst_amount_inr: String(gstAmountInr),
+    };
+
+    try {
+      const order = await createRazorpayOrder(context.env, {
+        amountInr: totalAmountInr,
+        currency: 'INR',
+        receipt,
+        notes,
+      });
+      if (!order.id) {
+        return errorJson('Razorpay did not return an order id.', 502);
+      }
+
+      await context.env.DB.prepare(
+        `INSERT INTO platform_payments (
+          website_id, owner_id, purpose, plan_code, plan_name, billing_cycle,
+          base_amount_inr, setup_fee_inr, gst_amount_inr, amount_inr, currency,
+          razorpay_mode, razorpay_order_id, signature_verified, status,
+          subscription_id, notes_json, created_at, updated_at
+        ) VALUES (
+          ?, ?, 'website_purchase', ?, ?, ?,
+          ?, 0, ?, ?, 'INR',
+          ?, ?, 0, 'created',
+          NULL, ?, datetime('now'), datetime('now')
+        )`
+      )
+        .bind(
+          deal.website_id,
+          auth.user.id,
+          planCodeFinal,
+          planNameFinal,
+          effectiveCycle,
+          baseAmountInr,
+          gstAmountInr,
+          totalAmountInr,
+          status.mode,
+          order.id,
+          JSON.stringify(notes)
+        )
+        .run();
+
+      await context.env.DB.prepare(
+        `UPDATE owner_reseller_deals
+         SET razorpay_order_id = ?, payment_status = 'order_created', updated_at = datetime('now')
+         WHERE id = ? AND payment_status <> 'paid'`
+      )
+        .bind(order.id, deal.id)
+        .run();
+
+      return json(
+        {
+          status: 'created',
+          gateway: 'razorpay',
+          mode: status.mode,
+          keyIdPrefix: status.keyIdPrefix,
+          checkoutKeyId: getRazorpayCheckoutKeyId(context.env),
+          order: {
+            id: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            receipt: order.receipt,
+            status: order.status,
+          },
+          amountInr: totalAmountInr,
+          resellerDealId: Number(deal.id),
+          dealNumber: deal.deal_number,
+          invoiceBreakdown: {
+            planCode: planCodeFinal,
+            planName: planNameFinal,
+            billingCycle: effectiveCycle,
+            baseAmountInr,
+            setupFeeInr: 0,
+            gstPercent,
+            gstAmountInr,
+          },
+          message: 'Verify payment signature server-side. Genuine invoice and PAID status activate after verified Razorpay webhook.',
         },
         201
       );

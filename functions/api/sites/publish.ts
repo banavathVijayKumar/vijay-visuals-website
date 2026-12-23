@@ -56,6 +56,34 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: C
     const approvalBlocked = await customerApprovalBlockedResponse(env, websiteId);
     if (approvalBlocked) return approvalBlocked;
 
+    if (!user.isOwner) {
+      try {
+        const dealGate = await env.DB!.prepare(
+          `SELECT deal_status, customer_edit_access, customer_publish_permission
+           FROM owner_reseller_deals WHERE website_id = ? LIMIT 1`
+        )
+          .bind(websiteId)
+          .first<{ deal_status: string; customer_edit_access: number; customer_publish_permission: number }>();
+        if (
+          dealGate &&
+          (dealGate.deal_status === 'suspended' ||
+            dealGate.deal_status === 'revoked' ||
+            !dealGate.customer_edit_access ||
+            !dealGate.customer_publish_permission)
+        ) {
+          return jsonResponse(
+            {
+              error: 'Publishing for this website is disabled or suspended by Platform Owner.',
+              code: 'PUBLISH_PERMISSION_DISABLED',
+            },
+            403
+          );
+        }
+      } catch {
+        // Optional migration 0061 table
+      }
+    }
+
     // Authorization comes from the persisted plan identity, never a bare
     // client-supplied freeStart boolean.
     const isFreeStartRequested =

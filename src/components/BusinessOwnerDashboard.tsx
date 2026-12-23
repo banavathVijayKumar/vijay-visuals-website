@@ -48,6 +48,7 @@ import { OwnerTemplateDemos } from './OwnerTemplateDemos';
 import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 import { SpecialCustomersPanel } from './SpecialCustomersPanel';
 import { OwnerAccessControlPanel } from './OwnerAccessControlPanel';
+import { OwnerResellerStudioPanel } from './OwnerResellerStudioPanel';
 import { AdminSaasPrices } from './AdminSaasPrices';
 import { AdminSaasSubscriptions } from './AdminSaasSubscriptions';
 
@@ -218,12 +219,14 @@ type ModuleKey =
   | 'template_demos'
   | 'saas_subscriptions'
   | 'saas_prices'
+  | 'reseller_studio'
   | 'access_control'
   | 'special_customers'
   | 'registration_metrics';
 
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
+  { key: 'reseller_studio', label: 'Reseller Studio & Website Builder', icon: Globe2 },
   { key: 'access_control', label: 'Access Control Center', icon: ShieldCheck },
   { key: 'finance', label: 'Financial Management', icon: WalletCards },
   { key: 'reseller_earnings', label: 'Domain & Hosting Earnings', icon: Globe2 },
@@ -360,13 +363,15 @@ function RevenueSeries({ title, rows }: { title: string; rows: RevenueChartPoint
 interface BusinessOwnerDashboardProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
   onGoDashboards: () => void;
-  onNavigate?: (view: string) => void;
+  onNavigate?: (view: string, tenantId?: number) => void;
+  onOpenStorefront?: (slug: string) => void;
 }
 
 export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
   onNotify,
   onGoDashboards,
   onNavigate,
+  onOpenStorefront,
 }) => {
   const { isPlatformOwner, loading, openAuthModal } = useAuth();
   const hasAccess = !loading && canAccessBusinessOwnerDashboard(isPlatformOwner);
@@ -1191,6 +1196,14 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 </div>
               </Panel>
             </div>
+          ) : null}
+
+          {module === 'reseller_studio' ? (
+            <OwnerResellerStudioPanel
+              onNotify={onNotify}
+              onOpenBuilder={(tenantRowId) => onNavigate?.('builder', tenantRowId)}
+              onOpenStorefront={(slug) => onOpenStorefront?.(slug)}
+            />
           ) : null}
 
           {module === 'access_control' ? (

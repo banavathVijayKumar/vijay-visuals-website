@@ -706,8 +706,14 @@ function PlatformShell() {
             <CustomerDashboard
               lang={lang}
               onOpenStorefront={(slug) => navigateTo('storefront', slug)}
-              onOpenEditor={() => navigateTo('builder')}
-              onOpenBuilder={() => navigateTo('builder')}
+              onOpenEditor={(tenant) => {
+                setBuilderTenantId(tenant?.id ? Number(tenant.id) : null);
+                navigateTo('builder');
+              }}
+              onOpenBuilder={(tenantId) => {
+                setBuilderTenantId(tenantId ? Number(tenantId) : null);
+                navigateTo('builder');
+              }}
               onUpgrade={() => navigateTo('packages')}
             />
           </ErrorBoundary>
@@ -895,10 +901,13 @@ function PlatformShell() {
               lang={lang}
               onOpenStorefront={(slug) => navigateTo('storefront', slug)}
               onOpenEditor={(tenant) => {
-                setBuilderTenantId(null);
+                setBuilderTenantId(tenant?.id ? Number(tenant.id) : null);
                 navigateTo('builder');
               }}
-              onOpenBuilder={() => navigateTo('builder')}
+              onOpenBuilder={(tenantId) => {
+                setBuilderTenantId(tenantId ? Number(tenantId) : null);
+                navigateTo('builder');
+              }}
               onUpgrade={() => navigateTo('packages')}
             />
           </ErrorBoundary>
@@ -915,7 +924,13 @@ function PlatformShell() {
             <BusinessOwnerDashboard
               onNotify={showToast}
               onGoDashboards={() => navigateTo('dashboards')}
-              onNavigate={(view) => navigateTo(view as AppView)}
+              onNavigate={(view, tenantId) => {
+                if (view === 'builder') {
+                  setBuilderTenantId(tenantId ? Number(tenantId) : null);
+                }
+                navigateTo(view as AppView);
+              }}
+              onOpenStorefront={(slug) => navigateTo('storefront', slug)}
             />
           </ErrorBoundary>
         )}

@@ -146,7 +146,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     env,
     '',
     auth.user.id,
-    hasAdminAccess
+    hasAdminAccess,
+    Boolean(auth.user.isOwner)
   );
 
   const planTier = hasAdminAccess

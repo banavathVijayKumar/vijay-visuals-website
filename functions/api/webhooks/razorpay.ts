@@ -466,6 +466,75 @@ return json({
         }
       }
       }
+
+      // If this verified payment settles an Owner reseller deal, mark it PAID and
+      // issue exactly one genuine D1 invoice tied to this verified transaction.
+      try {
+        const parsedNotes = ledger.notes_json ? JSON.parse(String(ledger.notes_json)) : {};
+        const dealId = Number(parsedNotes?.reseller_deal_id || 0);
+        if (dealId > 0) {
+          const dealRow = await context.env.DB.prepare(
+            `SELECT * FROM owner_reseller_deals WHERE id = ? LIMIT 1`
+          )
+            .bind(dealId)
+            .first<Record<string, any>>();
+          if (dealRow) {
+            await context.env.DB.prepare(
+              `UPDATE owner_reseller_deals
+               SET payment_status = 'paid', razorpay_order_id = ?, razorpay_payment_id = ?,
+                   platform_payment_id = ?, deal_status = 'active', updated_at = datetime('now')
+               WHERE id = ?`
+            )
+              .bind(orderId, paymentId, ledger.id, dealId)
+              .run();
+
+            const invNum = `VV-INV-${Date.now().toString(36).toUpperCase()}-${ledger.id}`;
+            await context.env.DB.prepare(
+              `INSERT OR IGNORE INTO owner_reseller_invoices (
+                invoice_number, deal_id, website_id, customer_user_id, customer_email,
+                platform_payment_id, razorpay_order_id, razorpay_payment_id,
+                subtotal_inr, discount_inr, gst_percent, gst_amount_inr, total_inr,
+                line_items_json, payment_method, status, issued_at, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'razorpay', 'issued', datetime('now'), datetime('now'))`
+            )
+              .bind(
+                invNum,
+                dealId,
+                String(dealRow.website_id || ledger.website_id || ''),
+                String(dealRow.customer_user_id || ledger.owner_id || ''),
+                String(dealRow.customer_email || ''),
+                ledger.id,
+                orderId,
+                paymentId,
+                Number(dealRow.selling_price_inr || 0) + Number(dealRow.discount_inr || 0),
+                Number(dealRow.discount_inr || 0),
+                Number(parsedNotes?.gst_percent || 0),
+                Number(ledger.gst_amount_inr || 0),
+                Number(ledger.amount_inr || 0),
+                JSON.stringify([
+                  { label: 'Base Package', amountInr: Number(dealRow.base_package_inr || 0) },
+                  { label: 'Design', amountInr: Number(dealRow.design_charge_inr || 0) },
+                  { label: 'Development', amountInr: Number(dealRow.development_charge_inr || 0) },
+                  { label: 'Domain', amountInr: Number(dealRow.domain_charge_inr || 0) },
+                  { label: 'Hosting', amountInr: Number(dealRow.hosting_charge_inr || 0) },
+                  { label: 'Maintenance', amountInr: Number(dealRow.maintenance_charge_inr || 0) },
+                ])
+              )
+              .run();
+
+            await writeAuditLog(context.env, {
+              actorId: ledger.owner_id || 'system',
+              actorRole: 'system',
+              action: 'RESELLER_DEAL_PAID_INVOICE_ISSUED',
+              targetType: 'owner_reseller_deals',
+              targetId: String(dealId),
+              details: { orderId, paymentId, platformPaymentId: ledger.id, amountInr: Number(ledger.amount_inr || 0) },
+            });
+          }
+        }
+      } catch {
+        // Non-fatal if migration 0061 not applied in isolated unit fixture
+      }
     }
   } else if (eventType === 'payment.failed' && orderId && ledger) {
     await context.env.DB.prepare(

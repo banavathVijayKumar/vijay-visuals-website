@@ -48,6 +48,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../hooks/useAuth';
 import { PackageLimitEngine } from './PackageLimitEngine';
+import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 import { TenantRecord } from '../../types/platform';
 
 export const PACKAGE_TIER_ORDER: Record<string, number> = {
@@ -267,6 +268,7 @@ interface DashboardStats {
 }
 
 interface WebsiteData {
+  id?: number;
   websiteId: string;
   publicSlug: string;
   businessName: string;
@@ -287,6 +289,8 @@ interface WebsiteData {
   orderCount: number;
   totalRevenue: number;
   lastOrderAt: string | null;
+  canEdit?: boolean;
+  canPublish?: boolean;
   domains: Array<{
     id: number;
     domain: string;
@@ -297,6 +301,31 @@ interface WebsiteData {
     expiryDate: string | null;
     renewalDate: string | null;
   }>;
+  hostingGrants?: Array<Record<string, any>>;
+  resaleDeal?: {
+    id: number;
+    dealNumber: string;
+    packageName: string;
+    billingCycle: string;
+    basePackageInr: number;
+    designChargeInr: number;
+    developmentChargeInr: number;
+    domainChargeInr: number;
+    hostingChargeInr: number;
+    maintenanceChargeInr: number;
+    addons: Array<{ name: string; amountInr: number }>;
+    discountInr: number;
+    sellingPriceInr: number;
+    paymentMode: string;
+    paymentStatus: string;
+    autoRenew: boolean;
+    renewalDate: string | null;
+    expiryDate: string | null;
+    customerEditAccess: boolean;
+    customerPublishPermission: boolean;
+    dealStatus: string;
+  } | null;
+  invoices?: Array<Record<string, any>>;
 }
 
 export const tierLabel = (code: string): { en: string; te: string } => {
@@ -1086,6 +1115,44 @@ function DomainsSection({
           </div>
         </div>
       )}
+
+      {/* Hosting Status Visibility */}
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6 space-y-3">
+        <h3 className="text-base font-semibold text-[#E8E8ED]">
+          {t('Hosting Allocation & Server Status', 'హోస్టింగ్ కేటాయింపు & సర్వర్ స్థితి')}
+        </h3>
+        {websites.every((w) => !w.hostingGrants || w.hostingGrants.length === 0) ? (
+          <p className="text-xs text-[#8E8EA2]">
+            {t('No dedicated hosting allocation recorded yet.', 'ఇంకా ప్రత్యేక హోస్టింగ్ కేటాయింపు లేదు.')}
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {websites.flatMap((w) =>
+              (w.hostingGrants || []).map((hg: any) => (
+                <div
+                  key={`${w.websiteId}-hg-${hg.id}`}
+                  className="rounded-lg border border-[#1E1E2C] bg-[#09090F] p-3.5 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                >
+                  <div>
+                    <div className="font-semibold text-white">
+                      {hg.plan_name || hg.hosting_plan_code} · <span className="text-[#D4AF37]">{w.businessName}</span>
+                    </div>
+                    <div className="text-[#9E9EB2] mt-0.5">
+                      Storage: {hg.storage_limit_gb} GB · Bandwidth: {hg.bandwidth_limit_gb} GB · Backups:{' '}
+                      {hg.backup_enabled ? 'Enabled' : 'Disabled'} · Expiry: {hg.expiry_date || 'N/A'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full border border-[#2A2A3B] px-2.5 py-0.5 text-[10px] uppercase text-[#E8E8ED]">
+                      {hg.status} ({hg.provider_confirmed ? 'Confirmed' : 'Pending Provider'})
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -1343,6 +1410,70 @@ function BillingSection({
         )}
       </div>
 
+      {/* Reseller Packages & Genuine Invoices */}
+      {websites.some((w) => w.resaleDeal) && (
+        <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6 space-y-4">
+          <h3 className="text-lg font-semibold text-[#E8E8ED]">
+            {t('Your Website Package & Genuine Invoices', 'మీ వెబ్‌సైట్ ప్యాకేజీ & ఇన్వాయిస్‌లు')}
+          </h3>
+          {websites
+            .filter((w) => w.resaleDeal)
+            .map((w) => {
+              const deal = w.resaleDeal!;
+              return (
+                <div key={`deal-${w.websiteId}`} className="rounded-xl border border-[#1E1E2B] bg-[#09090F] p-4 space-y-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-white text-sm">{deal.packageName}</div>
+                      <div className="text-[#8E8EA2]">
+                        {w.businessName} · {deal.dealNumber} · Cycle: {deal.billingCycle} · Renewal: {deal.renewalDate || deal.expiryDate || 'N/A'}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-lg font-bold text-[#ECC86A]">
+                        {deal.paymentMode === 'complimentary'
+                          ? t('Complimentary (₹0)', 'ఉచితం (₹0)')
+                          : `₹${deal.sellingPriceInr.toLocaleString('en-IN')}`}
+                      </div>
+                      <div className="text-[10px] uppercase text-[#9E9EB2]">
+                        Status: {deal.paymentStatus} {deal.autoRenew ? '· Auto-renew ON (consented)' : '· No silent auto-renew'}
+                      </div>
+                    </div>
+                  </div>
+                  {deal.paymentMode === 'razorpay' &&
+                    deal.paymentStatus !== 'paid' &&
+                    deal.sellingPriceInr > 0 &&
+                    deal.dealStatus === 'active' && (
+                      <div className="pt-2 border-t border-[#1A1A26]">
+                        <RazorpayTestCheckout
+                          planCode="website-reseller"
+                          itemName={`${deal.packageName} — ${w.businessName}`}
+                          billingCycle={deal.billingCycle === 'yearly' ? 'yearly' : 'monthly'}
+                          purpose="website_purchase"
+                          websiteId={w.websiteId}
+                          resellerDealId={deal.id}
+                        />
+                      </div>
+                    )}
+                  {(w.invoices || []).length > 0 && (
+                    <div className="border-t border-[#1A1A26] pt-2.5 space-y-1.5">
+                      <p className="text-[11px] font-semibold text-[#9E9EB2]">Issued Invoices</p>
+                      {(w.invoices || []).map((inv: any) => (
+                        <div key={inv.id} className="flex items-center justify-between rounded bg-[#111119] px-3 py-1.5">
+                          <span className="font-mono text-white">{inv.invoice_number}</span>
+                          <span className="text-emerald-300 font-semibold">
+                            ₹{Number(inv.total_inr || 0).toLocaleString('en-IN')} ({inv.payment_method})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+        </div>
+      )}
+
       <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-6">
         <h3 className="text-lg font-semibold text-[#E8E8ED] mb-4">{t('Upgrade Options', 'అప్‌గ్రేడ్ ഓప్షన్లు')}</h3>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -1567,9 +1698,10 @@ function WebsitesList({
                       </button>
                     )}
                     <button
+                      disabled={w.canEdit === false}
                       onClick={() => {
                         const tenant: TenantRecord = {
-                          id: 0,
+                          id: Number(w.id || 0),
                           websiteId: w.websiteId,
                           ownerUserId: null,
                           name: w.businessName,
@@ -1615,8 +1747,9 @@ function WebsitesList({
                       <Layout className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => onOpenBuilder?.()}
-                      className="p-2 rounded hover:bg-[#1A1A24] text-[#3B82F6] hover:text-[#60A5FA] transition-colors"
+                      onClick={() => onOpenBuilder?.(w.id)}
+                      disabled={w.canEdit === false}
+                      className="p-2 rounded hover:bg-[#1A1A24] text-[#3B82F6] hover:text-[#60A5FA] transition-colors disabled:opacity-40"
                       title={t('Full Builder', 'పూర్తి బಿಲ్డర్')}
                     >
                       <Monitor className="w-4 h-4" />

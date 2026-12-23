@@ -38,6 +38,8 @@ interface RazorpayTestCheckoutProps {
   purpose?: RazorpayPurpose;
   /** Existing website this purchase activates, when applicable. */
   websiteId?: string;
+  /** Optional owner reseller deal ID for custom-priced customer deals. */
+  resellerDealId?: number;
   prefill?: { name?: string; email?: string; contact?: string };
   /** Optional customer customization JSON string, stored server-side with the payment record. */
   customization?: string;
@@ -58,6 +60,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   billingCycle = 'monthly',
   purpose = 'platform_subscription',
   websiteId,
+  resellerDealId,
   prefill,
   customization,
   disabled = false,
@@ -124,7 +127,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     return () => {
       active = false;
     };
-  }, [disabled, disabledReason, hostEnv, planCode, websiteId, authLoading, isAuthenticated]);
+  }, [disabled, disabledReason, hostEnv, planCode, websiteId, resellerDealId, authLoading, isAuthenticated]);
 
   const handlePrepare = async () => {
     // Defense in depth: signed-out or disabled visitors never create server orders.
@@ -142,6 +145,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
         billingCycle,
         purpose,
         websiteId,
+        resellerDealId,
         prefill,
         customization,
         onDismiss: () => {

@@ -30,27 +30,32 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const rl = await checkRateLimit(env, `customer_api_dashboard:${getClientIp(request)}`, 30, 60);
   if (!rl.allowed) return rateLimitResponse(rl, 'Dashboard request rate limit exceeded. Please slow down.');
 
-  // Fetch all websites owned by this user
+  // Fetch all websites owned by or delegated (active tenant_memberships) to this user
   let websitesRes: { results: any[]; meta?: any };
   try {
-    websitesRes = await env.DB.prepare(
-      `SELECT website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
-       FROM customer_website_publications
-       WHERE owner_id = ? OR owner_id = ?
-       ORDER BY updated_at DESC`
-    )
-      .bind(userId, authSub)
-      .all<{
-        website_id: string;
-        owner_id: string;
-        public_slug: string;
-        business_name: string;
-        website_json: string;
-        status: string;
-        published_at: string | null;
-        created_at: string;
-        updated_at: string;
-      }>();
+    try {
+      websitesRes = await env.DB.prepare(
+        `SELECT rowid AS tenant_row_id, website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
+         FROM customer_website_publications
+         WHERE owner_id = ? OR owner_id = ?
+            OR website_id IN (
+              SELECT website_id FROM tenant_memberships
+              WHERE (user_id = ? OR user_id = ? OR LOWER(email) = LOWER(?)) AND status = 'active'
+            )
+         ORDER BY updated_at DESC`
+      )
+        .bind(userId, authSub, userId, authSub, auth.user.email || '')
+        .all<Record<string, any>>();
+    } catch {
+      websitesRes = await env.DB.prepare(
+        `SELECT rowid AS tenant_row_id, website_id, owner_id, public_slug, business_name, website_json, status, published_at, created_at, updated_at
+         FROM customer_website_publications
+         WHERE owner_id = ? OR owner_id = ?
+         ORDER BY updated_at DESC`
+      )
+        .bind(userId, authSub)
+        .all<Record<string, any>>();
+    }
   } catch {
     websitesRes = { results: [], meta: {} };
   }
@@ -61,6 +66,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       parsed = row.website_json ? JSON.parse(row.website_json) : {};
     } catch {}
     return {
+      id: Number(row.tenant_row_id || 0),
       websiteId: row.website_id,
       publicSlug: row.public_slug,
       businessName: row.business_name,
@@ -134,13 +140,83 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       }));
     } catch {}
 
+    // Load hosting grants (no provider credentials exposed)
+    let hostingGrants: any[] = [];
+    try {
+      const hr = await env.DB.prepare(
+        `SELECT hg.id, hg.hosting_plan_code, hg.domain_name, hg.grant_mode, hg.status, hg.provider_confirmed,
+                hg.storage_limit_gb, hg.bandwidth_limit_gb, hg.backup_enabled, hg.auto_renew, hg.expiry_date,
+                COALESCE(hc.name, hg.hosting_plan_code) AS plan_name
+         FROM owner_hosting_grants hg
+         LEFT JOIN hosting_plans_catalog hc ON hc.plan_code = hg.hosting_plan_code
+         WHERE hg.website_id = ? ORDER BY hg.created_at DESC`
+      ).bind(w.websiteId).all();
+      hostingGrants = hr.results || [];
+    } catch {}
+
+    // Load customer-safe resale package / pricing & invoices (NEVER expose Owner cost/margin!)
+    let resaleDeal: Record<string, any> | null = null;
+    try {
+      const dealRow = await env.DB.prepare(
+        `SELECT id, deal_number, package_name, billing_cycle, base_package_inr, design_charge_inr,
+                development_charge_inr, domain_charge_inr, hosting_charge_inr, maintenance_charge_inr,
+                addons_json, addons_total_inr, discount_inr, selling_price_inr, payment_mode, payment_status,
+                auto_renew, renewal_date, expiry_date, customer_edit_access, customer_publish_permission, deal_status
+         FROM owner_reseller_deals WHERE website_id = ? LIMIT 1`
+      ).bind(w.websiteId).first<Record<string, any>>();
+      if (dealRow) {
+        let parsedAddons: unknown[] = [];
+        try {
+          parsedAddons = dealRow.addons_json ? JSON.parse(String(dealRow.addons_json)) : [];
+        } catch {}
+        resaleDeal = {
+          id: Number(dealRow.id),
+          dealNumber: String(dealRow.deal_number),
+          packageName: String(dealRow.package_name),
+          billingCycle: String(dealRow.billing_cycle),
+          basePackageInr: Number(dealRow.base_package_inr || 0),
+          designChargeInr: Number(dealRow.design_charge_inr || 0),
+          developmentChargeInr: Number(dealRow.development_charge_inr || 0),
+          domainChargeInr: Number(dealRow.domain_charge_inr || 0),
+          hostingChargeInr: Number(dealRow.hosting_charge_inr || 0),
+          maintenanceChargeInr: Number(dealRow.maintenance_charge_inr || 0),
+          addons: parsedAddons,
+          discountInr: Number(dealRow.discount_inr || 0),
+          sellingPriceInr: Number(dealRow.selling_price_inr || 0),
+          paymentMode: String(dealRow.payment_mode),
+          paymentStatus: String(dealRow.payment_status),
+          autoRenew: Boolean(dealRow.auto_renew),
+          renewalDate: dealRow.renewal_date || null,
+          expiryDate: dealRow.expiry_date || null,
+          customerEditAccess: Boolean(dealRow.customer_edit_access),
+          customerPublishPermission: Boolean(dealRow.customer_publish_permission),
+          dealStatus: String(dealRow.deal_status),
+        };
+      }
+    } catch {}
+
+    let invoices: any[] = [];
+    try {
+      const invRes = await env.DB.prepare(
+        `SELECT id, invoice_number, subtotal_inr, discount_inr, gst_percent, gst_amount_inr, total_inr,
+                payment_method, razorpay_payment_id, external_receipt_ref, status, issued_at
+         FROM owner_reseller_invoices WHERE website_id = ? ORDER BY issued_at DESC LIMIT 25`
+      ).bind(w.websiteId).all();
+      invoices = invRes.results || [];
+    } catch {}
+
     dashboardWebsites.push({
       ...w,
+      canEdit: auth.user.isOwner || !resaleDeal || (resaleDeal.dealStatus === 'active' && resaleDeal.customerEditAccess),
+      canPublish: auth.user.isOwner || !resaleDeal || (resaleDeal.dealStatus === 'active' && resaleDeal.customerPublishPermission),
       productCount,
       orderCount,
       totalRevenue,
       lastOrderAt,
       domains,
+      hostingGrants,
+      resaleDeal,
+      invoices,
     });
   }
 
