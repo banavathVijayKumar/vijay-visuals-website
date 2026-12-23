@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { initSupabaseClient, authService, UserProfile, UserRole } from '../../lib/supabase';
 import {
   PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS,
-  completePasswordRecovery,
-  completePasswordReset,
+  buildCleanRecoveryReturnUrl,
+  clearPendingPasswordRecovery,
+  extractRecoveryUrlState,
   loadPasswordResetHourlyBlock,
   loadPasswordResetRequestTimestamp,
   remainingPasswordResetHourlyBlockSeconds,
@@ -11,9 +12,9 @@ import {
   requestPasswordReset,
   savePasswordResetHourlyBlock,
   savePasswordResetRequestTimestamp,
+  submitPasswordReset,
   verifyResetOtp,
   type PasswordRecoveryClient,
-  type VerifyResetOtpResult,
 } from '../../lib/authRecovery';
 import { X, Lock, Mail, User, Phone, KeyRound, CheckCircle2, ShieldCheck, ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-react';
 import { VijayVisualsLogo } from '../VijayVisualsLogo';
@@ -31,6 +32,8 @@ interface AuthModalProps {
   onSuccess: (user: UserProfile) => void;
   defaultRole?: UserRole;
   initialMode?: AuthModalMode;
+  recoveryError?: string | null;
+  onClearRecoveryError?: () => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -39,6 +42,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   defaultRole = 'customer',
   initialMode = 'signin',
+  recoveryError = null,
+  onClearRecoveryError,
 }) => {
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
   const [email, setEmail] = useState('');
@@ -68,6 +73,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [resetOtpDigits, setResetOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [resetOtpCooldown, setResetOtpCooldown] = useState<number>(0);
   const [resetToken, setResetToken] = useState<string | null>(null);
+  const [recoveryLinkInvalid, setRecoveryLinkInvalid] = useState<boolean>(false);
   const resetOtpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   // Business Owner dual-OTP registration state
@@ -78,8 +84,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setMode(initialMode);
-    setError(null);
+    setError(initialMode === 'reset_password' && recoveryError ? recoveryError : null);
     setInfo(null);
+    setRecoveryLinkInvalid(Boolean(initialMode === 'reset_password' && recoveryError));
     setOtpDigits(['', '', '', '', '', '']);
     setOtpCooldown(0);
     setSmsOtpCooldown(0);
@@ -98,6 +105,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setHourlyBlockUntil(restoredBlockUntil);
     setHourlyRemainingSeconds(remainingPasswordResetHourlyBlockSeconds(restoredBlockUntil));
   }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    if (!isOpen || mode !== 'reset_password' || !recoveryError) return;
+    setError(recoveryError);
+    setRecoveryLinkInvalid(true);
+  }, [isOpen, mode, recoveryError]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -173,6 +186,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setMode(next);
     setError(null);
     setInfo(null);
+    if (next !== 'reset_password') {
+      setRecoveryLinkInvalid(false);
+      onClearRecoveryError?.();
+    }
   };
 
   const handleOtpDigitChange = (index: number, value: string) => {
@@ -411,62 +428,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
 
-      // 3. Complete Password Reset
+      // 3. Complete Password Reset — supports both OTP resetToken and Supabase recovery session
       if (mode === 'reset_password') {
         const hasResetToken = Boolean(resetToken);
-        const recoveryHashPresent =
-          typeof window !== 'undefined' && window.location.hash.includes('type=recovery');
-
-        // Path B: OTP-based reset — server-side reset-complete endpoint validates
-        // the resetToken, looks up the user via Supabase Admin API, and updates
-        // the password. No Supabase recovery session is required.
-        if (hasResetToken) {
-          const result = await completePasswordReset(
-            email,
-            resetToken,
-            password,
-            confirmPassword
-          );
-          if (!result.ok) {
-            setError(result.message);
-            return;
+        const client = hasResetToken ? null : await initSupabaseClient();
+        const result = await submitPasswordReset({
+          email,
+          resetToken,
+          client: client as unknown as PasswordRecoveryClient | null,
+          password,
+          confirmPassword,
+        });
+        if (!result.ok) {
+          if (
+            result.code === 'INVALID_RECOVERY_SESSION' ||
+            result.code === 'INVALID_RESET_TOKEN' ||
+            result.code === 'NO_CLIENT'
+          ) {
+            setRecoveryLinkInvalid(true);
+            clearPendingPasswordRecovery();
           }
-
-          setPassword('');
-          setConfirmPassword('');
-          setResetToken(null);
-
-          setInfo(result.message);
-          setMode('signin');
+          setError(result.message);
           return;
         }
 
-        // Path A: Supabase email-link recovery — the browser carries a recovery
-        // session established from the #type=recovery hash. completePasswordRecovery
-        // verifies the session via getSession() before calling updateUser({ password }).
-        if (recoveryHashPresent) {
-          const client = await initSupabaseClient();
-          const result = await completePasswordRecovery(
-            client,
-            password,
-            confirmPassword
-          );
-          if (!result.ok) {
-            setError(result.message);
-            return;
+        clearPendingPasswordRecovery();
+        onClearRecoveryError?.();
+        setRecoveryLinkInvalid(false);
+        setPassword('');
+        setConfirmPassword('');
+        setResetToken(null);
+        if (typeof window !== 'undefined') {
+          const urlState = extractRecoveryUrlState(window.location.href);
+          if (urlState.hasRecoveryParams || urlState.hasError) {
+            window.history.replaceState(null, '', buildCleanRecoveryReturnUrl(window.location.href));
           }
-
-          setPassword('');
-          setConfirmPassword('');
-          setResetToken(null);
-
-          setInfo(result.message);
-          setMode('signin');
-          return;
         }
 
-        // Neither path has valid authorization.
-        setError('Reset authorization is missing. Please request a new reset code.');
+        setInfo(result.message);
+        setMode('signin');
         return;
       }
 
@@ -1078,8 +1078,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded bg-[#2D1418] border border-[#E53E3E]/50 text-[#FFBDBD] text-xs">
-            {error}
+          <div className="mb-4 p-3 rounded bg-[#2D1418] border border-[#E53E3E]/50 text-[#FFBDBD] text-xs space-y-2">
+            <p>{error}</p>
+            {mode === 'reset_password' && (recoveryLinkInvalid || error.toLowerCase().includes('expired') || error.toLowerCase().includes('invalid')) && (
+              <button
+                type="button"
+                onClick={() => switchMode('forgot')}
+                className="inline-flex items-center justify-center rounded-md bg-[#DFBA5A] px-3 py-1.5 text-[11px] font-bold text-[#0A0A0E] hover:bg-[#ECC86A]"
+              >
+                Request New Reset Link
+              </button>
+            )}
           </div>
         )}
         {info && (

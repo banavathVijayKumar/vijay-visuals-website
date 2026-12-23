@@ -113,13 +113,15 @@ await check('submitPasswordReset routes OTP resetToken through /api/auth/passwor
   assert.equal(parsed.resetToken, 'reset_tok_123');
 });
 
-await check('AuthModal no longer blocks recovery links when resetToken is null', () => {
+await check('AuthModal uses submitPasswordReset and provides Request New Reset Link CTA', () => {
   const modalSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/components/auth/AuthModal.tsx'),
     'utf8'
   );
   assert.match(modalSrc, /submitPasswordReset/);
+  assert.match(modalSrc, /Request New Reset Link/);
   assert.doesNotMatch(modalSrc, /if\s*\(!resetToken\)\s*\{\s*setError\('Reset authorization is missing/);
+  assert.doesNotMatch(modalSrc, /Reset authorization is missing\. Please request a new reset code\./);
 });
 
 await check('reset-complete fallback dashboard URL stays on Production origin', () => {

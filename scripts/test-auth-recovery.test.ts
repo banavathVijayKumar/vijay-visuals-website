@@ -8,14 +8,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 import {
+  buildCleanRecoveryReturnUrl,
   completePasswordRecovery,
   completePasswordReset,
+  establishRecoverySessionFromUrl,
+  extractRecoveryUrlState,
+  hasPendingPasswordRecovery,
   isRecoverySession,
+  markPendingPasswordRecovery,
+  submitPasswordReset,
   verifyRecoverySession,
   PASSWORD_RECOVERY_INVALID_MESSAGE,
   PASSWORD_UPDATE_FAILED_MESSAGE,
   PASSWORD_UPDATE_INVALID_PASSWORD_MESSAGE,
   PASSWORD_UPDATE_MISMATCH_MESSAGE,
+  PENDING_RECOVERY_SESSION_KEY,
   type PasswordRecoveryClient,
   type RecoveryActionResult,
   type CompletePasswordResetResult,
@@ -415,5 +422,122 @@ describe('types', () => {
       message: 'token missing',
     };
     expect(result.code).toBe('INVALID_RESET_TOKEN');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// URL recovery callback parsing, token_hash/code/hash stripping, refresh, expired
+// ---------------------------------------------------------------------------
+
+describe('URL recovery parsing & session establishment', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('detects hash-based recovery callback (#access_token=...&type=recovery)', () => {
+    const state = extractRecoveryUrlState(
+      'https://vijay-visuals-site.pages.dev/#access_token=abc&refresh_token=def&type=recovery'
+    );
+    expect(state.hasRecoveryParams).toBe(true);
+    expect(state.hasHashRecovery).toBe(true);
+    expect(state.hasError).toBe(false);
+    expect(buildCleanRecoveryReturnUrl('https://vijay-visuals-site.pages.dev/login#access_token=abc&type=recovery')).toBe('/login');
+  });
+
+  it('detects query-string token_hash and PKCE code recovery callbacks', () => {
+    const tokenHashState = extractRecoveryUrlState(
+      'https://vijay-visuals-site.pages.dev/login?token_hash=th_123&type=recovery'
+    );
+    expect(tokenHashState.hasRecoveryParams).toBe(true);
+    expect(tokenHashState.hasQueryRecovery).toBe(true);
+    expect(tokenHashState.tokenHash).toBe('th_123');
+    expect(
+      buildCleanRecoveryReturnUrl('https://vijay-visuals-site.pages.dev/login?token_hash=th_123&type=recovery&lang=te')
+    ).toBe('/login?lang=te');
+
+    const pkceState = extractRecoveryUrlState(
+      'https://vijay-visuals-site.pages.dev/?code=pkce_abc&type=recovery'
+    );
+    expect(pkceState.hasRecoveryParams).toBe(true);
+    expect(pkceState.pkceCode).toBe('pkce_abc');
+  });
+
+  it('detects expired recovery link errors (#error=access_denied&error_code=otp_expired)', () => {
+    const state = extractRecoveryUrlState(
+      'https://vijay-visuals-site.pages.dev/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'
+    );
+    expect(state.hasError).toBe(true);
+    expect(state.isExpired).toBe(true);
+    expect(state.hasRecoveryParams).toBe(false);
+  });
+
+  it('establishes session from ?token_hash=&type=recovery via verifyOtp and submits password after hash is stripped', async () => {
+    const verifyOtp = vi.fn().mockResolvedValue({ error: null });
+    const updateUser = vi.fn().mockResolvedValue({ error: null });
+    const client: PasswordRecoveryClient = {
+      auth: {
+        resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
+        verifyOtp,
+        getSession: vi.fn().mockResolvedValue({
+          data: { session: { access_token: 'rec_tok', user: { id: '33d01166-324a-42ea-9744-077e26fe48d5' } } },
+          error: null,
+        }),
+        updateUser,
+        signOut: vi.fn().mockResolvedValue({ error: null }),
+      },
+    };
+
+    const urlState = extractRecoveryUrlState('https://vijay-visuals-site.pages.dev/?token_hash=tok_h1&type=recovery');
+    const outcome = await establishRecoverySessionFromUrl(client, urlState);
+    expect(outcome.ok).toBe(true);
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: 'tok_h1', type: 'recovery' });
+
+    // Simulate post-refresh or post-strip state where window.location.hash is empty and resetToken is null
+    const submitResult = await submitPasswordReset({
+      email: 'vk66278@gmail.com',
+      resetToken: null,
+      client,
+      password: 'NewStrongPassword!2026',
+      confirmPassword: 'NewStrongPassword!2026',
+    });
+    expect(submitResult.ok).toBe(true);
+    expect(updateUser).toHaveBeenCalledWith({ password: 'NewStrongPassword!2026' });
+  });
+
+  it('blocks direct/unauthenticated reset attempt when no recovery session or resetToken exists', async () => {
+    const updateUser = vi.fn();
+    const client: PasswordRecoveryClient = {
+      auth: {
+        resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
+        getSession: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        updateUser,
+      },
+    };
+
+    const submitResult = await submitPasswordReset({
+      email: '',
+      resetToken: null,
+      client,
+      password: 'NewStrongPassword!2026',
+      confirmPassword: 'NewStrongPassword!2026',
+    });
+    expect(submitResult.ok).toBe(false);
+    expect(submitResult.code).toBe('INVALID_RECOVERY_SESSION');
+    expect(submitResult.message).toBe(PASSWORD_RECOVERY_INVALID_MESSAGE);
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it('tracks pending recovery boolean flag cleanly without storing tokens', () => {
+    const map = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+    expect(hasPendingPasswordRecovery(mockStorage)).toBe(false);
+    markPendingPasswordRecovery(mockStorage);
+    expect(hasPendingPasswordRecovery(mockStorage)).toBe(true);
+    expect(map.get(PENDING_RECOVERY_SESSION_KEY)).toBe('1');
   });
 });

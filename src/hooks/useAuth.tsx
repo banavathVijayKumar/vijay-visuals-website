@@ -10,7 +10,14 @@ import {
 import { ApiError, apiFetch } from '../lib/api';
 import {
   PASSWORD_RECOVERY_INVALID_MESSAGE,
+  buildCleanRecoveryReturnUrl,
+  clearPendingPasswordRecovery,
+  establishRecoverySessionFromUrl,
+  extractRecoveryUrlState,
+  hasPendingPasswordRecovery,
   isRecoverySession,
+  markPendingPasswordRecovery,
+  type PasswordRecoveryClient,
 } from '../lib/authRecovery';
 import { DeliveryPartnerRecord, TenantRecord, UserProfile } from '../types/platform';
 
@@ -65,6 +72,8 @@ interface AuthContextValue {
   isPlatformOwner: boolean;
   loading: boolean;
   authError: string | null;
+  recoveryLinkError: string | null;
+  clearRecoveryLinkError: () => void;
   authModalOpen: boolean;
   authModalMode: 'signin' | 'register' | 'verify_bo_email' | 'verify_bo_sms' | 'register_bo' | 'forgot' | 'reset_password';
   openAuthModal: (mode?: 'signin' | 'register' | 'forgot' | 'reset_password') => void;
@@ -88,6 +97,8 @@ const AuthContext = createContext<AuthContextValue>({
   isPlatformOwner: false,
   loading: true,
   authError: null,
+  recoveryLinkError: null,
+  clearRecoveryLinkError: () => {},
   authModalOpen: false,
   authModalMode: 'signin',
   openAuthModal: () => {},
@@ -99,11 +110,18 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Detect recovery hash IMMEDIATELY at page load, before any Supabase initialization.
-  // This must run synchronously during render to catch the hash before it's consumed.
-  const [recoveryHashDetected, setRecoveryHashDetected] = useState<boolean>(() => {
+  // Detect recovery state IMMEDIATELY at page load, before any Supabase initialization
+  // strips URL hash/query recovery parameters.
+  const [initialRecoveryUrlState] = useState(() => {
     if (typeof window !== 'undefined') {
-      return window.location.hash.includes('type=recovery');
+      return extractRecoveryUrlState(window.location.href);
+    }
+    return extractRecoveryUrlState('');
+  });
+  const [recoveryHashDetected] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const state = extractRecoveryUrlState(window.location.href);
+      return state.hasRecoveryParams || window.location.hash.includes('type=recovery');
     }
     return false;
   });
@@ -119,8 +137,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'signin' | 'register' | 'forgot' | 'reset_password'>('signin');
+  const [recoveryLinkError, setRecoveryLinkError] = useState<string | null>(
+    initialRecoveryUrlState.hasError ? PASSWORD_RECOVERY_INVALID_MESSAGE : null
+  );
+  const [authModalOpen, setAuthModalOpen] = useState(initialRecoveryUrlState.hasError);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'register' | 'forgot' | 'reset_password'>(
+    initialRecoveryUrlState.hasError ? 'reset_password' : 'signin'
+  );
+  const clearRecoveryLinkError = useCallback(() => setRecoveryLinkError(null), []);
 
   const syncUserFromSession = useCallback(async (activeSession: Session | null): Promise<{ isPlatformOwner: boolean }> => {
     setSession(activeSession);
@@ -230,34 +254,76 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let mounted = true;
     let unsubscribe: (() => void) | null = null;
+    const cleanUrlAfterRecovery = () => {
+      if (typeof window === 'undefined') return;
+      const state = extractRecoveryUrlState(window.location.href);
+      if (state.hasRecoveryParams || state.hasError) {
+        window.history.replaceState(null, '', buildCleanRecoveryReturnUrl(window.location.href));
+      }
+    };
 
-    // If recovery hash was detected at page load, we need to ensure the modal opens
-    // even if Supabase session detection has timing issues.
+    if (initialRecoveryUrlState.hasError) {
+      clearPendingPasswordRecovery();
+      cleanUrlAfterRecovery();
+    }
+
+    // If recovery URL params were detected at page load, ensure the reset modal opens
+    // with the appropriate session state or invalid/expired-link message.
     const handleRecoveryHash = async (client: SupabaseClient | null) => {
-      if (!recoveryHashDetected) return;
-      
-      // Wait a tick for Supabase to process the hash and establish session
+      const pendingRecovery = hasPendingPasswordRecovery();
+      if (!recoveryHashDetected && !pendingRecovery) return;
+      if (initialRecoveryUrlState.hasError) return;
+
+      // Wait a tick for Supabase to process hash/code and establish session
       await new Promise(resolve => setTimeout(resolve, 0));
-      
+
       if (!mounted) return;
-      
-      // Check if Supabase has a recovery session
+
       if (client) {
         try {
+          if (initialRecoveryUrlState.tokenHash || initialRecoveryUrlState.pkceCode) {
+            const urlOutcome = await establishRecoverySessionFromUrl(
+              client as unknown as PasswordRecoveryClient,
+              initialRecoveryUrlState
+            );
+            if (!mounted) return;
+            if (urlOutcome.attempted && !urlOutcome.ok) {
+              clearPendingPasswordRecovery();
+              cleanUrlAfterRecovery();
+              setRecoveryLinkError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+              setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+              setAuthModalMode('reset_password');
+              setAuthModalOpen(true);
+              return;
+            }
+          }
+
           const { data } = await client.auth.getSession();
           if (data.session && isRecoverySession(data.session)) {
+            markPendingPasswordRecovery();
+            cleanUrlAfterRecovery();
+            setRecoveryLinkError(null);
             setAuthError(null);
             setAuthModalMode('reset_password');
             setAuthModalOpen(true);
             return;
           }
+
+          // Recovery link was opened, but no valid session was produced -> expired/invalid link.
+          clearPendingPasswordRecovery();
+          cleanUrlAfterRecovery();
+          setRecoveryLinkError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+          setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
+          setAuthModalMode('reset_password');
+          setAuthModalOpen(true);
+          return;
         } catch {
-          // Ignore errors, fall through to hash-based detection
+          clearPendingPasswordRecovery();
+          cleanUrlAfterRecovery();
+          setRecoveryLinkError(PASSWORD_RECOVERY_INVALID_MESSAGE);
         }
       }
-      
-      // Fallback: if hash indicates recovery but no session yet, force modal open
-      // The completePasswordRecovery will verify the session when user submits
+
       setAuthError(null);
       setAuthModalMode('reset_password');
       setAuthModalOpen(true);
@@ -269,39 +335,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!client) {
           setSupabaseReady(false);
           setLoading(false);
-          // Still handle recovery hash even if Supabase not configured
           await handleRecoveryHash(null);
           return;
         }
         setSupabaseReady(true);
 
-        try {
-          const { data } = await client.auth.getSession();
-          if (mounted) {
-            await syncUserFromSession(data.session);
-            // Only open the reset password modal when the page was actually reached
-            // through a recovery link. A normal signed-in visitor has a valid session
-            // too, so a session alone must never be treated as a recovery session.
-            if (data.session && recoveryHashDetected && isRecoverySession(data.session)) {
-              setAuthError(null);
-              setAuthModalMode('reset_password');
-              setAuthModalOpen(true);
-            }
-          }
-        } catch {
-          // Session lookup failed; continue cleanly
-        } finally {
-          if (mounted) setLoading(false);
-        }
-
-        // Handle recovery hash after listener is attached
-        await handleRecoveryHash(client);
-
+        // Attach listener BEFORE async getSession/hash exchange so PASSWORD_RECOVERY
+        // is never missed if it fires while initialization completes.
         const { data: listener } = client.auth.onAuthStateChange(async (event, nextSession) => {
           if (!mounted) return;
 
           const hashIndicatesRecovery = typeof window !== 'undefined' &&
-            window.location.hash.includes('type=recovery');
+            (window.location.hash.includes('type=recovery') ||
+              extractRecoveryUrlState(window.location.href).hasRecoveryParams);
 
           // Only treat the session as a recovery session when Supabase explicitly
           // signals PASSWORD_RECOVERY or the recovery hash is present in the URL,
@@ -313,20 +359,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             isRecoverySession(nextSession) && (passwordRecoveryEvent || hashIndicatesRecovery);
 
           if (isRecovery) {
+            markPendingPasswordRecovery();
+            cleanUrlAfterRecovery();
+            setRecoveryLinkError(null);
             setAuthError(null);
             setAuthModalMode('reset_password');
             setAuthModalOpen(true);
           } else if (passwordRecoveryEvent) {
-            // Supabase reported a recovery event without a usable session.
+            clearPendingPasswordRecovery();
+            cleanUrlAfterRecovery();
+            setRecoveryLinkError(PASSWORD_RECOVERY_INVALID_MESSAGE);
             setAuthError(PASSWORD_RECOVERY_INVALID_MESSAGE);
-            setAuthModalMode('signin');
-            setAuthModalOpen(false);
+            setAuthModalMode('reset_password');
+            setAuthModalOpen(true);
+          } else if (event === 'SIGNED_OUT') {
+            clearPendingPasswordRecovery();
           }
 
           await syncUserFromSession(nextSession);
           setLoading(false);
         });
         unsubscribe = () => listener.subscription.unsubscribe();
+
+        try {
+          if (!initialRecoveryUrlState.hasError && (initialRecoveryUrlState.tokenHash || initialRecoveryUrlState.pkceCode)) {
+            await establishRecoverySessionFromUrl(
+              client as unknown as PasswordRecoveryClient,
+              initialRecoveryUrlState
+            );
+          }
+          const { data } = await client.auth.getSession();
+          if (mounted) {
+            await syncUserFromSession(data.session);
+            // Only open the reset password modal when the page was actually reached
+            // through a recovery link or an active in-tab recovery refresh.
+            if (
+              data.session &&
+              ((recoveryHashDetected && isRecoverySession(data.session)) ||
+                (hasPendingPasswordRecovery() && isRecoverySession(data.session)))
+            ) {
+              markPendingPasswordRecovery();
+              cleanUrlAfterRecovery();
+              setRecoveryLinkError(null);
+              setAuthError(null);
+              setAuthModalMode('reset_password');
+              setAuthModalOpen(true);
+            }
+          }
+        } catch {
+          // Session lookup failed; continue cleanly
+        } finally {
+          if (mounted) setLoading(false);
+        }
+
+        // Handle expired/missing recovery session cleanly after initial session check
+        await handleRecoveryHash(client);
       })
       .catch(() => {
         if (mounted) setLoading(false);
@@ -336,7 +423,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false;
       if (unsubscribe) unsubscribe();
     };
-  }, [syncUserFromSession, recoveryHashDetected]);
+  }, [syncUserFromSession, recoveryHashDetected, initialRecoveryUrlState]);
 
   const openAuthModal = useCallback((mode: 'signin' | 'register' | 'forgot' | 'reset_password' = 'signin') => {
     setAuthError(null);
@@ -347,10 +434,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const closeAuthModal = useCallback(() => {
     setAuthModalOpen(false);
     setAuthModalMode('signin');
+    setRecoveryLinkError(null);
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
+    setRecoveryLinkError(null);
     setAuthModalMode('signin');
     setAuthModalOpen(true);
   }, []);
@@ -387,6 +476,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Supabase signOut failed; clearing local session anyway.', error);
     } finally {
       authService.logout();
+      clearPendingPasswordRecovery();
       setSession(null);
       setSupabaseUser(null);
       setProfile(null);
@@ -395,6 +485,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDeliveryProfiles([]);
       setDeliveryEligible(false);
       setIsPlatformOwner(false);
+      setRecoveryLinkError(null);
     }
   }, []);
 
@@ -412,6 +503,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isPlatformOwner,
         loading,
         authError,
+        recoveryLinkError,
+        clearRecoveryLinkError,
         authModalOpen,
         authModalMode,
         openAuthModal,

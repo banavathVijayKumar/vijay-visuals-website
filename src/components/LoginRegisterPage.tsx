@@ -13,19 +13,29 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
   const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
-  const { supabaseUser, profile, isPlatformOwner, loading, authError, handleSupabaseAuthSuccess } = useAuth();
+  const {
+    supabaseUser,
+    profile,
+    isPlatformOwner,
+    loading,
+    authError,
+    authModalOpen,
+    authModalMode,
+    handleSupabaseAuthSuccess,
+  } = useAuth();
   const [signedInRole, setSignedInRole] = useState<string | null>(null);
+  const recoveryFlowActive = authModalOpen && authModalMode === 'reset_password';
 
   // After login, wait for auth to settle and navigate to correct dashboard
   useEffect(() => {
-    if (loading || authOpen) return;
+    if (loading || authOpen || recoveryFlowActive) return;
     if (!supabaseUser && !profile) return;
     if (isPlatformOwner || signedInRole === 'platform_owner') {
       onNavigate('owner-dashboard');
     } else {
       onNavigate('customer-dashboard');
     }
-  }, [loading, authOpen, supabaseUser, profile, signedInRole, isPlatformOwner, onNavigate]);
+  }, [loading, authOpen, recoveryFlowActive, supabaseUser, profile, signedInRole, isPlatformOwner, onNavigate]);
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#060609] text-[#E8E8ED] flex flex-col items-center justify-center py-20 px-4 sm:px-6">
@@ -57,7 +67,7 @@ export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) 
             </div>
           )}
           <AuthModal
-            isOpen={authOpen}
+            isOpen={authOpen && !recoveryFlowActive}
             initialMode={authMode}
             onClose={() => setAuthOpen(false)}
             onSuccess={async (sbUser) => {

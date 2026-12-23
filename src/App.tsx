@@ -180,7 +180,7 @@ function getEdgeTenantSlug(): string | null {
 }
 
 function PlatformShell() {
-  const { profile, authError, authModalOpen, authModalMode, openAuthModal, closeAuthModal, handleSupabaseAuthSuccess, session } = useAuth();
+  const { profile, authError, recoveryLinkError, clearRecoveryLinkError, authModalOpen, authModalMode, openAuthModal, closeAuthModal, handleSupabaseAuthSuccess, session } = useAuth();
   const initial = parseRouteFromPath();
   const [activeView, setActiveView] = useState<AppView>(initial.view);
   const [activeSlug, setActiveSlug] = useState<string | null>(initial.slug);
@@ -1035,6 +1035,8 @@ function PlatformShell() {
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}
+        recoveryError={authModalMode === 'reset_password' ? recoveryLinkError : null}
+        onClearRecoveryError={clearRecoveryLinkError}
         onClose={closeAuthModal}
         onSuccess={async (sbUser) => {
           const authOutcome = await handleSupabaseAuthSuccess(sbUser);

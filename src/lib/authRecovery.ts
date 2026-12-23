@@ -54,7 +54,190 @@ export interface PasswordRecoveryClient {
     getSession(): Promise<SessionResult>;
     updateUser(attributes: { password: string }): Promise<ProviderResult>;
     signOut?(options?: { scope: 'others' | 'global' | 'local' }): Promise<ProviderResult>;
+    verifyOtp?(params: { token_hash: string; type: 'recovery' }): Promise<ProviderResult>;
+    exchangeCodeForSession?(authCode: string): Promise<ProviderResult>;
   };
+}
+
+export const PENDING_RECOVERY_SESSION_KEY = 'vv_password_recovery_pending';
+
+export interface RecoveryUrlState {
+  hasRecoveryParams: boolean;
+  hasHashRecovery: boolean;
+  hasQueryRecovery: boolean;
+  tokenHash: string;
+  pkceCode: string;
+  hasError: boolean;
+  isExpired: boolean;
+  errorCode: string;
+  errorDescription: string;
+}
+
+/**
+ * Inspects URL hash + query parameters for Supabase recovery tokens or recovery errors
+ * without persisting or logging any secret tokens.
+ */
+export function extractRecoveryUrlState(rawHref?: string | null): RecoveryUrlState {
+  const empty: RecoveryUrlState = {
+    hasRecoveryParams: false,
+    hasHashRecovery: false,
+    hasQueryRecovery: false,
+    tokenHash: '',
+    pkceCode: '',
+    hasError: false,
+    isExpired: false,
+    errorCode: '',
+    errorDescription: '',
+  };
+  const href = String(rawHref || '').trim();
+  if (!href) return empty;
+  try {
+    const parsed = new URL(href, 'https://vijay-visuals-site.pages.dev');
+    const searchParams = parsed.searchParams;
+    const rawHash = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+    const hashParams = new URLSearchParams(rawHash);
+
+    const hashType = String(hashParams.get('type') || '').toLowerCase();
+    const searchType = String(searchParams.get('type') || '').toLowerCase();
+    const accessToken = String(hashParams.get('access_token') || '').trim();
+    const tokenHash = String(searchParams.get('token_hash') || hashParams.get('token_hash') || '').trim();
+    const pkceCode = String(searchParams.get('code') || '').trim();
+
+    const error = String(hashParams.get('error') || searchParams.get('error') || '').trim().toLowerCase();
+    const errorCode = String(hashParams.get('error_code') || searchParams.get('error_code') || '').trim().toLowerCase();
+    const errorDescription = String(
+      hashParams.get('error_description') || searchParams.get('error_description') || ''
+    ).trim();
+
+    const hasHashRecovery = hashType === 'recovery' && (Boolean(accessToken) || rawHash.includes('type=recovery'));
+    const hasQueryRecovery =
+      (searchType === 'recovery' && (Boolean(tokenHash) || Boolean(pkceCode) || parsed.search.includes('type=recovery'))) ||
+      Boolean(tokenHash && searchType === 'recovery');
+
+    const descLower = errorDescription.toLowerCase();
+    const looksLikeRecoveryError =
+      Boolean(error || errorCode) &&
+      (hashType === 'recovery' ||
+        searchType === 'recovery' ||
+        errorCode === 'otp_expired' ||
+        descLower.includes('expired') ||
+        descLower.includes('email link') ||
+        descLower.includes('recovery'));
+
+    const isExpired =
+      errorCode === 'otp_expired' || descLower.includes('expired') || descLower.includes('invalid');
+
+    return {
+      hasRecoveryParams: !looksLikeRecoveryError && (hasHashRecovery || hasQueryRecovery || (Boolean(pkceCode) && searchType === 'recovery')),
+      hasHashRecovery: !looksLikeRecoveryError && hasHashRecovery,
+      hasQueryRecovery: !looksLikeRecoveryError && hasQueryRecovery,
+      tokenHash: !looksLikeRecoveryError && searchType === 'recovery' ? tokenHash : '',
+      pkceCode: !looksLikeRecoveryError && searchType === 'recovery' ? pkceCode : '',
+      hasError: looksLikeRecoveryError,
+      isExpired: looksLikeRecoveryError && isExpired,
+      errorCode,
+      errorDescription,
+    };
+  } catch {
+    const hashLower = href.toLowerCase();
+    return {
+      ...empty,
+      hasRecoveryParams: hashLower.includes('type=recovery'),
+      hasHashRecovery: hashLower.includes('type=recovery'),
+    };
+  }
+}
+
+/**
+ * Removes recovery hash/query parameters from the browser address bar only after
+ * recovery tokens or error parameters have been handled.
+ */
+export function buildCleanRecoveryReturnUrl(rawHref?: string | null): string {
+  const href = String(rawHref || '').trim();
+  if (!href) return '/';
+  try {
+    const parsed = new URL(href, 'https://vijay-visuals-site.pages.dev');
+    for (const key of ['code', 'token_hash', 'type', 'error', 'error_code', 'error_description']) {
+      parsed.searchParams.delete(key);
+    }
+    const query = parsed.searchParams.toString();
+    return `${parsed.pathname || '/'}${query ? `?${query}` : ''}`;
+  } catch {
+    return '/';
+  }
+}
+
+function getRecoverySessionStorage(): CooldownStorage | null {
+  try {
+    if (typeof sessionStorage !== 'undefined') return sessionStorage;
+  } catch {
+    // Private browsing / restricted storage fallback
+  }
+  return null;
+}
+
+export function markPendingPasswordRecovery(
+  storage: CooldownStorage | null | undefined = getRecoverySessionStorage()
+): void {
+  try {
+    storage?.setItem(PENDING_RECOVERY_SESSION_KEY, '1');
+  } catch {}
+}
+
+export function clearPendingPasswordRecovery(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(PENDING_RECOVERY_SESSION_KEY);
+    }
+  } catch {}
+}
+
+export function hasPendingPasswordRecovery(
+  storage: CooldownStorage | null | undefined = getRecoverySessionStorage()
+): boolean {
+  try {
+    return storage?.getItem(PENDING_RECOVERY_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Completes token_hash or PKCE code verification when a callback URL carries
+ * query-string recovery parameters that require explicit SDK verification.
+ */
+export async function establishRecoverySessionFromUrl(
+  client: PasswordRecoveryClient | null | undefined,
+  urlState: RecoveryUrlState
+): Promise<{ ok: boolean; attempted: boolean }> {
+  if (!client) return { ok: false, attempted: false };
+  if (urlState.hasError) return { ok: false, attempted: false };
+
+  try {
+    if (urlState.tokenHash && typeof client.auth.verifyOtp === 'function') {
+      const { error } = await client.auth.verifyOtp({
+        token_hash: urlState.tokenHash,
+        type: 'recovery',
+      });
+      if (error) return { ok: false, attempted: true };
+      const valid = await verifyRecoverySession(client);
+      return { ok: valid, attempted: true };
+    }
+
+    if (urlState.pkceCode) {
+      const alreadyActive = await verifyRecoverySession(client);
+      if (alreadyActive) return { ok: true, attempted: true };
+      if (typeof client.auth.exchangeCodeForSession === 'function') {
+        const { error } = await client.auth.exchangeCodeForSession(urlState.pkceCode);
+        if (error) return { ok: false, attempted: true };
+        const valid = await verifyRecoverySession(client);
+        return { ok: valid, attempted: true };
+      }
+    }
+  } catch {
+    return { ok: false, attempted: true };
+  }
+  return { ok: false, attempted: false };
 }
 
 export interface RecoveryActionResult {
@@ -478,4 +661,31 @@ export async function completePasswordReset(
   } catch {
     return { ok: false, code: 'PROVIDER_ERROR', message: PASSWORD_UPDATE_FAILED_MESSAGE };
   }
+}
+
+/**
+ * Dispatches password-reset completion to the active recovery mechanism:
+ * - OTP resetToken -> server-side /api/auth/password/reset-complete
+ * - Supabase recovery session (established via hash, ?token_hash, or ?code) ->
+ *   completePasswordRecovery(client, password, confirmPassword)
+ */
+export async function submitPasswordReset(params: {
+  email: unknown;
+  resetToken: unknown;
+  client: PasswordRecoveryClient | null | undefined;
+  password: unknown;
+  confirmPassword: unknown;
+  fetchImpl?: PasswordResetFetch;
+}): Promise<RecoveryActionResult | CompletePasswordResetResult> {
+  const token = String(params.resetToken || '').trim();
+  if (token) {
+    return completePasswordReset(
+      params.email,
+      token,
+      params.password,
+      params.confirmPassword,
+      params.fetchImpl
+    );
+  }
+  return completePasswordRecovery(params.client, params.password, params.confirmPassword);
 }
