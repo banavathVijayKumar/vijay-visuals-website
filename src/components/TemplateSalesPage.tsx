@@ -87,7 +87,7 @@ export function TemplateSalesPage({
   onNotify,
 }: TemplateSalesPageProps) {
   const t = getI18n(lang);
-  const { supabaseUser, profile, loading: authLoading, openAuthModal } = useAuth();
+  const { supabaseUser, profile, isPlatformOwner, loading: authLoading, openAuthModal } = useAuth();
   const isAuthenticated = Boolean(supabaseUser && profile);
 
   // Server-fetched template pricing (authoritative). Falls back to package
@@ -942,22 +942,39 @@ export function TemplateSalesPage({
                 </div>
               )}
 
-              {/* BUY NOW button */}
-              <button
-                type="button"
-                onClick={() => setShowPurchaseFlow(true)}
-                disabled={(!packageInfo && !isCineBharat) || checkoutUnavailable === true}
-                className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg transition-all ${
-                  packageInfo && checkoutUnavailable !== true
-                    ? 'bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110'
-                    : 'bg-[#1A1A24] border border-[#2B2B3C] text-[#6B6B80] cursor-not-allowed opacity-60'
-                }`}
-              >
-                <ShoppingCart className="w-4 h-4" />
-                {savedDraft
-                  ? translate(lang, 'BUY CUSTOMIZED TEMPLATE', 'కస్టమైజ్డ్ టెంప్లేట్ కొనుగోలు చేయండి')
-                  : translate(lang, 'BUY NOW — Customize & Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
-              </button>
+              {/* Owner Full Unlock OR BUY NOW button */}
+              {isPlatformOwner ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                    <strong>Platform Owner Full Unlock:</strong> All website templates (including Premium)
+                    are included free (₹0) with no payment, credit deduction, or checkout gate.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onUseTemplate(templateId)}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110 transition-all"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {translate(lang, 'Use & Customize Template Free (Owner)', 'ఉచితంగా టెంప్లేట్ వాడండి (ఓనర్)')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowPurchaseFlow(true)}
+                  disabled={(!packageInfo && !isCineBharat) || checkoutUnavailable === true}
+                  className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg transition-all ${
+                    packageInfo && checkoutUnavailable !== true
+                      ? 'bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110'
+                      : 'bg-[#1A1A24] border border-[#2B2B3C] text-[#6B6B80] cursor-not-allowed opacity-60'
+                  }`}
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  {savedDraft
+                    ? translate(lang, 'BUY CUSTOMIZED TEMPLATE', 'కస్టమైజ్డ్ టెంప్లేట్ కొనుగోలు చేయండి')
+                    : translate(lang, 'BUY NOW — Customize & Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
+                </button>
+              )}
 
               {/* CineBharat standalone note */}
               {isCineBharat && (

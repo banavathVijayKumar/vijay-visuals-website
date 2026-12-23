@@ -711,16 +711,58 @@ async function findLifetimeEntitlement(
   ownerId: string
 ): Promise<LifetimeEntitlementRow | null> {
   if (!env.DB) return null;
-  return env.DB.prepare(
+  const rows = await env.DB.prepare(
     `SELECT le.id, le.website_id, le.owner_id, le.plan_code, le.entitlement_type,
             le.status, le.source, le.source_reference, sp.max_websites, sp.max_products
      FROM tenant_lifetime_entitlements le
      LEFT JOIN subscription_plans sp ON sp.code = le.plan_code
      WHERE le.website_id = ? AND le.owner_id = ? AND le.status = 'active'
-     ORDER BY le.id DESC LIMIT 1`
+     ORDER BY le.id DESC LIMIT 10`
   )
     .bind(websiteId, ownerId)
-    .first<LifetimeEntitlementRow>();
+    .all<LifetimeEntitlementRow>();
+
+  const candidates = rows.results || [];
+  if (!candidates.length) return null;
+
+  for (const row of candidates) {
+    if (row.entitlement_type === 'owner_comp') {
+      try {
+        const grant = await env.DB.prepare(
+          `SELECT id, status, is_lifetime, expiry_date
+           FROM special_customer_grants
+           WHERE entitlement_id = ?
+           ORDER BY id DESC LIMIT 1`
+        )
+          .bind(row.id)
+          .first<{ id: number; status: string; is_lifetime: number; expiry_date: string | null }>();
+
+        if (grant) {
+          const isExpiredByDate =
+            !grant.is_lifetime &&
+            Boolean(grant.expiry_date) &&
+            String(grant.expiry_date) < new Date().toISOString().slice(0, 10);
+
+          if (grant.status === 'revoked' || grant.status === 'expired' || isExpiredByDate) {
+            if (grant.status === 'active' && isExpiredByDate) {
+              await env.DB.prepare(
+                `UPDATE special_customer_grants SET status = 'expired', updated_at = datetime('now') WHERE id = ?`
+              )
+                .bind(grant.id)
+                .run()
+                .catch(() => {});
+            }
+            continue;
+          }
+        }
+      } catch {
+        // Optional special_customer_grants table on older fixtures
+      }
+    }
+    return row;
+  }
+
+  return null;
 }
 
 async function findOwnerFreeStart(
@@ -1253,12 +1295,41 @@ export async function enforceWebsitePublishLimit(
   return null;
 }
 
+async function isVerifiedOwnerId(env: CloudflareEnv, ownerId: string): Promise<boolean> {
+  if (!env.DB || !ownerId) return false;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT 1 FROM platform_owner WHERE singleton_id = 1 AND status = 'active' AND user_id = ? LIMIT 1`
+    )
+      .bind(ownerId)
+      .first();
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
 export async function checkTenantSubscriptionEntitlement(
   env: CloudflareEnv,
   websiteId: string,
   ownerId: string,
-  isSuperAdmin = false
+  isSuperAdmin = false,
+  isPlatformOwner = false
 ): Promise<SubscriptionEntitlement> {
+  const ownerUnlocked = isPlatformOwner || (await isVerifiedOwnerId(env, ownerId));
+  if (ownerUnlocked) {
+    return {
+      hasActiveSubscription: true,
+      canPublish: true,
+      planCode: 'custom-dev-enterprise',
+      planTier: 'enterprise_ai',
+      pwaEnabled: true,
+      enterpriseAiEnabled: true,
+      maxWebsites: 1000,
+      maxProducts: 100000,
+      isFreeStart: false,
+    };
+  }
   if (isSuperAdmin) {
     return {
       hasActiveSubscription: true,

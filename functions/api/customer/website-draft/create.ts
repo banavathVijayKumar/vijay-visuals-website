@@ -16,6 +16,7 @@ import {
   sanitizeText,
   toSlug,
 } from '../../_shared';
+import { TEMPLATES_DATA } from '../../../../src/lib/templatesData';
 
 interface DraftCreateBody {
   business_name?: string;
@@ -48,23 +49,7 @@ interface WebsitePayload {
   timezone: string;
 }
 
-const ALLOWED_TEMPLATE_IDS = new Set([
-  'tpl-b2b-wholesale',
-  'tpl-beauty-salon',
-  'tpl-cafe-bakery',
-  'tpl-clothing-store',
-  'tpl-grocery-mart',
-  'tpl-gym-fitness',
-  'tpl-local-services',
-  'tpl-photography',
-  'tpl-real-estate',
-  'tpl-restaurant-cafe',
-  'tpl-restaurant',
-  'tpl-retail-boutique',
-  'tpl-small-business',
-]);
-
-const TEMPLATE_NAMES: Record<string, string> = {
+const LEGACY_TEMPLATE_NAMES: Record<string, string> = {
   'tpl-b2b-wholesale': 'B2B Wholesale',
   'tpl-beauty-salon': 'Beauty Salon',
   'tpl-cafe-bakery': 'Cafe & Bakery',
@@ -78,7 +63,15 @@ const TEMPLATE_NAMES: Record<string, string> = {
   'tpl-restaurant': 'Restaurant',
   'tpl-retail-boutique': 'Retail Boutique',
   'tpl-small-business': 'Small Business',
+  'cinebharat-premium': 'CineBharat Studio Portal',
 };
+
+const TEMPLATE_NAMES: Record<string, string> = {
+  ...LEGACY_TEMPLATE_NAMES,
+  ...Object.fromEntries(TEMPLATES_DATA.map((tpl) => [tpl.id, tpl.name])),
+};
+
+const ALLOWED_TEMPLATE_IDS = new Set<string>(Object.keys(TEMPLATE_NAMES));
 
 export async function onRequestOptions(): Promise<Response> {
   return handleOptions();

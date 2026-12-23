@@ -17,25 +17,15 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
-import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
+import {
+  getSaasEntitlementStatus,
+  resolveOrProvisionSaasTenantId,
+  saasEntitlementDeniedResponse,
+} from '../_saasEntitlements';
 
 const VALID_MODULES = [
   'vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews', 'demo-bookings',
 ];
-
-async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
-  if (!env.DB) return null;
-  try {
-    const row = await env.DB.prepare(
-      `SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`
-    )
-      .bind(ownerUserId)
-      .first<{ id: number }>();
-    return row?.id ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function noTenantResponse() {
   return jsonResponse({
@@ -58,7 +48,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   }
 
   try {
-    const tenantId = await resolveTenantId(env, auth.user.id);
+    const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
 
     const res = await env.DB.prepare(
       `SELECT * FROM saas_tenant_modules WHERE tenant_id = ?`
@@ -108,9 +98,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Invalid module code.' }, 400);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, moduleCode);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, moduleCode, Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, moduleCode);
 
   try {
@@ -194,9 +184,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'isEnabled boolean is required.' }, 400);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, code, Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'website-builder');
 
   try {

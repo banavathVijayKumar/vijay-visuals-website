@@ -29,11 +29,18 @@ import {
   isRazorpayRequest,
 } from '../razorpay/_shared';
 
-async function resolveTenantId(env: any, ownerUserId: string): Promise<number | null> {
+async function resolveTenantId(env: any, ownerUserId: string, allowOwnerAutoProvision = false): Promise<number | null> {
   if (!env.DB) return null;
   try {
-    const row = await env.DB.prepare(`SELECT id FROM tenants WHERE owner_id = ? ORDER BY id ASC LIMIT 1`).bind(ownerUserId).first() as Promise<{id:number} | null>;
-    return (row as any)?.id ?? null;
+    const row = await env.DB.prepare(`SELECT id FROM tenants WHERE owner_id = ? ORDER BY id ASC LIMIT 1`).bind(ownerUserId).first() as { id: number } | null;
+    if (row?.id) return Number(row.id);
+    if (!allowOwnerAutoProvision) return null;
+    const inserted = await env.DB.prepare(
+      `INSERT INTO tenants (owner_id, name, status, created_at) VALUES (?, 'Vijay Visuals Official Workspace', 'active', datetime('now'))`
+    ).bind(ownerUserId).run();
+    if (inserted?.meta?.last_row_id) return Number(inserted.meta.last_row_id);
+    const retry = await env.DB.prepare(`SELECT id FROM tenants WHERE owner_id = ? ORDER BY id ASC LIMIT 1`).bind(ownerUserId).first() as { id: number } | null;
+    return retry?.id ?? null;
   } catch { return null; }
 }
 
@@ -46,10 +53,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const auth = await requireVerifiedEmail(context.request, env);
   if (!auth.ok) return auth.response;
   if (!env.DB) return errorJson('Database binding is not configured.', 503);
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenant();
 
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, undefined, Boolean(auth.user.isOwner));
   let subscriptions: any[] = [];
   try {
     const rows = await env.DB.prepare(
@@ -104,7 +111,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const rl = await checkRateLimit(env, `saas_sub_create:${auth.user.id}:${getClientIp(request)}`, 10, 3600);
   if (!rl.allowed) return rateLimitResponse(rl, 'Too many order attempts. Please wait and try again.');
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveTenantId(env, auth.user.id, false);
   if (tenantId === null) return noTenant();
 
   const body = await parseJsonBody<{ moduleCode?: string; billingCycle?: 'monthly'|'yearly'; action?: 'renew'|'upgrade'|'recharge' }>(request);

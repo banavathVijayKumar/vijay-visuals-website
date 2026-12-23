@@ -23,23 +23,13 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
-import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
+import {
+  getSaasEntitlementStatus,
+  resolveOrProvisionSaasTenantId,
+  saasEntitlementDeniedResponse,
+} from '../_saasEntitlements';
 
 const SOCIAL_KEYS = ['instagram', 'facebook', 'youtube', 'website', 'linkedin', 'twitter'];
-
-async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
-  if (!env.DB) return null;
-  try {
-    const row = await env.DB.prepare(
-      `SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`
-    )
-      .bind(ownerUserId)
-      .first<{ id: number }>();
-    return row?.id ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function noTenantResponse() {
   return jsonResponse({
@@ -139,7 +129,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const id = url.pathname.split('/').pop();
   const analyticsMatch = url.pathname.match(/^\/api\/saas\/vcards\/([^/]+)\/analytics$/);
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
 
   // Analytics — owner only.
   if (analyticsMatch) {
@@ -295,9 +285,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       )
     : {};
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'vcard');
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'vcard', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'vcard');
 
   try {
@@ -382,9 +372,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'V-Card ID is required.' }, 400);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'vcard', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'vcard');
 
   // Verify ownership.
@@ -486,9 +476,9 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     return jsonResponse({ error: 'V-Card ID is required.' }, 400);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'vcard', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'vcard');
 
   try {

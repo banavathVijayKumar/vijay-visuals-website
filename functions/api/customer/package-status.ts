@@ -179,6 +179,44 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const websites = websitesRes.results || [];
     if (!websites.length) {
+      if (auth.user.isOwner) {
+        return json({
+          ...account,
+          packageStatus: 'active' as DisplayPackageStatus,
+          entitlementStatus: 'owner_free',
+          planCode: 'custom-dev-enterprise',
+          planName: 'Platform Owner — Full Access (Free)',
+          paymentStatus: null,
+          signatureVerified: true,
+          verifiedPayment: false,
+          canPublish: true,
+          isOwnerUnlimited: true,
+          currentPeriodStart: null,
+          currentPeriodEnd: null,
+          remainingValidityDays: null,
+          validityLabel: 'Complimentary Platform Owner access (all templates, websites & modules unlocked)',
+          isFreeStart: false,
+          isLifetime: true,
+          amountInr: 0,
+          baseAmountInr: 0,
+          gstAmountInr: 0,
+          receiptNumber: null,
+          gatewayOrderId: null,
+          gatewayPaymentId: null,
+          purchaseDate: null,
+          activationDate: null,
+          billingCycle: 'one_time',
+          planFeatures: [
+            'All 49 website templates & portals unlocked free',
+            'Unlimited websites within platform capacity',
+            'All website builder features & SaaS modules enabled',
+          ],
+          lockedReason: null,
+          websiteId: null,
+          websites: [],
+        });
+      }
+
       // Surface an unlinked pending/created pre-website template order cleanly,
       // while never marking it active until a durable entitlement exists.
       const unlinkedPayment = await env.DB.prepare(
@@ -299,60 +337,72 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           Boolean(payment) &&
           ['paid', 'captured', 'settled', 'success'].includes(String(payment?.status || '').toLowerCase()) &&
           payment?.signature_verified === 1;
-        const durableActive = Boolean(entitlement.hasActiveSubscription);
+        const ownerComplimentary = Boolean(auth.user.isOwner);
+        const durableActive = ownerComplimentary || Boolean(entitlement.hasActiveSubscription);
         const durableLifetime =
           durableActive &&
-          (entitlement.isFreeStart || isAuthorizedWebsitePackageCode(entitlement.planCode));
-        let displayStatus = deriveDisplayPackageStatus(
-          entitlement,
-          payment?.status || null,
-          subscription
-        );
+          (ownerComplimentary || entitlement.isFreeStart || isAuthorizedWebsitePackageCode(entitlement.planCode));
+        let displayStatus: DisplayPackageStatus = ownerComplimentary
+          ? 'active'
+          : deriveDisplayPackageStatus(
+              entitlement,
+              payment?.status || null,
+              subscription
+            );
         // A verified payment without a durable entitlement is pending, never active.
         if (!durableActive && verifiedPayment && displayStatus === 'none') {
           displayStatus = 'pending';
         }
         const packageStatus = displayStatus;
         const hasPlanEvidence = durableActive || Boolean(payment) || Boolean(subscription);
-        const resolvedPlanCode = hasPlanEvidence
-          ? (durableActive ? entitlement.planCode : '') ||
+        const resolvedPlanCode = ownerComplimentary
+          ? (entitlement.hasActiveSubscription ? entitlement.planCode : '') ||
             payment?.plan_code ||
             subscription?.plan_code ||
-            ''
-          : '';
+            'custom-dev-enterprise'
+          : hasPlanEvidence
+            ? (entitlement.hasActiveSubscription ? entitlement.planCode : '') ||
+              payment?.plan_code ||
+              subscription?.plan_code ||
+              ''
+            : '';
         const planRow = resolvedPlanCode
           ? await env.DB!.prepare('SELECT name FROM subscription_plans WHERE code = ? LIMIT 1')
               .bind(resolvedPlanCode)
               .first<{ name: string }>()
           : null;
         const plan = resolvedPlanCode ? catalog.get(resolvedPlanCode) : undefined;
-        const planName = !hasPlanEvidence
-          ? 'No package selected'
-          : sanitizeText(planRow?.name || payment?.plan_name || plan?.name || '', 120) ||
-            humanizePlanName(resolvedPlanCode) ||
-            'Package details unavailable';
+        const planName = ownerComplimentary
+          ? 'Platform Owner — Full Access (Free)'
+          : !hasPlanEvidence
+            ? 'No package selected'
+            : sanitizeText(planRow?.name || payment?.plan_name || plan?.name || '', 120) ||
+              humanizePlanName(resolvedPlanCode) ||
+              'Package details unavailable';
 
         const billingCycle = durableLifetime
           ? 'one_time'
           : String(payment?.billing_cycle || subscription?.billing_cycle || plan?.billingCycle || 'monthly');
         const isLifetime = durableLifetime || billingCycle === 'one_time';
-        const entitled = Boolean(entitlement.canPublish || entitlement.isFreeStart);
+        const entitled = ownerComplimentary || Boolean(entitlement.canPublish || entitlement.isFreeStart);
         const features = parseFeatures(plan?.featuresJson).map((feature) => ({
           name: feature,
           unlocked: entitled,
           lockedReason: entitled ? null : lockedReason(packageStatus),
         }));
-        const upgradeOptions = Array.from(catalog.values())
-          .filter((candidate) => candidate.code !== resolvedPlanCode && candidate.priceInr > Number(plan?.priceInr || 0))
-          .sort((a, b) => a.priceInr - b.priceInr)
-          .map((candidate) => ({
-            planCode: candidate.code,
-            planName: candidate.name,
-            priceInr: candidate.priceInr,
-            billingCycle: candidate.billingCycle,
-            features: parseFeatures(candidate.featuresJson),
-            lockedReason: 'Requires a separately purchased package with verified payment.',
-          }));
+        const upgradeOptions = ownerComplimentary
+          ? []
+          : Array.from(catalog.values())
+              .filter((candidate) => candidate.code !== resolvedPlanCode && candidate.priceInr > Number(plan?.priceInr || 0))
+              .sort((a, b) => a.priceInr - b.priceInr)
+              .map((candidate) => ({
+                planCode: candidate.code,
+                planName: candidate.name,
+                priceInr: candidate.priceInr,
+                billingCycle: candidate.billingCycle,
+                features: parseFeatures(candidate.featuresJson),
+                lockedReason: 'Requires a separately purchased package with verified payment.',
+              }));
 
         return {
           websiteId: site.website_id,
@@ -363,24 +413,33 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           planCode: resolvedPlanCode,
           planName,
           paymentStatus: payment?.status || null,
-          signatureVerified: Boolean(payment?.signature_verified),
+          signatureVerified: ownerComplimentary || Boolean(payment?.signature_verified),
           verifiedPayment,
-          canPublish: Boolean(entitlement.canPublish),
-          entitlementStatus: entitlement.canPublish ? 'active' : entitlement.isFreeStart ? 'free_start' : 'inactive',
+          canPublish: ownerComplimentary || Boolean(entitlement.canPublish),
+          isOwnerUnlimited: ownerComplimentary,
+          entitlementStatus: ownerComplimentary
+            ? 'owner_free'
+            : entitlement.canPublish
+              ? 'active'
+              : entitlement.isFreeStart
+                ? 'free_start'
+                : 'inactive',
           currentPeriodStart: isLifetime ? null : subscription?.current_period_start || null,
           currentPeriodEnd: isLifetime ? null : subscription?.current_period_end || null,
           remainingValidityDays: isLifetime && entitled ? null : remainingDays(subscription?.current_period_end),
-          validityLabel: isLifetime
-            ? entitled
-              ? 'Lifetime access (no recurring expiry)'
-              : 'One-time package not yet activated'
-            : subscription?.current_period_end
-              ? `Recurring access until ${subscription.current_period_end}`
-              : 'No active validity record',
-          isFreeStart: Boolean(entitlement.isFreeStart),
-          amountInr: payment ? Number(payment.amount_inr) : null,
-          baseAmountInr: payment ? Number(payment.base_amount_inr) : null,
-          gstAmountInr: payment ? Number(payment.gst_amount_inr) : null,
+          validityLabel: ownerComplimentary
+            ? 'Complimentary Platform Owner access (all templates, websites & modules unlocked)'
+            : isLifetime
+              ? entitled
+                ? 'Lifetime access (no recurring expiry)'
+                : 'One-time package not yet activated'
+              : subscription?.current_period_end
+                ? `Recurring access until ${subscription.current_period_end}`
+                : 'No active validity record',
+          isFreeStart: ownerComplimentary ? false : Boolean(entitlement.isFreeStart),
+          amountInr: ownerComplimentary ? 0 : payment ? Number(payment.amount_inr) : null,
+          baseAmountInr: ownerComplimentary ? 0 : payment ? Number(payment.base_amount_inr) : null,
+          gstAmountInr: ownerComplimentary ? 0 : payment ? Number(payment.gst_amount_inr) : null,
           receiptNumber: payment?.receipt || null,
           gatewayOrderId: payment ? (String(payment.razorpay_order_id || '').startsWith('cf_') ? String(payment.razorpay_order_id).slice(3) : String(payment.razorpay_order_id || '')) : null,
           gatewayPaymentId: payment?.razorpay_payment_id || null,
@@ -389,7 +448,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           refundId: payment?.refund_id || null,
           billingCycle,
           planFeatures: features,
-          lockedReason: lockedReason(packageStatus),
+          lockedReason: ownerComplimentary ? null : lockedReason(packageStatus),
           upgradeOptions,
         };
       })

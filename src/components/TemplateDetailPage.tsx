@@ -5,6 +5,7 @@ import { TEMPLATES_DATA } from '../lib/templatesData';
 import { getTemplateVisual } from '../lib/templateVisuals';
 import heroStudioImg from '../assets/images/hero_vijay_studio_1795055804014.jpg';
 import { apiFetch } from '../lib/api';
+import { useAuth } from '../hooks/useAuth';
 
 interface TemplateDetailPageProps {
   templateId: string;
@@ -16,6 +17,7 @@ interface TemplateDetailPageProps {
 
 export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onNotify }: TemplateDetailPageProps) {
   const t = getI18n(lang);
+  const { isPlatformOwner } = useAuth();
 
   const template = useMemo(() => TEMPLATES_DATA.find((t) => t.id === templateId), [templateId]);
   const visual = template ? getTemplateVisual(template.id) : null;
@@ -76,23 +78,41 @@ export function TemplateDetailPage({ templateId, plans, lang, onUseTemplate, onN
 
           <div className="lg:col-span-5">
             <div className="rounded-xl border border-[#242433] bg-[#0A0A0F] p-6 sticky top-24">
-              <div className="mb-6">
-                <p className="text-xs text-[#8E8EA2] leading-relaxed">
-                  Template activation is requested through the Owner review flow. No template price
-                  is displayed or charged from this page. Packages (Starter / Gold / Premium) include
-                  template selection at no extra template price.
-                </p>
-              </div>
+              {isPlatformOwner ? (
+                <>
+                  <div className="mb-4 rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                    <strong>Platform Owner Full Unlock:</strong> Every website template is included free
+                    (₹0) for the official Platform Owner account with unlimited builder & publishing access.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onUseTemplate(template.id)}
+                    className="w-full py-3.5 rounded-lg bg-[#D4AF37] text-xs font-bold text-[#08080A] hover:brightness-110"
+                  >
+                    Use Template Free (Platform Owner)
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="mb-6">
+                    <p className="text-xs text-[#8E8EA2] leading-relaxed">
+                      Template activation is requested through the Owner review flow. No template price
+                      is displayed or charged from this page. Packages (Starter / Gold / Premium) include
+                      template selection at no extra template price.
+                    </p>
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onNotify('Activation request prepared. No purchase, price or charge was created.');
-                }}
-                className="w-full py-3.5 rounded-lg border border-[#2B2B3C] bg-[#101018] text-xs font-bold text-[#C5C5D6] hover:text-white"
-              >
-                Request Activation / Owner Review
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNotify('Activation request prepared. No purchase, price or charge was created.');
+                    }}
+                    className="w-full py-3.5 rounded-lg border border-[#2B2B3C] bg-[#101018] text-xs font-bold text-[#C5C5D6] hover:text-white"
+                  >
+                    Request Activation / Owner Review
+                  </button>
+                </>
+              )}
 
               <div className="mt-8 border-t border-[#242433] pt-6">
                 <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-3">What's Included</h4>

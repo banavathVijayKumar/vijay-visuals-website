@@ -1,7 +1,7 @@
 ﻿import { CloudflareEnv, jsonResponse } from './_shared';
 import { isMissingTableError } from './_tenantAccess';
 
-export type SaasEntitlementSource = 'paid_subscription' | 'trial' | 'none';
+export type SaasEntitlementSource = 'paid_subscription' | 'trial' | 'owner_free' | 'none';
 
 export interface SaasEntitlementStatus {
   ok: boolean;
@@ -70,12 +70,92 @@ async function expireTrialIfNeeded(env: CloudflareEnv, ownerUserId: string, expi
   return true;
 }
 
-export async function getSaasEntitlementStatus(env: CloudflareEnv, ownerUserId: string, tenantId: number, moduleCode?: string): Promise<SaasEntitlementStatus> {
+export async function resolveOrProvisionSaasTenantId(
+  env: CloudflareEnv,
+  ownerUserId: string,
+  allowOwnerAutoProvision = false,
+  ownerName = 'Vijay Visuals Official Workspace'
+): Promise<number | null> {
+  if (!env.DB || !ownerUserId) return null;
+  try {
+    const existing = await env.DB.prepare(
+      `SELECT id FROM tenants WHERE owner_id = ? ORDER BY id ASC LIMIT 1`
+    )
+      .bind(ownerUserId)
+      .first<{ id: number }>();
+    if (existing?.id) return Number(existing.id);
+    if (!allowOwnerAutoProvision) return null;
+
+    let inserted: { meta?: { last_row_id?: number } } | undefined;
+    try {
+      inserted = await env.DB.prepare(
+        `INSERT INTO tenants (owner_id, name, status, created_at) VALUES (?, ?, 'active', datetime('now'))`
+      )
+        .bind(ownerUserId, ownerName)
+        .run();
+    } catch {
+      inserted = await env.DB.prepare(
+        `INSERT INTO tenants (owner_id, status, created_at) VALUES (?, 'active', datetime('now'))`
+      )
+        .bind(ownerUserId)
+        .run();
+    }
+    if (inserted?.meta?.last_row_id) return Number(inserted.meta.last_row_id);
+
+    const retry = await env.DB.prepare(
+      `SELECT id FROM tenants WHERE owner_id = ? ORDER BY id ASC LIMIT 1`
+    )
+      .bind(ownerUserId)
+      .first<{ id: number }>();
+    return retry?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function isVerifiedSaasOwner(env: CloudflareEnv, ownerUserId: string): Promise<boolean> {
+  if (!env.DB || !ownerUserId) return false;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT 1 FROM platform_owner WHERE singleton_id = 1 AND status = 'active' AND user_id = ? LIMIT 1`
+    )
+      .bind(ownerUserId)
+      .first();
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
+export async function getSaasEntitlementStatus(
+  env: CloudflareEnv,
+  ownerUserId: string,
+  tenantId: number,
+  moduleCode?: string,
+  isPlatformOwner = false
+): Promise<SaasEntitlementStatus> {
   const empty: SaasEntitlementStatus = {
     ok: false, source: 'none', reason: 'NO_ENTITLEMENT', trialEligible: false, trialActive: false, trialConsumed: false,
     trialStartedAt: null, trialExpiresAt: null, trialRemainingDays: null, paidActive: false, activeModuleCodes: [],
   };
   if (!env.DB) return { ...empty, reason: 'DB_UNAVAILABLE' };
+
+  const ownerUnlocked = isPlatformOwner || (await isVerifiedSaasOwner(env, ownerUserId));
+  if (ownerUnlocked) {
+    return {
+      ok: true,
+      source: 'owner_free',
+      reason: 'PLATFORM_OWNER_FREE',
+      trialEligible: false,
+      trialActive: false,
+      trialConsumed: false,
+      trialStartedAt: null,
+      trialExpiresAt: null,
+      trialRemainingDays: null,
+      paidActive: true,
+      activeModuleCodes: ['vcard', 'qr-loyalty', 'restaurant-menu', 'ai-reviews', 'demo-bookings'],
+    };
+  }
 
   const hasTrialTable = await tableExists(env, 'saas_trial_grants');
   const hasSubsTable = await tableExists(env, 'saas_module_subscriptions');

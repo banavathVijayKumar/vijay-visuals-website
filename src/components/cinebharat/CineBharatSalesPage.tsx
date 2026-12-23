@@ -28,6 +28,7 @@ import {
   CINEBHARAT_RBAC_ROLES,
 } from '../../data/cinebharatData';
 import { supabase } from '../../lib/supabase';
+import { useAuth } from '../../hooks/useAuth';
 import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 
 interface CineBharatSalesPageProps {
@@ -108,6 +109,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
   onOpenWorkspace,
   onRequireLogin,
 }) => {
+  const { isPlatformOwner } = useAuth();
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activePreview, setActivePreview] = useState<PreviewTab>('desktop');
@@ -264,22 +266,41 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
           {/* Pricing & Direct One-Time Purchase Panel */}
           <div className="lg:col-span-2 rounded-2xl border border-[#D4AF37]/40 bg-zinc-950/90 p-5 space-y-4">
             <div className="flex items-baseline justify-between">
-              <span className="text-xs uppercase tracking-wider text-zinc-400">One-Time Template Licence</span>
+              <span className="text-xs uppercase tracking-wider text-zinc-400">
+                {isPlatformOwner ? 'Platform Owner Licence' : 'One-Time Template Licence'}
+              </span>
               <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
-                {isSkuActive ? 'Owner Approved' : 'Approval Required'}
+                {isPlatformOwner ? 'Owner Unlocked Free' : isSkuActive ? 'Owner Approved' : 'Approval Required'}
               </span>
             </div>
 
             <div>
-              <div className="text-3xl font-bold text-white">₹{basePrice.toLocaleString('en-IN')}</div>
+              <div className="text-3xl font-bold text-white">
+                {isPlatformOwner ? '₹0 (Free)' : `₹${basePrice.toLocaleString('en-IN')}`}
+              </div>
               <div className="text-xs text-zinc-400 mt-1">
-                {gstPercent > 0
-                  ? `+ ${gstPercent}% GST (₹${gstAmount.toLocaleString('en-IN')}) = ₹${finalPayable.toLocaleString('en-IN')} total payable`
-                  : catalog?.product?.taxNote || 'GST not charged (Platform GST not registered).'}
+                {isPlatformOwner
+                  ? 'Complimentary Platform Owner full unlock — zero purchase, credit, or payment needed.'
+                  : gstPercent > 0
+                    ? `+ ${gstPercent}% GST (₹${gstAmount.toLocaleString('en-IN')}) = ₹${finalPayable.toLocaleString('en-IN')} total payable`
+                    : catalog?.product?.taxNote || 'GST not charged (Platform GST not registered).'}
               </div>
             </div>
 
-            {!loading && (
+            {!loading && isPlatformOwner ? (
+              <div className="space-y-3 pt-1">
+                <div className="p-3 rounded-xl bg-emerald-950/50 border border-emerald-700/50 text-xs text-emerald-200">
+                  Official Platform Owner account active. Launch your CineBharat Studio Portal workspace immediately with no payment gate.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenWorkspace()}
+                  className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-bold text-sm hover:brightness-110"
+                >
+                  Open CineBharat Workspace Free (Owner)
+                </button>
+              </div>
+            ) : !loading ? (
               <div className="space-y-2 pt-1">
                 <label className="block text-xs text-zinc-300">
                   Initial Portal Name
@@ -337,7 +358,7 @@ export const CineBharatSalesPage: React.FC<CineBharatSalesPageProps> = ({
                   <p className="text-xs text-amber-300">{installResult.error}</p>
                 )}
               </div>
-            )}
+            ) : null}
           </div>
         </section>
 

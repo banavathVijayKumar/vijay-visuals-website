@@ -47,6 +47,7 @@ import { OwnerTemplatePricing } from './OwnerTemplatePricing';
 import { OwnerTemplateDemos } from './OwnerTemplateDemos';
 import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 import { SpecialCustomersPanel } from './SpecialCustomersPanel';
+import { OwnerAccessControlPanel } from './OwnerAccessControlPanel';
 import { AdminSaasPrices } from './AdminSaasPrices';
 import { AdminSaasSubscriptions } from './AdminSaasSubscriptions';
 
@@ -217,11 +218,13 @@ type ModuleKey =
   | 'template_demos'
   | 'saas_subscriptions'
   | 'saas_prices'
+  | 'access_control'
   | 'special_customers'
   | 'registration_metrics';
 
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
+  { key: 'access_control', label: 'Access Control Center', icon: ShieldCheck },
   { key: 'finance', label: 'Financial Management', icon: WalletCards },
   { key: 'reseller_earnings', label: 'Domain & Hosting Earnings', icon: Globe2 },
   { key: 'commission_settings', label: 'Commission Settings', icon: Sliders },
@@ -1188,6 +1191,10 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
                 </div>
               </Panel>
             </div>
+          ) : null}
+
+          {module === 'access_control' ? (
+            <OwnerAccessControlPanel onNotify={onNotify} />
           ) : null}
 
           {module === 'special_customers' ? (

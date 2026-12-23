@@ -140,7 +140,7 @@ interface SaasPaymentInfo {
 
 interface SaasEntitlementInfo {
   ok: boolean;
-  source: 'paid_subscription' | 'trial' | 'none';
+  source: 'paid_subscription' | 'trial' | 'owner_free' | 'none';
   reason: string;
   trialEligible: boolean;
   trialActive: boolean;
@@ -817,42 +817,60 @@ export function SaaSDashboard({ lang }: { lang: Lang }) {
           <p className="text-[#B8B8C8]">{t.saasModuleSubtitle || 'Add-on business modules for your tenant website.'}</p>
         </div>
 
-        <section className="rounded-xl border border-[#D4AF37]/40 bg-[#1D1A10]/60 p-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-serif font-bold text-[#ECC86A] mb-1">7 Days Free Trial</h2>
-              <p className="text-sm text-[#B8B8C8]">
-                Try all five SaaS modules — Digital Business Cards, Loyalty Programs, Restaurant Management, Google Reviews, Demo Bookings.
-              </p>
-              <p className="text-xs text-[#8E8EA2] mt-2">No payment required to start · No automatic charges · One trial per customer</p>
+        {isPlatformOwner || entitlement?.source === 'owner_free' ? (
+          <section className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 p-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-serif font-bold text-emerald-300 mb-1">
+                  Platform Owner Full Access — All 5 SaaS Modules Unlocked Free
+                </h2>
+                <p className="text-sm text-[#D5E6DF]">
+                  Digital Business Cards, QR Loyalty, Restaurant Management, Google Reviews, and Demo Bookings are unlocked free (₹0) with zero trial consumption or upgrade charges.
+                </p>
+              </div>
+              <div className="px-4 py-2 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 text-xs font-semibold shrink-0">
+                Owner Complimentary Active
+              </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-              {trialEligible && !trialActive && !trialConsumed ? (
-                <button
-                  type="button"
-                  onClick={startTrial}
-                  disabled={trialBusy}
-                  className="px-4 py-2 rounded bg-[#DFBA5A] text-[#060609] font-semibold hover:bg-[#ECC86A] disabled:opacity-50"
-                >
-                  {trialBusy ? <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> : null}Start 7-Day Free Trial
-                </button>
-              ) : trialActive ? (
-                <div className="px-4 py-2 rounded bg-[#065f46]/20 text-[#34d399] border border-[#065f46]/40 text-sm">
-                  Trial active · {trialRemainingDays} days remaining · Expires {formatDate(trialExpiresAt)}
-                </div>
-              ) : (
-                <div className="px-4 py-2 rounded bg-[#b91c1c]/20 text-[#f87171] border border-[#b91c1c]/40 text-sm">
-                  Trial already used · One trial per customer
-                </div>
-              )}
-              {trialError && (
-                <div className="px-4 py-2 rounded bg-[#b91c1c]/20 text-[#f87171] border border-[#b91c1c]/40 text-sm">
-                  {trialError}
-                </div>
-              )}
+          </section>
+        ) : (
+          <section className="rounded-xl border border-[#D4AF37]/40 bg-[#1D1A10]/60 p-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-serif font-bold text-[#ECC86A] mb-1">7 Days Free Trial</h2>
+                <p className="text-sm text-[#B8B8C8]">
+                  Try all five SaaS modules — Digital Business Cards, Loyalty Programs, Restaurant Management, Google Reviews, Demo Bookings.
+                </p>
+                <p className="text-xs text-[#8E8EA2] mt-2">No payment required to start · No automatic charges · One trial per customer</p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                {trialEligible && !trialActive && !trialConsumed ? (
+                  <button
+                    type="button"
+                    onClick={startTrial}
+                    disabled={trialBusy}
+                    className="px-4 py-2 rounded bg-[#DFBA5A] text-[#060609] font-semibold hover:bg-[#ECC86A] disabled:opacity-50"
+                  >
+                    {trialBusy ? <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> : null}Start 7-Day Free Trial
+                  </button>
+                ) : trialActive ? (
+                  <div className="px-4 py-2 rounded bg-[#065f46]/20 text-[#34d399] border border-[#065f46]/40 text-sm">
+                    Trial active · {trialRemainingDays} days remaining · Expires {formatDate(trialExpiresAt)}
+                  </div>
+                ) : (
+                  <div className="px-4 py-2 rounded bg-[#b91c1c]/20 text-[#f87171] border border-[#b91c1c]/40 text-sm">
+                    Trial already used · One trial per customer
+                  </div>
+                )}
+                {trialError && (
+                  <div className="px-4 py-2 rounded bg-[#b91c1c]/20 text-[#f87171] border border-[#b91c1c]/40 text-sm">
+                    {trialError}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {allModules.map((code) => {

@@ -26,21 +26,11 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
-import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
-
-async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
-  if (!env.DB) return null;
-  try {
-    const row = await env.DB.prepare(
-      `SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`
-    )
-      .bind(ownerUserId)
-      .first<{ id: number }>();
-    return row?.id ?? null;
-  } catch {
-    return null;
-  }
-}
+import {
+  getSaasEntitlementStatus,
+  resolveOrProvisionSaasTenantId,
+  saasEntitlementDeniedResponse,
+} from '../_saasEntitlements';
 
 function noTenantResponse() {
   return jsonResponse({
@@ -88,7 +78,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const sub = url.pathname.split('/').slice(-2)[0]; // customers | transactions | rewards
   const isDetailId = id && id.startsWith('loyalty_');
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
 
   // Program detail or list.
   if (isDetailId && sub !== 'customers' && sub !== 'transactions' && sub !== 'rewards') {
@@ -197,9 +187,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
   const programId = `loyalty_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'qr-loyalty');
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'qr-loyalty', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'qr-loyalty');
 
   try {
@@ -254,9 +244,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'qr-loyalty', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'qr-loyalty');
 
   const id = new URL(request.url).pathname.split('/').pop();
@@ -339,9 +329,9 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     return jsonResponse({ error: 'Database binding is not configured.' }, 503);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'qr-loyalty', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'qr-loyalty');
 
   const id = new URL(request.url).pathname.split('/').pop();

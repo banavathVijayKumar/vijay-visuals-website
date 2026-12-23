@@ -11,21 +11,11 @@ import {
   jsonResponse,
   errorJson,
 } from '../_shared';
-import { ensureSaasTrialGrant, getSaasEntitlementStatus } from '../_saasEntitlements';
-
-async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
-  if (!env.DB) return null;
-  try {
-    const row = await env.DB.prepare(
-      `SELECT id FROM tenants WHERE owner_id = ? ORDER BY id ASC LIMIT 1`
-    )
-      .bind(ownerUserId)
-      .first<{ id: number }>();
-    return row?.id ?? null;
-  } catch {
-    return null;
-  }
-}
+import {
+  ensureSaasTrialGrant,
+  getSaasEntitlementStatus,
+  resolveOrProvisionSaasTenantId,
+} from '../_saasEntitlements';
 
 function noTenantResponse() {
   return jsonResponse({
@@ -49,8 +39,25 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonResponse({ error: 'Database binding is not configured.', code: 'DB_UNAVAILABLE' }, 503);
   }
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
+
+  if (auth.user.isOwner) {
+    return jsonResponse({
+      ok: true,
+      trialGranted: false,
+      ownerFree: true,
+      trial: {
+        status: 'owner_free',
+        startedAt: null,
+        expiresAt: null,
+        remainingDays: null,
+        consumed: false,
+        eligible: false,
+      },
+      message: 'Platform Owner has full complimentary access to all SaaS modules — no trial is needed.',
+    }, 200);
+  }
 
   // Pre-check: trial already exists for this owner (one trial per customer).
   const preExisting = await env.DB.prepare(
@@ -64,7 +71,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   await ensureSaasTrialGrant(env, auth.user.id, tenantId);
 
   // Read the resulting entitlement state.
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, undefined, Boolean(auth.user.isOwner));
 
   const trialGranted = !preExisting;
 

@@ -244,7 +244,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   onContinueToPackages,
   onNotify,
 }) => {
-  const { profile, ownedTenants, openAuthModal, signInWithGoogle, refreshProfile } = useAuth();
+  const { profile, ownedTenants, isPlatformOwner, openAuthModal, signInWithGoogle, refreshProfile } = useAuth();
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [editingTenantId, setEditingTenantId] = useState<number | null>(null);
   const [templateSeedSource, setTemplateSeedSource] = useState<string | null>(null);
@@ -520,9 +520,10 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to update publish state.';
       if (
-        msg.toLowerCase().includes('payment') ||
-        msg.toLowerCase().includes('subscription') ||
-        msg.toLowerCase().includes('package')
+        !isPlatformOwner &&
+        (msg.toLowerCase().includes('payment') ||
+          msg.toLowerCase().includes('subscription') ||
+          msg.toLowerCase().includes('package'))
       ) {
         setPurchaseModalTenantId(editingTenantId);
         setPurchaseModalWebsiteId(
@@ -1181,7 +1182,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
           pMsg.toLowerCase().includes('subscription') ||
           pMsg.toLowerCase().includes('package');
 
-        if (isPaymentRequired) {
+        if (isPaymentRequired && !isPlatformOwner) {
           let savedId = editingTenantId;
           let savedWebsiteId =
             ownedTenants.find((t) => t.id === savedId)?.websiteId || '';

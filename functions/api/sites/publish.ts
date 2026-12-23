@@ -65,7 +65,8 @@ export const onRequestPost = async ({ request, env }: { request: Request; env: C
       env,
       websiteId,
       effectiveOwnerId,
-      hasAdminAccess
+      hasAdminAccess,
+      Boolean(user.isOwner)
     );
     const effectiveMaxWebsites = entitlement.hasActiveSubscription
       ? Math.max(1, Math.floor(Number(entitlement.maxWebsites) || 1))

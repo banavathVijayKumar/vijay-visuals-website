@@ -24,6 +24,7 @@ import { DEMO_STORE_TEMPLATE_MAP } from '../lib/templateTransfer';
 import { TEMPLATE_CLAIM_DISCLOSURE, TEMPLATES_DATA, type BusinessTemplate } from '../lib/templatesData';
 import { getTemplateVisual, TEMPLATE_VISUAL_DISCLOSURE } from '../lib/templateVisuals';
 import { apiFetch, getAuthAccessToken } from '../lib/api';
+import { useAuth } from '../hooks/useAuth';
 import {
   TEMPLATE_PURCHASE_DETAILS,
   TEMPLATE_PURCHASE_EXCLUSIONS,
@@ -251,7 +252,9 @@ interface PremiumTemplateCardProps {
     totalInr: number;
   };
   ownedTemplatePlanCodes: Set<string>;
+  isPlatformOwner?: boolean;
   onOpenStorefront: (slug: string) => void;
+  onUseTemplate: (templateId: string) => void;
   onNotify: (message: string) => void;
   setDetailTemplateId: (id: string | null) => void;
   setPurchaseTemplateId: (id: string | null) => void;
@@ -260,7 +263,9 @@ interface PremiumTemplateCardProps {
 const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
   template,
   ownedTemplatePlanCodes,
+  isPlatformOwner = false,
   onOpenStorefront,
+  onUseTemplate,
   onNotify,
   setDetailTemplateId,
   setPurchaseTemplateId,
@@ -268,7 +273,7 @@ const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
   const visual = getTemplateVisual(template.templateId);
   const demoSlug = DEMO_BY_TEMPLATE.get(template.templateId);
   const planCode = template.id;
-  const isOwned = ownedTemplatePlanCodes.has(planCode);
+  const isOwned = isPlatformOwner || ownedTemplatePlanCodes.has(planCode);
   const packageName = getPackageName(template.templateId);
   // Prices and tax come exclusively from the server pricing response. The UI
   // never invents a GST rate or a final payable total.
@@ -349,16 +354,22 @@ const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
             </div>
             <div className="flex items-baseline justify-between gap-2 mb-2">
               <span className="text-[10px] uppercase tracking-widest text-[#8E8EA2]">
-                Price (one-time)
+                {isPlatformOwner ? 'Owner Access' : 'Price (one-time)'}
               </span>
-              <span className="text-sm font-bold text-[#D4AF37]">{formatInr(template.priceInr)}</span>
+              <span className="text-sm font-bold text-[#D4AF37]">
+                {isPlatformOwner ? '₹0 (Free)' : formatInr(template.priceInr)}
+              </span>
               <span className="text-[9px] text-[#8E8EA2] ml-1">
-                {gstPercent > 0 ? `+ GST ${gstPercent}%` : 'GST not applicable'}
+                {isPlatformOwner
+                  ? 'Platform Owner Full Unlock'
+                  : gstPercent > 0
+                    ? `+ GST ${gstPercent}%`
+                    : 'GST not applicable'}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2 text-[9px] text-[#8E8EA2]">
               <span>Total payable</span>
-              <span className="text-[#C5C5D6]">{formatInr(totalInr)}</span>
+              <span className="text-[#C5C5D6]">{isPlatformOwner ? '₹0 (Complimentary)' : formatInr(totalInr)}</span>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 mt-3">
@@ -380,12 +391,16 @@ const PremiumTemplateCard: React.FC<PremiumTemplateCardProps> = ({
             <button
               type="button"
               onClick={() => {
+                if (isPlatformOwner) {
+                  onUseTemplate(template.templateId);
+                  return;
+                }
                 navigateToTemplateSales(template.templateId);
               }}
               className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#D4AF37] px-2 py-2 text-[11px] font-bold text-[#08080A] hover:brightness-110"
             >
               <ArrowRight className="w-3.5 h-3.5" />
-              Buy Now
+              {isPlatformOwner ? 'Use Free' : 'Buy Now'}
             </button>
           </div>
           <button
@@ -426,6 +441,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
   onNotify,
 }) => {
   const t = getI18n(lang);
+  const { isPlatformOwner } = useAuth();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sort, setSort] = useState<SortMode>('featured');
@@ -752,8 +768,14 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
             </div>
             <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
               <div className="text-left lg:text-right">
-                <div className="text-2xl font-bold text-[#F5E2AC]">₹8,999 One-Time</div>
-                <div className="text-[11px] text-[#9E9EB5]">Standalone Portal SKU · Owner-managed approval</div>
+                <div className="text-2xl font-bold text-[#F5E2AC]">
+                  {isPlatformOwner ? '₹0 · Free (Platform Owner)' : '₹8,999 One-Time'}
+                </div>
+                <div className="text-[11px] text-[#9E9EB5]">
+                  {isPlatformOwner
+                    ? 'Full Platform Owner Unlock · Zero Purchase Required'
+                    : 'Standalone Portal SKU · Owner-managed approval'}
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -770,13 +792,23 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                 >
                   <Settings className="w-3.5 h-3.5" /> Customize Template
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onBuyCineBharat?.()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
-                >
-                  Buy This Template <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                {isPlatformOwner ? (
+                  <button
+                    type="button"
+                    onClick={() => onCustomizeCineBharat?.()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
+                  >
+                    Launch Free (Owner) <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onBuyCineBharat?.()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#08080A] text-xs font-bold hover:brightness-110"
+                  >
+                    Buy This Template <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -850,7 +882,9 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
                       key={template.id}
                       template={template}
                       ownedTemplatePlanCodes={ownedTemplatePlanCodes}
+                      isPlatformOwner={isPlatformOwner}
                       onOpenStorefront={onOpenStorefront}
+                      onUseTemplate={onUseTemplate}
                       onNotify={onNotify}
                       setDetailTemplateId={setDetailTemplateId}
                       setPurchaseTemplateId={setPurchaseTemplateId}

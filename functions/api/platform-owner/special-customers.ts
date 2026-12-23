@@ -77,6 +77,18 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   const customerEmail = url.searchParams.get('customerEmail');
 
   try {
+    // Keep expired limited-duration complimentary grants synced before listing.
+    try {
+      await env.DB.prepare(
+        `UPDATE special_customer_grants
+         SET status = 'expired', updated_at = datetime('now')
+         WHERE status = 'active' AND is_lifetime = 0
+           AND expiry_date IS NOT NULL AND expiry_date < date('now')`
+      ).run();
+    } catch {
+      // Non-fatal if table or date filter is not applicable on empty fixtures
+    }
+
     let query = `
       SELECT scg.id, scg.entitlement_id, scg.customer_user_id, scg.customer_email,
              scg.granted_by_owner_id, scg.granted_by_owner_email, scg.plan_code,
@@ -244,8 +256,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const existingGrant = await env.DB.prepare(
     `SELECT scg.id FROM special_customer_grants scg
      JOIN tenant_lifetime_entitlements le ON le.id = scg.entitlement_id
-     WHERE scg.customer_user_id = ? AND scg.plan_code = ? AND scg.template_id = ?
+     WHERE scg.customer_user_id = ? AND scg.plan_code = ? AND COALESCE(scg.template_id, '') = ?
        AND scg.status = 'active' AND le.status = 'active'
+       AND (scg.is_lifetime = 1 OR scg.expiry_date IS NULL OR scg.expiry_date >= date('now'))
      LIMIT 1`
   ).bind(customer.id, planCode, templateId || '').first<{ id: number }>();
 

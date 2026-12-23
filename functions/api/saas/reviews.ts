@@ -23,18 +23,11 @@ import {
   rateLimitResponse,
 } from '../_shared';
 import { isMissingTableError } from '../_tenantAccess';
-import { getSaasEntitlementStatus, saasEntitlementDeniedResponse } from '../_saasEntitlements';
-
-async function resolveTenantId(env: CloudflareEnv, ownerUserId: string): Promise<number | null> {
-  if (!env.DB) return null;
-  try {
-    const row = await env.DB.prepare(`SELECT id FROM tenants WHERE owner_id = ? LIMIT 1`)
-      .bind(ownerUserId).first<{ id: number }>();
-    return row?.id ?? null;
-  } catch {
-    return null;
-  }
-}
+import {
+  getSaasEntitlementStatus,
+  resolveOrProvisionSaasTenantId,
+  saasEntitlementDeniedResponse,
+} from '../_saasEntitlements';
 
 function noTenantResponse() {
   return jsonResponse({ error: 'No tenant associated with this account.', code: 'NO_TENANT' }, 403);
@@ -223,7 +216,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   if (!auth.ok) return auth.response;
   if (!env.DB) return jsonResponse({ error: 'Database binding is not configured.' }, 503);
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
   const { resource, itemId } = resourceAndId(request);
 
@@ -282,9 +275,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   if (!body.businessName || !body.businessName.trim()) return jsonResponse({ error: 'Business name is required.' }, 400);
 
   const connectionId = `gmb_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'ai-reviews');
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'ai-reviews', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'ai-reviews');
 
   try {
@@ -331,9 +324,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   if (!auth.ok) return auth.response;
   if (!env.DB) return jsonResponse({ error: 'Database binding is not configured.' }, 503);
 
-  const tenantId = await resolveTenantId(env, auth.user.id);
+  const tenantId = await resolveOrProvisionSaasTenantId(env, auth.user.id, Boolean(auth.user.isOwner));
   if (tenantId === null) return noTenantResponse();
-  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId);
+  const entitlement = await getSaasEntitlementStatus(env, auth.user.id, tenantId, 'ai-reviews', Boolean(auth.user.isOwner));
   if (!entitlement.ok) return saasEntitlementDeniedResponse(entitlement, 'ai-reviews');
 
   const { resource, itemId } = resourceAndId(request);
