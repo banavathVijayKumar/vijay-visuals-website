@@ -110,6 +110,7 @@ function makeEnv(d1: D1Database): CloudflareEnv {
     DB: d1,
     SUPABASE_URL: 'https://supabase.invalid',
     SUPABASE_ANON_KEY: 'anon-local-test-key',
+    CF_PAGES_BRANCH: 'main',
     RAZORPAY_KEY_ID: 'rzp_test_local',
     RAZORPAY_KEY_SECRET: 'test_secret',
   } as CloudflareEnv;
