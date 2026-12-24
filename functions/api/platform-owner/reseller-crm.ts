@@ -591,6 +591,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
               websiteId: String(primaryDeal.website_id),
               templateId: String(primaryDeal.template_id),
               packageName: String(primaryDeal.package_name),
+              billingCycle: String(primaryDeal.billing_cycle || 'one_time'),
               sellingPriceInr: Number(primaryDeal.selling_price_inr || 0),
               paymentMode: String(primaryDeal.payment_mode),
               paymentStatus: String(primaryDeal.payment_status),
@@ -1269,6 +1270,10 @@ async function handleCrmMutation(context: PagesContext): Promise<Response> {
           : 'business-website';
       const defaultPkg = PACKAGE_DEFAULTS[packageCode] || PACKAGE_DEFAULTS['business-website'];
       const packageName = sanitizeText(String(body.packageName || defaultPkg.name), 140);
+      const billingCycleRaw = sanitizeText(String(body.billingCycle || 'one_time'), 24).toLowerCase();
+      const billingCycle = ['one_time', 'monthly', 'yearly'].includes(billingCycleRaw)
+        ? billingCycleRaw
+        : 'one_time';
       const sellingPriceInr =
         body.sellingPriceInr !== undefined ? clampInt(body.sellingPriceInr) : defaultPkg.priceInr;
       const paymentMode = body.paymentMode === 'complimentary' && sellingPriceInr === 0
@@ -1292,6 +1297,7 @@ async function handleCrmMutation(context: PagesContext): Promise<Response> {
         template: { id: tpl.id, name: tpl.name, features: tpl.features || [] },
         packageCode,
         packageName,
+        billingCycle,
         tagline: sanitizeText(String(body.tagline || tpl.description), 240),
         description: tpl.description,
         logoText: intake.logoText || businessName.slice(0, 6).toUpperCase() || 'VV',
@@ -1329,7 +1335,7 @@ async function handleCrmMutation(context: PagesContext): Promise<Response> {
              deal_number, website_id, customer_user_id, customer_email, template_id, package_name,
              billing_cycle, base_package_inr, selling_price_inr, payment_mode, payment_status,
              customer_edit_access, customer_publish_permission, deal_status, notes, created_by_owner_id
-           ) VALUES (?, ?, ?, ?, ?, ?, 'one_time', ?, ?, ?, ?, 1, 0, 'active', ?, ?)`
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'active', ?, ?)`
         )
         .bind(
           dealNumber,
@@ -1338,6 +1344,7 @@ async function handleCrmMutation(context: PagesContext): Promise<Response> {
           cust.email.toLowerCase(),
           tpl.id,
           packageName,
+          billingCycle,
           sellingPriceInr,
           sellingPriceInr,
           paymentMode,
@@ -1388,6 +1395,7 @@ async function handleCrmMutation(context: PagesContext): Promise<Response> {
           tenantRowId: Number(siteInsert.meta?.last_row_id || 0),
           publicSlug: slug,
           dealNumber,
+          billingCycle,
           sellingPriceInr,
           paymentStatus,
           status: 'unpublished',

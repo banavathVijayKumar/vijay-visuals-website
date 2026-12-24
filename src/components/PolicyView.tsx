@@ -31,6 +31,8 @@ interface PolicyPage {
 }
 
 export const DRAFT_POLICY_STATUS = 'Policy status: Approved — Preview';
+export const PRODUCTION_POLICY_STATUS =
+  'Policy status: Draft pending Owner legal review & Production approval';
 
 /** Owner-approved refund and cancellation policy for Preview use. */
 export const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
@@ -189,8 +191,15 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page, lang = 'en' }) => 
     pending: sourceDoc.pending.map(translate),
   };
   const isDraftPolicy = page === 'refund' || page === 'cancellation';
+  const isProductionHost =
+    typeof window !== 'undefined' && window.location.hostname === 'vijay-visuals-site.pages.dev';
+  const effectivePolicyStatus = isProductionHost ? PRODUCTION_POLICY_STATUS : DRAFT_POLICY_STATUS;
+  const effectiveSummary =
+    isDraftPolicy && isProductionHost
+      ? 'Draft refund and cancellation terms pending Owner legal details and Production approval.'
+      : doc.summary;
   return (
-    <main className="min-h-screen bg-[#060609] px-6 py-14 text-[#E4E4EE]">
+    <main className="min-h-screen bg-[#060609] px-4 sm:px-6 py-10 sm:py-14 text-[#E4E4EE]">
       <article className="mx-auto max-w-3xl space-y-8">
         {!isFullPublicSurfaceLanguage(lang) && (
           <p role="status" className="rounded-md border border-amber-500/30 bg-amber-950/10 px-3 py-2 text-[11px] text-[#D8C7A5]">
@@ -199,11 +208,11 @@ export const PolicyView: React.FC<PolicyViewProps> = ({ page, lang = 'en' }) => 
         )}
         <header className="space-y-3 border-b border-[#262635] pb-6">
           <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37]">VIJAY VISUALS</p>
-          <h1 className="text-3xl font-semibold text-white">{doc.title}</h1>
-          <p className="text-sm text-[#9A9AAE]">{doc.summary}</p>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-white break-words">{doc.title}</h1>
+          <p className="text-sm text-[#9A9AAE]">{effectiveSummary}</p>
           {isDraftPolicy ? (
             <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-[#D8C7A5]">
-              <p className="font-semibold text-amber-200">{DRAFT_POLICY_STATUS}</p>
+              <p className="font-semibold text-amber-200">{effectivePolicyStatus}</p>
               <p className="mt-1">{t.policyDraftReviewNotice}</p>
             </div>
           ) : (

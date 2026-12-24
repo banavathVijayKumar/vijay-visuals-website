@@ -94,6 +94,7 @@ interface CrmLead {
     websiteId: string;
     templateId: string;
     packageName: string;
+    billingCycle?: string;
     sellingPriceInr: number;
     paymentMode: string;
     paymentStatus: string;
@@ -259,6 +260,7 @@ export const OwnerResellerCrmPanel: React.FC<OwnerResellerCrmPanelProps> = ({
   const [saleSlug, setSaleSlug] = useState('');
   const [salePackageCode, setSalePackageCode] = useState('business-website');
   const [salePackageName, setSalePackageName] = useState('Gold / Business Website Package');
+  const [saleBillingCycle, setSaleBillingCycle] = useState<'one_time' | 'monthly' | 'yearly'>('one_time');
   const [salePriceInr, setSalePriceInr] = useState('7999');
   const [saleNotes, setSaleNotes] = useState('');
 
@@ -473,6 +475,7 @@ export const OwnerResellerCrmPanel: React.FC<OwnerResellerCrmPanelProps> = ({
         templateId: saleTemplateId,
         packageCode: salePackageCode,
         packageName: salePackageName,
+        billingCycle: saleBillingCycle,
         sellingPriceInr: Number(salePriceInr || 0),
         notes: saleNotes.trim(),
       },
@@ -1209,6 +1212,16 @@ export const OwnerResellerCrmPanel: React.FC<OwnerResellerCrmPanelProps> = ({
                             <option value="ecommerce-website">Premium E-Commerce (₹14,999)</option>
                             <option value="custom">Custom Selling Price</option>
                             <option value="free-start">Free Start (₹0)</option>
+                          </select>
+                          <select
+                            value={saleBillingCycle}
+                            onChange={(e) => setSaleBillingCycle(e.target.value as 'one_time' | 'monthly' | 'yearly')}
+                            aria-label="Billing cycle"
+                            className="rounded-lg border border-[#252534] bg-[#08080A] px-3 py-2 text-white"
+                          >
+                            <option value="one_time">One-Time Package</option>
+                            <option value="monthly">Monthly Plan</option>
+                            <option value="yearly">Yearly Plan</option>
                           </select>
                           <input type="number" min={0} value={salePriceInr} onChange={(e) => setSalePriceInr(e.target.value)} placeholder="Custom Selling Price (₹)" className="rounded-lg border border-[#252534] bg-[#08080A] px-3 py-2 text-white" />
                         </div>

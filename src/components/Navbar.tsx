@@ -134,11 +134,11 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
         </a>
 
         {/* Center: Desktop Navigation Bar matching Reference Layout */}
-        <nav className="hidden lg:flex min-w-0 flex-1 items-center gap-0.5 xl:gap-1 overflow-x-auto whitespace-nowrap text-xs font-medium text-[#C4C4D4] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav className="hidden lg:flex min-w-0 flex-1 items-center gap-0 xl:gap-0.5 overflow-x-auto whitespace-nowrap text-[11px] xl:text-xs font-medium text-[#C4C4D4] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <a
             href="#hero"
             onClick={(event) => handleSectionClick(event, 'hero')}
-            className={`inline-flex shrink-0 min-h-11 items-center px-2.5 xl:px-3 py-1.5 rounded-full transition-all ${
+            className={`inline-flex shrink-0 min-h-11 items-center px-2 xl:px-2.5 py-1.5 rounded-full transition-all ${
               activeView === 'studio'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 shadow-[0_0_12px_rgba(212,175,55,0.25)] font-semibold'
                 : 'hover:text-white'
@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#templates"
             onClick={(event) => handleSectionClick(event, 'templates')}
-            className="inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
           >
             Templates
           </a>
@@ -158,7 +158,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#categories"
             onClick={(event) => handleSectionClick(event, 'categories')}
-            className="inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
           >
             Categories
           </a>
@@ -166,7 +166,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#packages"
             onClick={(event) => handleSectionClick(event, 'packages')}
-            className="inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
           >
             Packages
           </a>
@@ -174,7 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#hosting"
             onClick={(event) => handleSectionClick(event, 'hosting')}
-            className="inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
           >
             Hosting
           </a>
@@ -182,7 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#services"
             onClick={(event) => handleSectionClick(event, 'services')}
-            className="inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
           >
             Our Platform
           </a>
@@ -190,7 +190,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/#offers"
             onClick={(event) => handleSectionClick(event, 'offers')}
-            className="inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
+            className="inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full hover:text-white hover:bg-white/5 transition-colors"
           >
             Offers
           </a>
@@ -199,7 +199,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
             href={viewHref('demo-builder')}
             onClick={(event) => handleViewClick(event, 'demo-builder')}
             title="Explore What Your Business Can Become"
-            className={`inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full transition-all ${
+            className={`inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full transition-all ${
               activeView === 'demo-builder'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
                 : 'hover:text-white hover:bg-white/5'
@@ -211,7 +211,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/how-it-works"
             onClick={(event) => handleViewClick(event, 'how-it-works')}
-            className={`inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full transition-all ${
+            className={`inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full transition-all ${
               activeView === 'how-it-works'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
                 : 'hover:text-white hover:bg-white/5'
@@ -223,7 +223,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/about"
             onClick={(event) => handleViewClick(event, 'about')}
-            className={`inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full transition-all ${
+            className={`inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full transition-all ${
               activeView === 'about'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
                 : 'hover:text-white hover:bg-white/5'
@@ -235,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/contact"
             onClick={(event) => handleViewClick(event, 'contact')}
-            className={`inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full transition-all ${
+            className={`inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full transition-all ${
               activeView === 'contact'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
                 : 'hover:text-white hover:bg-white/5'
@@ -247,7 +247,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
           <a
             href="/login"
             onClick={(event) => handleViewClick(event, 'login')}
-            className={`inline-flex shrink-0 min-h-11 items-center px-2.5 py-1.5 rounded-full transition-all ${
+            className={`inline-flex shrink-0 min-h-11 items-center px-1.5 xl:px-2 py-1.5 rounded-full transition-all ${
               activeView === 'login'
                 ? 'bg-[#251E10]/90 text-[#ECC86A] border border-[#D4AF37]/60 font-semibold'
                 : 'hover:text-white hover:bg-white/5'
@@ -258,12 +258,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activeView, onNavigate, lang }) 
         </nav>
 
         {/* Right: "Get a Quote ->" Button + Customer Auth / Profile */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {/* "Get a Quote ->" Pill Button */}
           <button
             type="button"
             onClick={() => scrollToSection('packages')}
-            className="hidden sm:inline-flex min-h-11 items-center gap-1.5 px-4 py-1.5 rounded-full border border-[#D4AF37]/70 bg-gradient-to-r from-[#121624] to-[#1E1928] text-xs font-semibold text-[#F5E2AC] hover:bg-gold-gradient hover:text-[#08080C] hover:border-transparent transition-all shadow-[0_2px_8px_rgba(0,0,0,0.5)] whitespace-nowrap"
+            className="hidden sm:inline-flex min-h-11 items-center gap-1.5 px-3 xl:px-4 py-1.5 rounded-full border border-[#D4AF37]/70 bg-gradient-to-r from-[#121624] to-[#1E1928] text-xs font-semibold text-[#F5E2AC] hover:bg-gold-gradient hover:text-[#08080C] hover:border-transparent transition-all shadow-[0_2px_8px_rgba(0,0,0,0.5)] whitespace-nowrap"
           >
             <span>Get a Quote</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#D4AF37] group-hover:text-[#08080C]" />

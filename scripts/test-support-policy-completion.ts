@@ -16,6 +16,7 @@ import {
   DRAFT_POLICY_STATUS,
   OWNER_INPUT_PLACEHOLDERS,
   PolicyView,
+  PRODUCTION_POLICY_STATUS,
   type PolicyPageKey,
 } from '../src/components/PolicyView.tsx';
 
@@ -92,6 +93,18 @@ await test('refund and cancellation publish the owner draft without unblocking c
   assert.ok(pricing.includes('merchantApprovalVerified: false'));
   assert.ok(pricing.includes('livePaymentAuthorizationVerified: false'));
   assert.ok(createOrder.includes('getPaymentReadiness(context.env).readyForTestPayments'));
+
+  // Simulate Production hostname to verify "Approved — Preview" never leaks onto Production
+  const prevWindow = (globalThis as any).window;
+  try {
+    (globalThis as any).window = { location: { hostname: 'vijay-visuals-site.pages.dev' } };
+    const prodRefundHtml = renderToStaticMarkup(React.createElement(PolicyView, { page: 'refund' }));
+    assert.ok(prodRefundHtml.includes(PRODUCTION_POLICY_STATUS.replaceAll('&', '&amp;')));
+    assert.ok(!prodRefundHtml.includes('Approved — Preview'));
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as any).window;
+    else (globalThis as any).window = prevWindow;
+  }
 });
 
 await test('policies invent no GSTIN, legal entity, address or grievance contact', () => {

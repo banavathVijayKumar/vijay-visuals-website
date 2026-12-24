@@ -285,12 +285,14 @@ describe('Owner Reseller CRM & Offline Website Sales', () => {
         templateId: 'electronics-store',
         packageCode: 'business-website',
         packageName: 'Custom Electronics Deal',
+        billingCycle: 'yearly',
         sellingPriceInr: 5000,
       })
     );
     expect(createDeal.status).toBe(201);
     const dealBody = (await createDeal.json()) as any;
     expect(dealBody.status).toBe('unpublished');
+    expect(dealBody.billingCycle).toBe('yearly');
     const websiteId = dealBody.websiteId as string;
 
     // Prevent duplicate website & duplicate deal
@@ -464,7 +466,9 @@ describe('Owner Reseller CRM & Offline Website Sales', () => {
     expect(finalCrm.reports.fullyPaidCustomers).toBe(1);
     expect(finalCrm.reports.websitesDelivered).toBe(1);
     expect(finalCrm.reports.verifiedRevenueInr).toBe(5000);
-    expect(finalCrm.leads.find((l: any) => l.leadKey === 'uid:cust_unpaid').invoices.length).toBe(1);
+    const promotedPaidLead = finalCrm.leads.find((l: any) => l.leadKey === 'uid:cust_unpaid');
+    expect(promotedPaidLead.deal.billingCycle).toBe('yearly');
+    expect(promotedPaidLead.invoices.length).toBe(1);
     expect(finalCrm.auditLogs.some((a: any) => a.action === 'CRM_WEBSITE_DELIVERED')).toBe(true);
   });
 
