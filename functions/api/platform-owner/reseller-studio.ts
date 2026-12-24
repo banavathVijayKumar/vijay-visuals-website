@@ -578,17 +578,49 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         240
       );
       try {
+        const abandonedKey = `abandoned:${email}`;
+        const priorLead = await db
+          .prepare(
+            `SELECT collected_phone, collected_whatsapp, contact_status, follow_up_date,
+                    last_contacted_at, business_intake_json
+             FROM owner_customer_crm WHERE lead_key = ? LIMIT 1`
+          )
+          .bind(abandonedKey)
+          .first<Record<string, any>>();
+        const mergedPhone = cleanPhoneDigits || String(priorLead?.collected_phone || '');
+        const mergedWhatsapp = cleanPhoneDigits || String(priorLead?.collected_whatsapp || '');
+        const mergedContactStatus =
+          priorLead?.contact_status && String(priorLead.contact_status) !== 'new_lead'
+            ? String(priorLead.contact_status)
+            : 'contacted';
+        const mergedFollowUp = priorLead?.follow_up_date ? String(priorLead.follow_up_date) : null;
+        const mergedLastContacted = priorLead?.last_contacted_at
+          ? String(priorLead.last_contacted_at)
+          : null;
+        const mergedIntake = priorLead?.business_intake_json
+          ? String(priorLead.business_intake_json)
+          : '{}';
+
+        await db
+          .prepare(
+            `UPDATE owner_customer_crm_notes
+             SET lead_key = ?, customer_user_id = ?
+             WHERE lead_key = ?`
+          )
+          .bind(leadKey, resolvedUserId, abandonedKey)
+          .run();
         await db
           .prepare(`DELETE FROM owner_customer_crm WHERE lead_key = ?`)
-          .bind(`abandoned:${email}`)
+          .bind(abandonedKey)
           .run();
         await db
           .prepare(
             `INSERT INTO owner_customer_crm (
                lead_key, customer_user_id, customer_email, customer_name,
                collected_phone, collected_whatsapp, whatsapp_consent, whatsapp_consent_note,
-               contact_status, updated_by_owner_id, created_at, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'contacted', ?, datetime('now'), datetime('now'))
+               contact_status, follow_up_date, last_contacted_at, business_intake_json,
+               updated_by_owner_id, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
              ON CONFLICT(lead_key) DO UPDATE SET
                customer_user_id = excluded.customer_user_id,
                customer_email = excluded.customer_email,
@@ -597,6 +629,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
                collected_whatsapp = CASE WHEN excluded.collected_whatsapp != '' THEN excluded.collected_whatsapp ELSE owner_customer_crm.collected_whatsapp END,
                whatsapp_consent = excluded.whatsapp_consent,
                whatsapp_consent_note = excluded.whatsapp_consent_note,
+               follow_up_date = COALESCE(excluded.follow_up_date, owner_customer_crm.follow_up_date),
+               last_contacted_at = COALESCE(excluded.last_contacted_at, owner_customer_crm.last_contacted_at),
+               business_intake_json = CASE WHEN owner_customer_crm.business_intake_json = '{}' THEN excluded.business_intake_json ELSE owner_customer_crm.business_intake_json END,
                updated_by_owner_id = excluded.updated_by_owner_id,
                updated_at = datetime('now')`
           )
@@ -605,10 +640,14 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             resolvedUserId,
             email,
             fullName,
-            cleanPhoneDigits,
-            cleanPhoneDigits,
+            mergedPhone,
+            mergedWhatsapp,
             whatsappConsent ? 1 : 0,
             consentNote,
+            mergedContactStatus,
+            mergedFollowUp,
+            mergedLastContacted,
+            mergedIntake,
             auth.user.id
           )
           .run();

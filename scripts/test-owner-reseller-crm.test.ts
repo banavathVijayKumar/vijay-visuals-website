@@ -538,6 +538,26 @@ describe('Owner Reseller CRM & Offline Website Sales', () => {
       ).status
     ).toBe(400);
 
+    // Seed prior abandoned-lead follow-up contact, business intake, and call note before promoting
+    await postCrm(
+      ctx('https://preview.pages.dev/api/platform-owner/reseller-crm', 'tok_owner', 'POST', {
+        action: 'update_lead_contact',
+        leadKey: 'abandoned:abandoned@shop.invalid',
+        email: 'abandoned@shop.invalid',
+        contactStatus: 'interested',
+        followUpDate: '2026-12-28',
+        note: 'Walk-in kirana store prior call note',
+      })
+    );
+    await postCrm(
+      ctx('https://preview.pages.dev/api/platform-owner/reseller-crm', 'tok_owner', 'POST', {
+        action: 'collect_update_business_info',
+        leadKey: 'abandoned:abandoned@shop.invalid',
+        email: 'abandoned@shop.invalid',
+        businessIntake: { address: 'Main Bazaar, Guntur' },
+      })
+    );
+
     // Valid invite onboarding promotes abandoned@shop.invalid cleanly with unverified email + consent + exact UID sync
     const shopCreate = await postResellerStudio(
       ctx('https://preview.pages.dev/api/platform-owner/reseller-studio', 'tok_owner', 'POST', {
@@ -563,11 +583,26 @@ describe('Owner Reseller CRM & Offline Website Sales', () => {
     expect(addr?.phone).toBe('9848055667');
 
     const crmRow = db
-      .prepare(`SELECT lead_key, customer_user_id, whatsapp_consent FROM owner_customer_crm WHERE LOWER(customer_email) = 'abandoned@shop.invalid'`)
-      .get() as { lead_key: string; customer_user_id: string; whatsapp_consent: number } | undefined;
+      .prepare(`SELECT lead_key, customer_user_id, whatsapp_consent, contact_status, follow_up_date, business_intake_json FROM owner_customer_crm WHERE LOWER(customer_email) = 'abandoned@shop.invalid'`)
+      .get() as {
+        lead_key: string;
+        customer_user_id: string;
+        whatsapp_consent: number;
+        contact_status: string;
+        follow_up_date: string | null;
+        business_intake_json: string;
+      } | undefined;
     expect(crmRow?.lead_key).toBe('uid:supa_inv_1');
     expect(crmRow?.customer_user_id).toBe('supa_inv_1');
     expect(crmRow?.whatsapp_consent).toBe(1);
+    expect(crmRow?.contact_status).toBe('interested');
+    expect(crmRow?.follow_up_date).toBe('2026-12-28');
+    expect(crmRow?.business_intake_json).toContain('Main Bazaar, Guntur');
+
+    const migratedNotes = db
+      .prepare(`SELECT note FROM owner_customer_crm_notes WHERE lead_key = 'uid:supa_inv_1'`)
+      .all() as Array<{ note: string }>;
+    expect(migratedNotes.some((n) => n.note.includes('Walk-in kirana store prior call note'))).toBe(true);
 
     // Duplicate account blocked (409)
     expect(

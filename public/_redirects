@@ -10,6 +10,8 @@
 /policy/terms/        /terms                 301!
 /policy/refund        /refund                301!
 /policy/refund/       /refund                301!
+/refund-policy        /refund                301!
+/refund-policy/       /refund                301!
 /policy/delivery      /shipping              301!
 /policy/delivery/     /shipping              301!
 /dashboard            /customer-dashboard    301!

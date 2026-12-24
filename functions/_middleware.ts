@@ -62,6 +62,7 @@ export const PLATFORM_ROUTE_ALIASES: Record<string, string> = {
   '/policy/privacy': '/privacy',
   '/policy/terms': '/terms',
   '/policy/refund': '/refund',
+  '/refund-policy': '/refund',
   '/policy/delivery': '/shipping',
   '/dashboard': '/customer-dashboard',
 };

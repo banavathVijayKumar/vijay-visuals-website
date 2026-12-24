@@ -24,6 +24,7 @@ export const LEGACY_PLATFORM_REDIRECTS: Readonly<Record<string, string>> = Objec
   '/policy/privacy': '/privacy',
   '/policy/terms': '/terms',
   '/policy/refund': '/refund',
+  '/refund-policy': '/refund',
   '/policy/delivery': '/shipping',
   '/dashboard': '/customer-dashboard',
 });
