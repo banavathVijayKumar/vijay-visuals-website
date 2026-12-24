@@ -568,7 +568,29 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
         demo_slug: templateData?.demo_slug || '',
       };
     });
-    return [...free, ...premium];
+    const coveredSlugs = new Set<string>([
+      ...free.map((t) => t.templateId),
+      ...premium.map((p) => p.templateId),
+    ]);
+    // Include additional catalog templates (#37–#49, e.g. laundry-dry-cleaning..coffee-shop)
+    // mapped cleanly into the marketplace alongside legacy SKUs.
+    const catalogExtras = TEMPLATES_DATA
+      .filter((item) => !coveredSlugs.has(item.id))
+      .map((item) => ({
+        id: `catalog-${item.id}`,
+        templateId: item.id,
+        name: item.name,
+        category: item.category,
+        description: item.description,
+        previewImageUrl: item.preview_bg,
+        sections: item.features || [],
+        features: item.features || [],
+        included: true,
+        active: true,
+        priceInr: 0,
+        type: 'free' as const,
+      }));
+    return [...free, ...catalogExtras, ...premium];
   }, [freeTemplates, premiumTemplates]);
 
   const filteredTemplates = useMemo(() => {
@@ -630,7 +652,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-3xl">
               <p className="text-xs font-medium tracking-wider text-[#D4AF37] mb-2">
-                A · Website Templates · Template Marketplace · {freeTemplates.length} free + {premiumTemplates.length} premium industry templates
+                A · Website Templates · Template Marketplace · {allTemplates.filter(t => t.type === 'free').length} free + {premiumTemplates.length} premium industry templates
               </p>
               <h1 className="font-luxury text-3xl md:text-4xl font-bold text-white">
                 {t.customerTemplateChoiceTitle}
@@ -815,7 +837,7 @@ export const TemplateMarketplace: React.FC<TemplateMarketplaceProps> = ({
         </div>
 
         <div className="mb-5 flex items-center justify-between text-xs text-[#8E8EA2]">
-          <span>Showing {filteredTemplates.length} of {allTemplates.length} templates ({freeTemplates.filter(f => category === 'all' || categoryForTemplate(f.id) === category).length} free, {premiumTemplates.filter(p => category === 'all' || categoryForTemplate(p.templateId || '') === category).length} premium)</span>
+          <span>Showing {filteredTemplates.length} of {allTemplates.length} templates ({allTemplates.filter(t => t.type === 'free' && (category === 'all' || categoryForTemplate(t.templateId || t.id) === category)).length} free, {premiumTemplates.filter(p => category === 'all' || categoryForTemplate(p.templateId || '') === category).length} premium)</span>
           <span>Demo availability is shown per template</span>
         </div>
 

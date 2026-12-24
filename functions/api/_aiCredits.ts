@@ -145,7 +145,7 @@ function recallIdempotentResponse(key: string): string {
  */
 export async function ensureAiUsageTable(db: any): Promise<void> {
   try {
-    await db.exec(`
+    await db.prepare(`
       CREATE TABLE IF NOT EXISTS tenant_ai_usage (
         id TEXT PRIMARY KEY,
         website_id TEXT NOT NULL,
@@ -162,25 +162,27 @@ export async function ensureAiUsageTable(db: any): Promise<void> {
         error_message TEXT,
         idempotency_scope TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_tenant_ai_usage_website_period 
-        ON tenant_ai_usage(website_id, billing_period, status);
-      CREATE INDEX IF NOT EXISTS idx_tenant_ai_usage_request_id 
-        ON tenant_ai_usage(request_id, idempotency_scope);
-    `);
-    // Existing deployments created this table before the tenant-scoped
-    // idempotency key was added. Additive, idempotent and safe to ignore.
-    try {
-      await db.exec(
-        `ALTER TABLE tenant_ai_usage ADD COLUMN idempotency_scope TEXT NOT NULL DEFAULT ''`
-      );
-    } catch {}
-    try {
-      await db.exec(
-        `CREATE INDEX IF NOT EXISTS idx_tenant_ai_usage_request_scope
-           ON tenant_ai_usage(request_id, idempotency_scope)`
-      );
-    } catch {}
+      )
+    `).run();
+  } catch {}
+  try {
+    await db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_tenant_ai_usage_website_period
+         ON tenant_ai_usage(website_id, billing_period, status)`
+    ).run();
+  } catch {}
+  // Existing deployments created this table before idempotency_scope was added.
+  // Run ALTER TABLE before creating any index referencing idempotency_scope.
+  try {
+    await db.prepare(
+      `ALTER TABLE tenant_ai_usage ADD COLUMN idempotency_scope TEXT NOT NULL DEFAULT ''`
+    ).run();
+  } catch {}
+  try {
+    await db.prepare(
+      `CREATE INDEX IF NOT EXISTS idx_tenant_ai_usage_request_scope
+         ON tenant_ai_usage(request_id, idempotency_scope)`
+    ).run();
   } catch {}
 }
 

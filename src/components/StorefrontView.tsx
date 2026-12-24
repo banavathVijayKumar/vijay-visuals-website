@@ -1234,6 +1234,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   <>
                     <span className="mx-2">·</span>
                     <span>{demoSample ? 'Sample address (fictional): ' : ''}{tenant.address}</span>
+                    {tenant.mapLocation && !demoSample && /^https?:\/\//i.test(tenant.mapLocation) && (
+                      <a
+                        href={tenant.mapLocation}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ml-2 inline-flex items-center gap-1 text-[#ECC86A] hover:underline"
+                      >
+                        Open Map
+                      </a>
+                    )}
                   </>
                 )}
                 {tenant.businessHours && (
@@ -1845,6 +1855,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             <p className="text-xs font-semibold text-[#ECC86A]">Connect with {tenant.name}</p>
             <p className="text-xs text-[#9E9EB2] leading-relaxed">
               {demoSample ? 'Sample address (fictional): ' : ''}{tenant.address}
+              {tenant.mapLocation && !demoSample && /^https?:\/\//i.test(tenant.mapLocation) && (
+                <a
+                  href={tenant.mapLocation}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-2 inline-flex items-center gap-1 font-semibold text-[#ECC86A] hover:underline"
+                >
+                  Open Map →
+                </a>
+              )}
             </p>
             {tenant.businessHours && (
               <p className="text-xs text-[#C8C8D8] flex items-center gap-1.5">

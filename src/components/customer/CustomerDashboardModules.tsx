@@ -9,8 +9,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
+  Bell,
   Calendar,
+  Check,
   CheckCircle2,
+  Copy,
   CreditCard,
   ExternalLink,
   Globe,
@@ -21,6 +24,7 @@ import {
   Package,
   Printer,
   RefreshCw,
+  Search,
   Send,
   Shield,
   ShoppingBag,
@@ -35,6 +39,11 @@ import { apiFetch } from '../../lib/api';
 import { initSupabaseClient } from '../../lib/supabase';
 import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 import { DomainConnector } from './DomainConnector';
+import { TEMPLATES_DATA } from '../../lib/templatesData';
+import { getTemplateVisual } from '../../lib/templateVisuals';
+import { APPROVED_PACKAGE_CODES, TEMPLATE_PACKAGE_ASSIGNMENTS } from '../../lib/templatePackageMapping';
+import { DEMO_STORE_TEMPLATE_MAP } from '../../lib/templateTransfer';
+import { getDemoStorefront } from '../../data/demo';
 import { TenantRecord } from '../../types/platform';
 
 export interface CustomerWebsiteSummary {
@@ -96,6 +105,32 @@ export interface CustomerWebsiteSummary {
     dealStatus: string;
   } | null;
   invoices?: Array<Record<string, any>>;
+  offlinePayments?: Array<{
+    id: number;
+    method: string;
+    amountInr: number;
+    expectedAmountInr: number;
+    paymentKind: string;
+    status: string;
+    paymentDate: string | null;
+    referenceNumber: string;
+    receiptNote: string;
+    createdAt: string | null;
+    verifiedAt: string | null;
+  }>;
+  offlineSummary?: {
+    totalVerifiedInr: number;
+    totalPendingInr: number;
+    expectedAmountInr: number;
+  };
+  subscription?: {
+    planCode: string;
+    status: string;
+    billingCycle: string;
+    currentPeriodStart: string | null;
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+  } | null;
 }
 
 export interface CustomerDashboardStats {
@@ -862,6 +897,13 @@ export function CustomerBillingInvoicesPanel({
   const [platformPayments, setPlatformPayments] = useState<Array<Record<string, any>>>([]);
   const [loadingPayments, setLoadingPayments] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState<Record<string, any> | null>(null);
+  const [packageStatusInfo, setPackageStatusInfo] = useState<{
+    displayStatus?: string;
+    packageName?: string;
+    subscription?: { status?: string; currentPeriodEnd?: string | null; billingCycle?: string } | null;
+  } | null>(null);
+
+  const primaryWebsiteId = websites[0]?.websiteId || '';
 
   useEffect(() => {
     setLoadingPayments(true);
@@ -871,10 +913,32 @@ export function CustomerBillingInvoicesPanel({
       .finally(() => setLoadingPayments(false));
   }, []);
 
+  useEffect(() => {
+    if (!primaryWebsiteId) {
+      setPackageStatusInfo(null);
+      return;
+    }
+    apiFetch<{
+      displayStatus?: string;
+      packageName?: string;
+      subscription?: { status?: string; currentPeriodEnd?: string | null; billingCycle?: string } | null;
+    }>(`/api/customer/package-status?websiteId=${encodeURIComponent(primaryWebsiteId)}`)
+      .then((res) => setPackageStatusInfo(res))
+      .catch(() => setPackageStatusInfo(null));
+  }, [primaryWebsiteId]);
+
   const allInvoices = useMemo<Array<Record<string, any> & { businessName: string }>>(
     () =>
       websites.flatMap((w) =>
         (w.invoices || []).map((inv) => ({ ...(inv as Record<string, any>), businessName: w.businessName }))
+      ),
+    [websites]
+  );
+
+  const allOfflinePayments = useMemo(
+    () =>
+      websites.flatMap((w) =>
+        (w.offlinePayments || []).map((op) => ({ ...op, businessName: w.businessName }))
       ),
     [websites]
   );
@@ -884,14 +948,22 @@ export function CustomerBillingInvoicesPanel({
       .filter((p) => String(p.status) === 'paid')
       .reduce((s, p) => s + Number(p.amountInr || p.amount_inr || 0), 0);
     const invoicePaid = allInvoices.reduce((s, inv) => s + Number(inv.total_inr || 0), 0);
-    return Math.max(gatewayPaid, invoicePaid);
-  }, [platformPayments, allInvoices]);
+    const offlineVerified = websites.reduce(
+      (s, w) => s + Number(w.offlineSummary?.totalVerifiedInr || 0),
+      0
+    );
+    return Math.max(gatewayPaid, invoicePaid, offlineVerified);
+  }, [platformPayments, allInvoices, websites]);
 
   const totalPendingDeals = useMemo(
     () =>
       websites
         .filter((w) => w.resaleDeal && w.resaleDeal.paymentStatus !== 'paid' && w.resaleDeal.paymentMode !== 'complimentary')
-        .reduce((s, w) => s + Number(w.resaleDeal?.sellingPriceInr || 0), 0),
+        .reduce((s, w) => {
+          const expected = Number(w.resaleDeal?.sellingPriceInr || 0);
+          const verified = Number(w.offlineSummary?.totalVerifiedInr || 0);
+          return s + Math.max(0, expected - verified);
+        }, 0),
     [websites]
   );
 
@@ -900,7 +972,51 @@ export function CustomerBillingInvoicesPanel({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <KpiTile label={t('Verified Paid', 'ధృవీకరించబడిన చెల్లింపు')} value={formatInr(totalPaid)} sublabel={`${allInvoices.length} ${t('invoices', 'ఇన్వాయిస్‌లు')}`} accent="#10B981" icon={<CheckCircle2 className="h-4 w-4" />} />
         <KpiTile label={t('Pending Balance', 'పెండింగ్ బ్యాలెన్స్')} value={formatInr(totalPendingDeals)} sublabel={t('Active deals', 'యాక్టివ్ డీల్స్')} accent="#F59E0B" icon={<CreditCard className="h-4 w-4" />} />
-        <KpiTile label={t('Websites', 'వెబ్‌సైట్లు')} value={websites.length} sublabel={t('Under this account', 'ఈ ఖాతా కింద')} accent="#D4AF37" icon={<Store className="h-4 w-4" />} />
+        <KpiTile
+          label={t('Subscription Status', 'సబ్‌స్క్రిప్షన్ స్థితి')}
+          value={String(packageStatusInfo?.displayStatus || websites[0]?.subscription?.status || websites[0]?.resaleDeal?.paymentStatus || 'free_start').toUpperCase().replace('_', ' ')}
+          sublabel={packageStatusInfo?.subscription?.currentPeriodEnd ? `${t('Valid until', 'చెల్లుబాటు')}: ${new Date(packageStatusInfo.subscription.currentPeriodEnd).toLocaleDateString()}` : `${websites.length} ${t('website(s)', 'వెబ్‌సైట్')}`}
+          accent="#D4AF37"
+          icon={<Store className="h-4 w-4" />}
+        />
+      </div>
+
+      {/* Offline Cash / UPI / Bank Transfer Payments */}
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5 space-y-3">
+        <h3 className="text-base font-bold text-white">{t('Cash, UPI & Offline Payment Entries', 'నగదు, UPI & ఆఫ్‌లైన్ చెల్లింపులు')}</h3>
+        {allOfflinePayments.length === 0 ? (
+          <p className="text-xs text-[#8E8EA2]">
+            {t('No offline cash or UPI payment entries recorded for your account.', 'మీ ఖాతాకు ఆఫ్‌లైన్ నగదు లేదా UPI చెల్లింపులు లేవు.')}
+          </p>
+        ) : (
+          <div className="space-y-2 text-xs">
+            {allOfflinePayments.map((op) => (
+              <div key={`off-${op.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1B1B28] bg-[#09090F] px-3.5 py-2.5">
+                <div>
+                  <span className="font-semibold text-white uppercase">{op.method}</span>
+                  <span className="ml-2 text-[#8E8EA2]">
+                    {op.businessName} · {op.paymentKind === 'partial' ? 'Partial Advance' : 'Full / Final'} · Ref: {op.referenceNumber || `VV-OFF-${op.id}`}
+                  </span>
+                  {op.receiptNote && <p className="text-[11px] text-[#7D7D94] mt-0.5">{op.receiptNote}</p>}
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-white">{formatInr(op.amountInr)}</p>
+                  <span
+                    className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                      op.status === 'verified'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : op.status === 'rejected'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    {op.status}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Reseller Package Deals */}
@@ -1493,6 +1609,555 @@ export function CustomerAccountPanel({
           {pwBusy ? t('Updating...', 'అప్‌డేట్ అవుతోంది...') : t('Update Password', 'పాస్‌వర్డ్ మార్చండి')}
         </button>
       </form>
+    </div>
+  );
+}
+
+// ============================================================================
+// TEMPLATES CATALOGUE MODULE (49 Industry Templates inside Customer Dashboard)
+// ============================================================================
+export function CustomerTemplatesPanel({
+  lang,
+  activeWebsite,
+  onOpenBuilder,
+  onOpenStorefront,
+}: {
+  lang: string;
+  activeWebsite: CustomerWebsiteSummary | null;
+  onOpenBuilder?: (tenantId?: number) => void;
+  onOpenStorefront?: (slug: string) => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+
+  const assignmentMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of TEMPLATE_PACKAGE_ASSIGNMENTS) {
+      map.set(a.templateId, APPROVED_PACKAGE_CODES[a.packageCode]?.name || a.packageCode);
+    }
+    return map;
+  }, []);
+
+  const demoSlugByTemplate = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const [slug, tplId] of Object.entries(DEMO_STORE_TEMPLATE_MAP)) {
+      if (getDemoStorefront(slug)) map.set(tplId, slug);
+    }
+    return map;
+  }, []);
+
+  const categories = useMemo(
+    () => Array.from(new Set(TEMPLATES_DATA.map((item) => item.category))),
+    []
+  );
+
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return TEMPLATES_DATA.filter((item) => {
+      if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+      if (!needle) return true;
+      return (
+        item.name.toLowerCase().includes(needle) ||
+        item.category.toLowerCase().includes(needle) ||
+        item.description.toLowerCase().includes(needle)
+      );
+    });
+  }, [search, selectedCategory]);
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-white">
+            {t('Industry Templates', 'వ్యాపార టెంప్లేట్‌లు')} ({TEMPLATES_DATA.length})
+          </h3>
+          <p className="text-xs text-[#8E8EA2]">
+            {activeWebsite
+              ? `${t('Current website template', 'ప్రస్తుత టెంప్లేట్')}: ${activeWebsite.templateName || activeWebsite.templateId || 'Custom'}`
+              : t('Choose a design to open inside Website Builder.', 'వెబ్‌సైట్ బిల్డర్‌లో తెరవడానికి డిజైన్ ఎంచుకోండి.')}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#6B6B80]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('Search templates...', 'టెంప్లేట్ శోధించండి...')}
+              className="rounded-lg border border-[#252534] bg-[#08080A] pl-8 pr-3 py-1.5 text-xs text-white"
+            />
+          </div>
+          <select
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            aria-label="Filter templates by category"
+            className="rounded-lg border border-[#252534] bg-[#08080A] px-2.5 py-1.5 text-xs text-white"
+          >
+            <option value="all">{t('All Categories', 'అన్ని వర్గాలు')}</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-8 text-center text-xs text-[#8E8EA2]">
+          {t('No templates matched your filter.', 'మీ ఫిల్టర్‌కు సరిపోయే టెంప్లేట్‌లు లేవు.')}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((item) => {
+            const visual = getTemplateVisual(item.id);
+            const demoSlug = demoSlugByTemplate.get(item.id);
+            const pkgName = assignmentMap.get(item.id) || 'Included';
+            const isCurrent = activeWebsite?.templateId === item.id;
+            return (
+              <div key={item.id} className="flex flex-col rounded-xl border border-[#242433] bg-[#0D0D14] overflow-hidden">
+                <div className="relative h-32 bg-[#14141F]">
+                  <img
+                    src={visual.hero}
+                    alt={`${item.name} preview`}
+                    loading="lazy"
+                    className="h-full w-full object-cover opacity-85"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/40 to-transparent" />
+                  <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2">
+                    <span className="rounded bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-[#ECC86A]">
+                      {pkgName}
+                    </span>
+                    {isCurrent && (
+                      <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-1 flex-col p-4 space-y-2">
+                  <h4 className="text-sm font-bold text-white">{item.name}</h4>
+                  <p className="text-[11px] text-[#8E8EA2]">{item.category}</p>
+                  <p className="text-xs text-[#B8B8C8] line-clamp-2">{item.description}</p>
+                  <div className="mt-auto pt-3 flex items-center gap-2">
+                    {demoSlug && onOpenStorefront && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenStorefront(demoSlug)}
+                        className="flex-1 rounded-lg border border-[#282838] bg-[#12121B] px-2.5 py-2 text-[11px] font-semibold text-[#C8C8D8] hover:text-white"
+                      >
+                        {t('View Demo', 'డెమో చూడండి')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          sessionStorage.setItem('vv_marketplace_template', item.id);
+                          sessionStorage.setItem('vv_marketplace_category', item.category);
+                        } catch {}
+                        onOpenBuilder?.(activeWebsite?.id);
+                      }}
+                      className="flex-1 rounded-lg bg-[#D4AF37] px-2.5 py-2 text-[11px] font-bold text-[#08080A] hover:bg-[#ECC86A]"
+                    >
+                      {t('Open in Builder', 'బిల్డర్‌లో తెరవండి')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// AI TOOLS & CREDITS MODULE (GET /api/customer/ai-usage + POST /api/ai/content-studio)
+// ============================================================================
+export function CustomerAiToolsPanel({
+  lang,
+  activeWebsite,
+}: {
+  lang: string;
+  activeWebsite: CustomerWebsiteSummary | null;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const [usage, setUsage] = useState<{
+    billingPeriod: string;
+    planCode: string;
+    creditsQuota: number;
+    creditsUsed: number;
+    creditsRemaining: number;
+    isExhausted: boolean;
+    recentUsage: Array<{
+      id: string;
+      serviceSlug: string;
+      creditsDeducted: number;
+      status: string;
+      promptSnippet: string;
+      createdAt: string;
+    }>;
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'seo_metadata' | 'blog_article' | 'ad_campaign' | 'poster_brief'>('seo_metadata');
+  const [aiLang, setAiLang] = useState<'en' | 'te' | 'hi'>(lang === 'te' ? 'te' : 'en');
+  const [topic, setTopic] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [output, setOutput] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const loadUsage = useCallback(async () => {
+    if (!activeWebsite?.websiteId) {
+      setUsage(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{
+        ok?: boolean;
+        billingPeriod: string;
+        planCode: string;
+        creditsQuota: number;
+        creditsUsed: number;
+        creditsRemaining: number;
+        isExhausted: boolean;
+        recentUsage: Array<any>;
+      }>(`/api/customer/ai-usage?websiteId=${encodeURIComponent(activeWebsite.websiteId)}`);
+      if (res.ok) {
+        setUsage({
+          billingPeriod: res.billingPeriod,
+          planCode: res.planCode,
+          creditsQuota: Number(res.creditsQuota || 0),
+          creditsUsed: Number(res.creditsUsed || 0),
+          creditsRemaining: Number(res.creditsRemaining || 0),
+          isExhausted: Boolean(res.isExhausted),
+          recentUsage: Array.isArray(res.recentUsage) ? res.recentUsage : [],
+        });
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load AI usage metrics.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeWebsite?.websiteId]);
+
+  useEffect(() => {
+    void loadUsage();
+  }, [loadUsage]);
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeWebsite?.websiteId || !topic.trim() || generating) return;
+    setGenerating(true);
+    setError(null);
+    setOutput('');
+    try {
+      const requestId = `cs_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const res = await apiFetch<{
+        output?: string;
+        text?: string;
+        creditsUsed?: number;
+        creditsRemaining?: number;
+      }>('/api/ai/content-studio', {
+        method: 'POST',
+        body: {
+          tenantId: activeWebsite.websiteId,
+          mode,
+          topic: topic.trim(),
+          language: aiLang,
+          requestId,
+        },
+      });
+      setOutput(res.output || res.text || '');
+      await loadUsage();
+    } catch (err: any) {
+      setError(err?.message || 'AI generation failed.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  if (!activeWebsite) {
+    return (
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-8 text-center text-xs text-[#8E8EA2]">
+        {t('Create or select a website first to use AI Tools and track AI credits.', 'AI సాధనాలు ఉపయోగించడానికి ముందుగా వెబ్‌సైట్‌ను ఎంచుకోండి.')}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <KpiTile
+          label={t('Monthly AI Credits', 'నెలవారీ AI క్రెడిట్లు')}
+          value={loading ? '...' : Number(usage?.creditsQuota ?? 0)}
+          sublabel={usage?.billingPeriod || 'Current month'}
+          accent="#D4AF37"
+          icon={<Zap className="h-4 w-4" />}
+        />
+        <KpiTile
+          label={t('Credits Used', 'వాడిన క్రెడిట్లు')}
+          value={loading ? '...' : Number(usage?.creditsUsed ?? 0)}
+          sublabel={usage?.planCode || activeWebsite.packageCode}
+          accent="#60A5FA"
+          icon={<Sparkles className="h-4 w-4" />}
+        />
+        <KpiTile
+          label={t('Credits Remaining', 'మిగిలిన క్రెడిట్లు')}
+          value={loading ? '...' : Number(usage?.creditsRemaining ?? 0)}
+          sublabel={usage?.isExhausted ? t('Quota exhausted', 'కోటా పూర్తయింది') : t('Available now', 'అందుబాటులో ఉంది')}
+          accent={usage?.isExhausted ? '#EF4444' : '#10B981'}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+        />
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleGenerate} className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-white">{t('AI Content Studio', 'AI కంటెంట్ స్టూడియో')}</h3>
+            <p className="text-xs text-[#8E8EA2]">
+              {t('Generate SEO titles, product campaigns, blogs, or poster briefs for your storefront (1 credit per run).', 'మీ స్టోర్ కోసం SEO, ప్రకటనలు మరియు పోస్టర్ కంటెంట్ రూపొందించండి (ప్రతి సారి 1 క్రెడిట్).')}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as any)}
+            aria-label="Content type"
+            className="rounded-lg border border-[#252534] bg-[#08080A] px-3 py-2 text-xs text-white"
+          >
+            <option value="seo_metadata">{t('SEO Title & Meta Tags', 'SEO టైటిల్ & మెటా ట్యాగ్స్')}</option>
+            <option value="ad_campaign">{t('Social & Search Ad Copy', 'సోషల్ & సెర్చ్ ప్రకటనలు')}</option>
+            <option value="blog_article">{t('Business Blog Article', 'వ్యాపార బ్లాగ్ కథనం')}</option>
+            <option value="poster_brief">{t('Offer Poster Brief', 'ఆఫర్ పోస్టర్ బ్రీఫ్')}</option>
+          </select>
+          <select
+            value={aiLang}
+            onChange={(e) => setAiLang(e.target.value as 'en' | 'te' | 'hi')}
+            aria-label="Output language"
+            className="rounded-lg border border-[#252534] bg-[#08080A] px-3 py-2 text-xs text-white"
+          >
+            <option value="en">English</option>
+            <option value="te">తెలుగు (Telugu)</option>
+            <option value="hi">हिंदी (Hindi)</option>
+          </select>
+        </div>
+
+        <textarea
+          rows={3}
+          required
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+          placeholder={t('Describe your offer, product, or campaign (e.g., Festive Silk Sarees 20% Off)...', 'మీ ఉత్పత్తి లేదా ఆఫర్ గురించి వివరించండి...')}
+          className="w-full rounded-lg border border-[#252534] bg-[#08080A] px-3 py-2 text-xs text-white"
+        />
+
+        <button
+          type="submit"
+          disabled={generating || !topic.trim() || Boolean(usage?.isExhausted)}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#D4AF37] px-4 py-2 text-xs font-bold text-[#08080A] hover:bg-[#ECC86A] disabled:opacity-50"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {generating ? t('Generating...', 'రూపొందిస్తోంది...') : t('Generate Content (1 Credit)', 'కంటెంట్ రూపొందించండి')}
+        </button>
+
+        {output && (
+          <div className="rounded-xl border border-[#2A2A3B] bg-[#08080A] p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#ECC86A]">{t('Generated Content', 'రూపొందించిన కంటెంట్')}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(output).catch(() => {});
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+                className="inline-flex items-center gap-1 rounded border border-[#2A2A3B] px-2 py-1 text-[11px] text-[#D4D4E2] hover:bg-[#14141F]"
+              >
+                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                {copied ? t('Copied', 'కాపీ అయింది') : t('Copy', 'కాపీ')}
+              </button>
+            </div>
+            <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#E8E8ED]">{output}</pre>
+          </div>
+        )}
+      </form>
+
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5 space-y-3">
+        <h3 className="text-base font-bold text-white">{t('Recent AI Usage History', 'ఇటీవలి AI వినియోగ చరిత్ర')}</h3>
+        {!usage || usage.recentUsage.length === 0 ? (
+          <p className="text-xs text-[#8E8EA2]">{t('No AI generations recorded yet this period.', 'ఈ నెలలో ఇంకా AI వినియోగం లేదు.')}</p>
+        ) : (
+          <div className="space-y-2 text-xs">
+            {usage.recentUsage.map((row) => (
+              <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1B1B28] bg-[#09090F] px-3 py-2">
+                <div>
+                  <span className="font-semibold text-white">{row.serviceSlug}</span>
+                  {row.promptSnippet && <span className="ml-2 text-[#8E8EA2]">{row.promptSnippet}</span>}
+                </div>
+                <span className="text-[#ECC86A]">
+                  -{row.creditsDeducted} cr · {row.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// NOTIFICATIONS MODULE (Real Domain Alerts + Orders + Enquiries + Tickets)
+// ============================================================================
+export function CustomerNotificationsPanel({
+  lang,
+  orders,
+  bookings,
+  enquiries,
+  onNavigate,
+}: {
+  lang: string;
+  orders: CustomerOrderSummary[];
+  bookings: CustomerBookingSummary[];
+  enquiries: CustomerEnquirySummary[];
+  onNavigate: (sectionId: string) => void;
+}) {
+  const t = (en: string, te: string) => (lang === 'te' ? te : en);
+  const [domainNotifs, setDomainNotifs] = useState<Array<Record<string, any>>>([]);
+  const [openTickets, setOpenTickets] = useState<Array<Record<string, any>>>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadAlerts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [domRes, ticketRes] = await Promise.all([
+        apiFetch<{ notifications?: Array<Record<string, any>> }>('/api/customer/domains').catch(() => ({ notifications: [] })),
+        apiFetch<{ tickets?: Array<Record<string, any>> }>('/api/customer/tickets').catch(() => ({ tickets: [] })),
+      ]);
+      setDomainNotifs(Array.isArray(domRes.notifications) ? domRes.notifications : []);
+      setOpenTickets(
+        Array.isArray(ticketRes.tickets)
+          ? ticketRes.tickets.filter((tk) => String(tk.status || '').toLowerCase() !== 'resolved')
+          : []
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAlerts();
+  }, [loadAlerts]);
+
+  const markRead = async (id: number) => {
+    try {
+      await apiFetch(`/api/domains/notifications/${id}/read`, { method: 'PATCH' });
+      setDomainNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    } catch {}
+  };
+
+  const placedOrders = orders.filter((o) => o.status === 'placed');
+  const pendingBookings = bookings.filter((b) => b.status === 'pending');
+  const totalCount = placedOrders.length + pendingBookings.length + enquiries.length + openTickets.length + domainNotifs.filter((n) => !n.isRead).length;
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-5 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <Bell className="h-5 w-5 text-[#D4AF37]" />
+          <div>
+            <h3 className="text-base font-bold text-white">{t('Activity & Notifications', 'సూచనలు & అలర్ట్‌లు')}</h3>
+            <p className="text-xs text-[#8E8EA2]">
+              {loading ? t('Checking alerts...', 'అలర్ట్‌లు లోడ్ అవుతున్నాయి...') : `${totalCount} ${t('items requiring attention', 'పరిశీలించాల్సిన అంశాలు')}`}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadAlerts()}
+          className="inline-flex items-center gap-1 rounded-lg border border-[#252534] px-3 py-1.5 text-xs text-[#C8C8D8] hover:text-white"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          {t('Refresh', 'రీఫ్రెష్')}
+        </button>
+      </div>
+
+      {totalCount === 0 && !loading && (
+        <div className="rounded-xl border border-[#242433] bg-[#0D0D14] p-8 text-center text-xs text-[#8E8EA2]">
+          {t('All caught up! No pending orders, open enquiries, or domain alerts right now.', 'ప్రస్తుతం పెండింగ్ ఆర్డర్లు లేదా డొమైన్ అలర్ట్‌లు లేవు.')}
+        </div>
+      )}
+
+      <div className="space-y-3 text-xs">
+        {placedOrders.map((o) => (
+          <div key={`notif-ord-${o.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#242433] bg-[#0D0D14] p-4">
+            <div>
+              <p className="font-bold text-white">{t('New Order', 'కొత్త ఆర్డర్')} #{o.orderNumber} — {formatInr(o.total)}</p>
+              <p className="text-[#8E8EA2]">{o.customerName} · {o.paymentMethod}</p>
+            </div>
+            <button type="button" onClick={() => onNavigate('orders')} className="rounded bg-[#D4AF37] px-3 py-1.5 font-bold text-[#08080A]">
+              {t('Manage Order', 'ఆర్డర్ చూడండి')}
+            </button>
+          </div>
+        ))}
+
+        {enquiries.map((eq) => (
+          <div key={`notif-enq-${eq.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#242433] bg-[#0D0D14] p-4">
+            <div>
+              <p className="font-bold text-white">{t('Customer Enquiry', 'కస్టమర్ విచారణ')}: {eq.name}</p>
+              <p className="text-[#8E8EA2] line-clamp-1">{eq.notes || eq.contact || eq.email}</p>
+            </div>
+            <button type="button" onClick={() => onNavigate('bookings')} className="rounded border border-[#D4AF37]/40 px-3 py-1.5 text-[#ECC86A]">
+              {t('View', 'చూడండి')}
+            </button>
+          </div>
+        ))}
+
+        {openTickets.map((tk) => (
+          <div key={`notif-tk-${tk.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#242433] bg-[#0D0D14] p-4">
+            <div>
+              <p className="font-bold text-white">{t('Support Ticket', 'సపోర్ట్ టికెట్')}: {tk.subject}</p>
+              <p className="text-[#8E8EA2]">Status: {tk.status} · Priority: {tk.priority}</p>
+            </div>
+            <button type="button" onClick={() => onNavigate('support')} className="rounded border border-[#D4AF37]/40 px-3 py-1.5 text-[#ECC86A]">
+              {t('Open Support', 'సపోర్ట్')}
+            </button>
+          </div>
+        ))}
+
+        {domainNotifs.map((dn) => (
+          <div key={`notif-dom-${dn.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#242433] bg-[#0D0D14] p-4">
+            <div>
+              <p className="font-bold text-white">{dn.title || dn.notificationType || 'Domain Update'}</p>
+              <p className="text-[#8E8EA2]">{dn.message || dn.domainName || ''}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              {!dn.isRead && (
+                <button type="button" onClick={() => void markRead(Number(dn.id))} className="rounded border border-[#2A2A3B] px-2.5 py-1 text-[#A7A7BA] hover:text-white">
+                  {t('Mark read', 'చదివినట్లు గుర్తు')}
+                </button>
+              )}
+              <button type="button" onClick={() => onNavigate('domains')} className="rounded border border-[#D4AF37]/40 px-3 py-1 text-[#ECC86A]">
+                {t('Domains', 'డొమైన్‌లు')}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

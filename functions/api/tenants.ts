@@ -196,6 +196,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const logoText = sanitizeText(body.logoText, 8).toUpperCase() || 'VV';
   const logoConfig = sanitizeLogoConfig(body.logoConfig, name, logoText);
 
+  let normalizedMapLocation = '';
+  if (typeof body.mapLocation === 'string' && body.mapLocation.trim()) {
+    normalizedMapLocation = validateSafeHttpUrl(body.mapLocation.trim(), 500);
+    if (!normalizedMapLocation) {
+      return jsonResponse(
+        { error: 'Map link must be a valid https:// or http:// URL (for example, a Google Maps share link).' },
+        400
+      );
+    }
+  }
+
   const websitePayload: Record<string, unknown> = {
     businessName: name,
     name,
@@ -230,6 +241,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     phone: sanitizeText(body.phone, 40),
     whatsapp: sanitizeText(body.whatsapp, 40),
     address: sanitizeText(body.address, 300),
+    mapLocation: normalizedMapLocation,
     businessHours: sanitizeText(body.businessHours, 200),
     deliveryInfo: sanitizeText(body.deliveryInfo, 600),
     returnPolicy: sanitizeText(body.returnPolicy, 800),

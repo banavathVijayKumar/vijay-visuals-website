@@ -33,7 +33,7 @@ import {
   writeAuditLog,
 } from '../_shared';
 import { getPlatformGstConfig } from '../_gst';
-import { provisionVerifiedCustomer } from '../auth/_supabaseAdmin';
+import { provisionInvitedShopCustomer } from '../auth/_supabaseAdmin';
 import { getPaymentReadiness, resolveRefundPolicyApproval } from '../payments/_readiness';
 import { getRazorpayPreviewStatus } from '../razorpay/_shared';
 import { isMissingTableError, provisionLifetimeEntitlement } from '../_tenantAccess';
@@ -465,14 +465,34 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (action === 'create_customer_account') {
       const email = sanitizeText(String(body.email || ''), 200).trim().toLowerCase();
       const fullName = sanitizeText(String(body.fullName || ''), 120).trim();
-      const phone = sanitizeText(String(body.phone || ''), 24).trim();
-      const password = typeof body.password === 'string' ? body.password : '';
+      const rawPhone = sanitizeText(String(body.phone || ''), 24).trim();
+      const cleanPhoneDigits = rawPhone.replace(/\D/g, '');
 
+      if (typeof body.password === 'string' && body.password.trim().length > 0) {
+        return errorJson(
+          'Do not submit customer passwords. Customers must verify their own email and set their own password via the secure invite/reset link.',
+          400
+        );
+      }
+      if (body.customerConsent !== true) {
+        return errorJson(
+          'Explicit customer consent is required before creating an account.',
+          400
+        );
+      }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return errorJson('Valid customer email is required.', 400);
       }
       if (!fullName || fullName.length < 2) {
         return errorJson('Customer full name is required.', 400);
+      }
+      if (
+        rawPhone &&
+        (cleanPhoneDigits.length < 10 ||
+          cleanPhoneDigits.length > 15 ||
+          /^(\d)\1+$/.test(cleanPhoneDigits))
+      ) {
+        return errorJson('Phone number must contain 10–15 valid digits.', 400);
       }
 
       // Guard against targeting Platform Owner or admin accounts
@@ -491,52 +511,45 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         if (String(existingD1.role) !== 'customer') {
           return errorJson('This email belongs to a privileged admin/staff account.', 403);
         }
-        return jsonResponse({
-          ok: true,
-          created: false,
-          supabaseProvisioned: false,
-          customer: {
-            id: String(existingD1.id),
-            authSubject: String(existingD1.auth_subject),
-            email: String(existingD1.email),
-            fullName: String(existingD1.full_name || fullName),
-            status: String(existingD1.status || 'active'),
-          },
-          message: 'Existing verified customer account selected.',
-        });
+        return errorJson(
+          'A customer account already exists for this email. Select the existing customer instead.',
+          409
+        );
       }
 
-      let resolvedUserId = `cust_${randomHex(10)}`;
-      let supabaseProvisioned = false;
-      let provisioningNote =
-        'D1 customer profile created. Ask customer to complete email OTP sign-in or password reset if Supabase Admin provisioning is not active.';
+      const consentAt = new Date().toISOString();
+      const whatsappConsent = body.whatsappConsent === true;
+      let originUrl = '';
+      try {
+        originUrl = new URL(request.url).origin + '/';
+      } catch {}
 
-      if (password.length >= 6) {
-        const supaRes = await provisionVerifiedCustomer(
-          env,
-          {
-            email,
-            password,
-            fullName,
-            phone: phone || '9999999999',
-          },
-          { requestOrHost: request }
-        );
-        if (supaRes.ok) {
-          resolvedUserId = supaRes.userId;
-          supabaseProvisioned = true;
-          provisioningNote =
-            'Supabase customer auth account + D1 customer profile created (email verified).';
-        } else if (supaRes.code === 'ACCOUNT_ALREADY_EXISTS') {
+      const supaRes = await provisionInvitedShopCustomer(
+        env,
+        {
+          email,
+          fullName,
+          phone: cleanPhoneDigits,
+          redirectTo: originUrl,
+          customerConsentAt: consentAt,
+          whatsappConsent,
+        },
+        { requestOrHost: request }
+      );
+      if (!supaRes.ok) {
+        if (supaRes.code === 'ACCOUNT_ALREADY_EXISTS') {
           return errorJson(
-            'A Supabase auth user already exists for this email. Have the customer sign in once or search existing accounts.',
+            'A Supabase Auth user already exists for this email. Have the customer sign in or use Forgot Password.',
             409
           );
-        } else if (supaRes.code !== 'ADMIN_CREDENTIAL_MISSING') {
-          return errorJson(`Customer auth provisioning returned ${supaRes.code}.`, supaRes.status);
         }
+        return errorJson(
+          `Unable to send customer email invite (${supaRes.code}). Account was not created.`,
+          supaRes.status
+        );
       }
 
+      const resolvedUserId = supaRes.userId;
       await db
         .prepare(
           `INSERT INTO vv_users (id, auth_provider, auth_subject, email, full_name, role, status, created_at, updated_at)
@@ -545,20 +558,101 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         .bind(resolvedUserId, resolvedUserId, email, fullName)
         .run();
 
+      if (cleanPhoneDigits) {
+        try {
+          await db
+            .prepare(
+              `INSERT INTO customer_addresses
+               (user_id, label, recipient_name, phone, address_line1, city, state, pincode, is_default)
+               VALUES (?, 'Primary', ?, ?, '', '', '', '', 1)`
+            )
+            .bind(resolvedUserId, fullName, cleanPhoneDigits)
+            .run();
+        } catch {}
+      }
+
+      // Sync or promote CRM lead with the exact Supabase Auth UID so CRM and Auth never mismatch
+      const leadKey = `uid:${resolvedUserId}`;
+      const consentNote = sanitizeText(
+        String(body.consentNote || `Account & onboarding consent recorded at ${consentAt}`),
+        240
+      );
+      try {
+        await db
+          .prepare(`DELETE FROM owner_customer_crm WHERE lead_key = ?`)
+          .bind(`abandoned:${email}`)
+          .run();
+        await db
+          .prepare(
+            `INSERT INTO owner_customer_crm (
+               lead_key, customer_user_id, customer_email, customer_name,
+               collected_phone, collected_whatsapp, whatsapp_consent, whatsapp_consent_note,
+               contact_status, updated_by_owner_id, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'contacted', ?, datetime('now'), datetime('now'))
+             ON CONFLICT(lead_key) DO UPDATE SET
+               customer_user_id = excluded.customer_user_id,
+               customer_email = excluded.customer_email,
+               customer_name = excluded.customer_name,
+               collected_phone = CASE WHEN excluded.collected_phone != '' THEN excluded.collected_phone ELSE owner_customer_crm.collected_phone END,
+               collected_whatsapp = CASE WHEN excluded.collected_whatsapp != '' THEN excluded.collected_whatsapp ELSE owner_customer_crm.collected_whatsapp END,
+               whatsapp_consent = excluded.whatsapp_consent,
+               whatsapp_consent_note = excluded.whatsapp_consent_note,
+               updated_by_owner_id = excluded.updated_by_owner_id,
+               updated_at = datetime('now')`
+          )
+          .bind(
+            leadKey,
+            resolvedUserId,
+            email,
+            fullName,
+            cleanPhoneDigits,
+            cleanPhoneDigits,
+            whatsappConsent ? 1 : 0,
+            consentNote,
+            auth.user.id
+          )
+          .run();
+        await db
+          .prepare(
+            `INSERT INTO owner_customer_crm_notes
+             (lead_key, customer_user_id, channel, outcome, note, created_by_owner_id, created_by_owner_email)
+             VALUES (?, ?, 'system', 'account_invited', ?, ?, ?)`
+          )
+          .bind(
+            leadKey,
+            resolvedUserId,
+            `Invited customer to verify email & set password. Consent recorded (${consentAt}).`,
+            auth.user.id,
+            auth.user.email || auth.user.id
+          )
+          .run();
+      } catch {}
+
       await writeAuditLog(env, {
         actorId: auth.user.id,
         actorRole: auth.user.platformRole,
         action: 'RESELLER_CUSTOMER_CREATED',
         targetType: 'vv_users',
         targetId: resolvedUserId,
-        details: { email, supabaseProvisioned },
+        details: {
+          email,
+          supabaseUserId: resolvedUserId,
+          emailVerified: false,
+          inviteEmailSent: true,
+          customerConsent: true,
+          customerConsentAt: consentAt,
+          whatsappConsent,
+          phoneValid: Boolean(cleanPhoneDigits),
+        },
       });
 
       return jsonResponse(
         {
           ok: true,
           created: true,
-          supabaseProvisioned,
+          supabaseProvisioned: true,
+          emailVerified: false,
+          inviteEmailSent: true,
           customer: {
             id: resolvedUserId,
             authSubject: resolvedUserId,
@@ -566,7 +660,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             fullName,
             status: 'active',
           },
-          message: provisioningNote,
+          message:
+            'Customer account created & invite sent. Email remains unverified until customer clicks their inbox verification link and sets their own password.',
         },
         201
       );
@@ -607,6 +702,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         .first<{ website_id: string }>();
       if (existingSlug) {
         return errorJson(`URL slug "${slug}" is already in use. Choose another slug.`, 409);
+      }
+
+      const existingCustSite = await db
+        .prepare(
+          `SELECT website_id FROM customer_website_publications
+           WHERE owner_id = ? AND LOWER(business_name) = LOWER(?) LIMIT 1`
+        )
+        .bind(customer.id, businessName)
+        .first<{ website_id: string }>();
+      if (existingCustSite) {
+        return errorJson(`Customer already has a website named "${businessName}". Duplicate websites are prevented.`, 409);
       }
 
       const websiteId = `web_${randomHex(10)}`;

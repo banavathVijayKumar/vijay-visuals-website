@@ -108,6 +108,7 @@ export interface TenantRecord {
   phone: string;
   whatsapp: string;
   address: string;
+  mapLocation?: string;
   businessHours?: string;
   deliveryInfo?: string;
   returnPolicy?: string;

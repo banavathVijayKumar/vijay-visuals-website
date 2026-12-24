@@ -31,6 +31,7 @@ export default defineConfig({
       'scripts/test-owner-offline-payments.test.ts',
       'scripts/test-production-recovery-link-e2e.test.ts',
       'scripts/test-customer-dashboard-and-50-templates.test.ts',
+      'scripts/test-owner-reseller-crm.test.ts',
     ],
     testTimeout: 600000,
     hookTimeout: 600000,

@@ -17,9 +17,11 @@ import {
   Lock,
   Menu,
   Package,
+  Palette,
   RefreshCw,
   Settings,
   ShoppingBag,
+  Sparkles,
   Store,
   Users,
   X,
@@ -31,6 +33,7 @@ import { ProductManager } from './ProductManager';
 import { OrderManager } from './OrderManager';
 import {
   CustomerAccountPanel,
+  CustomerAiToolsPanel,
   CustomerAnalyticsPanel,
   CustomerBillingInvoicesPanel,
   CustomerBookingSummary,
@@ -39,9 +42,11 @@ import {
   CustomerDashboardStats,
   CustomerDomainsHostingPanel,
   CustomerEnquirySummary,
+  CustomerNotificationsPanel,
   CustomerOrderSummary,
   CustomerOverviewPanel,
   CustomerSupportPanel,
+  CustomerTemplatesPanel,
   CustomerWebsiteSummary,
   CustomerWebsitesPanel,
 } from './CustomerDashboardModules';
@@ -89,6 +94,15 @@ const DASHBOARD_SECTIONS: DashboardSection[] = [
     title: 'My Website',
     te: 'నా వెబ్‌సైట్',
     icon: Store,
+    minTier: 0,
+    lockedMessage: '',
+    lockedMessageTe: '',
+  },
+  {
+    id: 'templates',
+    title: 'Templates',
+    te: 'టెంప్లేట్‌లు',
+    icon: Palette,
     minTier: 0,
     lockedMessage: '',
     lockedMessageTe: '',
@@ -152,6 +166,24 @@ const DASHBOARD_SECTIONS: DashboardSection[] = [
     title: 'Domain & Hosting',
     te: 'డొమైన్ & హోస్టింగ్',
     icon: Globe,
+    minTier: 0,
+    lockedMessage: '',
+    lockedMessageTe: '',
+  },
+  {
+    id: 'ai_tools',
+    title: 'AI Tools & Credits',
+    te: 'AI సాధనాలు & క్రెడిట్లు',
+    icon: Sparkles,
+    minTier: 0,
+    lockedMessage: '',
+    lockedMessageTe: '',
+  },
+  {
+    id: 'notifications',
+    title: 'Notifications',
+    te: 'నోటిఫికేషన్లు',
+    icon: Bell,
     minTier: 0,
     lockedMessage: '',
     lockedMessageTe: '',
@@ -465,6 +497,15 @@ export function CustomerDashboard({
             onOpenBuilder={onOpenBuilder}
           />
         );
+      case 'templates':
+        return (
+          <CustomerTemplatesPanel
+            lang={lang}
+            activeWebsite={activeWebsite}
+            onOpenBuilder={onOpenBuilder}
+            onOpenStorefront={onOpenStorefront}
+          />
+        );
       case 'products':
         return activeWebsite ? (
           <ProductManager lang={lang} websiteId={activeWebsite.websiteId} />
@@ -524,6 +565,18 @@ export function CustomerDashboard({
             websites={websites}
             activeWebsite={activeWebsite}
             onOpenBuilder={onOpenBuilder}
+          />
+        );
+      case 'ai_tools':
+        return <CustomerAiToolsPanel lang={lang} activeWebsite={activeWebsite} />;
+      case 'notifications':
+        return (
+          <CustomerNotificationsPanel
+            lang={lang}
+            orders={orders}
+            bookings={bookings}
+            enquiries={enquiries}
+            onNavigate={(sec) => setActiveSection(sec)}
           />
         );
       case 'package':
@@ -726,7 +779,7 @@ export function CustomerDashboard({
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setActiveSection('bookings')}
+                onClick={() => setActiveSection('notifications')}
                 className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#242433] bg-[#0D0D14] text-[#A7A7BA] hover:text-white"
                 aria-label="Store notifications"
               >

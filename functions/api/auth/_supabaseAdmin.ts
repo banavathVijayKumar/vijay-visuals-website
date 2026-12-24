@@ -65,6 +65,13 @@ interface AdminClientLike {
         data: { users?: AdminUserRef[] };
         error: AdminError | null;
       }>;
+      inviteUserByEmail?: (
+        email: string,
+        options?: { redirectTo?: string; data?: Record<string, unknown> }
+      ) => Promise<{
+        data: { user?: AdminUserRef } | null;
+        error: AdminError | null;
+      }>;
     };
   };
 }
@@ -366,6 +373,77 @@ export async function provisionVerifiedCustomer(
         return updateExistingCustomer(client, String(retryUser.id), attributes);
       }
     }
+    return providerFailure(error);
+  }
+  if (!data?.user?.id) {
+    return { ok: false, code: 'PROVISIONING_FAILED', status: 502 };
+  }
+  return { ok: true, userId: String(data.user.id), created: true };
+}
+
+export interface InviteShopCustomerInput {
+  email: string;
+  fullName: string;
+  phone?: string;
+  redirectTo?: string;
+  customerConsentAt: string;
+  whatsappConsent?: boolean;
+}
+
+/**
+ * Provisions an unverified customer account via Supabase invite email so the
+ * customer proves email ownership and sets their own password. Never sets
+ * email_confirm: true and never accepts or stores a plaintext password.
+ */
+export async function provisionInvitedShopCustomer(
+  env: CloudflareEnv,
+  input: InviteShopCustomerInput,
+  deps: AdminDeps = {}
+): Promise<ProvisionCustomerResult> {
+  const config = getSupabaseAdminConfig(env, deps.requestOrHost);
+  if (!config) {
+    return { ok: false, code: 'ADMIN_CREDENTIAL_MISSING', status: 503 };
+  }
+
+  const email = String(input.email || '').trim().toLowerCase();
+  const fullName = String(input.fullName || '').trim().slice(0, 100);
+  const phone = String(input.phone || '').trim().slice(0, 20);
+  if (!email.includes('@') || email.length > 254) {
+    return { ok: false, code: 'EMAIL_ADDRESS_INVALID', status: 400 };
+  }
+  if (!input.customerConsentAt) {
+    return { ok: false, code: 'CUSTOMER_CONSENT_REQUIRED', status: 400 };
+  }
+
+  const client = deps.client || createSupabaseAdminClient(config);
+  const existing = await findExistingIdentity(client, email);
+  if (existing.error) return providerFailure(existing.error);
+  if (existing.truncated) {
+    return { ok: false, code: 'IDENTITY_VERIFICATION_UNAVAILABLE', status: 503 };
+  }
+  if (existing.users.length > 0) {
+    return accountExistsConflict();
+  }
+
+  if (typeof client.auth.admin.inviteUserByEmail !== 'function') {
+    return { ok: false, code: 'INVITE_UNSUPPORTED', status: 503 };
+  }
+
+  const { data, error } = await client.auth.admin.inviteUserByEmail(email, {
+    ...(input.redirectTo ? { redirectTo: input.redirectTo } : {}),
+    data: {
+      full_name: fullName,
+      ...(phone ? { phone } : {}),
+      role: 'customer',
+      email_verified: false,
+      invited_by_owner: true,
+      customer_consent_at: input.customerConsentAt,
+      whatsapp_consent: Boolean(input.whatsappConsent),
+    },
+  });
+
+  if (error) {
+    if (isDuplicateEmailError(error)) return accountExistsConflict();
     return providerFailure(error);
   }
   if (!data?.user?.id) {

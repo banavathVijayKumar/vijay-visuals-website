@@ -307,6 +307,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   const [phone, setPhone] = useState('+91 00000 00000 (sample)');
   const [whatsapp, setWhatsapp] = useState('0000000000');
   const [address, setAddress] = useState('Sample Address, Sample City — fictional');
+  const [mapLocation, setMapLocation] = useState('');
   const [businessHours, setBusinessHours] = useState('Sample hours — not a real business');
   const [deliveryInfo, setDeliveryInfo] = useState('Sample delivery information — fictional; edit before publishing.');
   const [returnPolicy, setReturnPolicy] = useState('Sample return policy — fictional; edit before publishing.');
@@ -331,6 +332,38 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   const [builderReviews, setBuilderReviews] = useState<ReviewRecord[]>([]);
   const [catalogTab, setCatalogTab] = useState<'products' | 'services'>('products');
   const [catalogDirty, setCatalogDirty] = useState(false);
+
+  // Protect unsaved Website Builder edits from accidental tab close or reload
+  useEffect(() => {
+    if (!formDirty && !catalogDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [formDirty, catalogDirty]);
+
+  // Auto-preserve dirty builder draft locally so reloads do not silently lose edits
+  useEffect(() => {
+    if (!formDirty) return;
+    try {
+      const storageKey = `vv_builder_draft_${editingTenantId || 'new'}`;
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          name,
+          tagline,
+          phone,
+          whatsapp,
+          address,
+          mapLocation,
+          businessHours,
+          savedAt: new Date().toISOString(),
+        })
+      );
+    } catch {}
+  }, [formDirty, editingTenantId, name, tagline, phone, whatsapp, address, mapLocation, businessHours]);
 
   // Plan, PWA & Checkout config
   const [planTier, setPlanTier] = useState<BuilderPlanTier>('website_only');
@@ -624,6 +657,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     setPhone(t.phone || '');
     setWhatsapp(t.whatsapp || '');
     setAddress(t.address || '');
+    setMapLocation(t.mapLocation || '');
     setBusinessHours(t.businessHours || '');
     setDeliveryInfo(t.deliveryInfo || '');
     setReturnPolicy(t.returnPolicy || '');
@@ -1101,6 +1135,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         phone: phone.trim(),
         whatsapp: whatsapp.replace(/\D/g, ''),
         address: address.trim(),
+        mapLocation: mapLocation.trim(),
         businessHours: businessHours.trim(),
         deliveryInfo: deliveryInfo.trim(),
         returnPolicy: returnPolicy.trim(),
@@ -1137,6 +1172,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         setSlug(res.tenant.slug);
         setFormError(null);
         setFormDirty(false);
+        try { localStorage.removeItem(`vv_builder_draft_${res.tenant.id}`); localStorage.removeItem('vv_builder_draft_new'); } catch {}
         onPublished(res.tenant);
         onNotify(`Draft saved for "${res.tenant.name}"! You can customize design, products, and gallery anytime.`);
         return true;
@@ -1166,6 +1202,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         setSlug(res.tenant.slug);
         setFormError(null);
         setFormDirty(false);
+        try { localStorage.removeItem(`vv_builder_draft_${res.tenant.id}`); localStorage.removeItem('vv_builder_draft_new'); } catch {}
         onPublished(res.tenant);
         onNotify(
           isPublic
@@ -1987,6 +2024,16 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
+                  className="w-full rounded-md border border-[#2A2A38] bg-[#08080C] px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs text-[#9D9DB0] mb-1">Google Maps Location URL (Optional)</label>
+                <input
+                  type="url"
+                  value={mapLocation}
+                  onChange={(e) => setMapLocation(e.target.value)}
+                  placeholder="https://maps.google.com/?q=..."
                   className="w-full rounded-md border border-[#2A2A38] bg-[#08080C] px-3 py-2 text-xs text-white"
                 />
               </div>

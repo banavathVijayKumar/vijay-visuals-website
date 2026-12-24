@@ -126,6 +126,7 @@ export interface MappedTenantRecord {
   phone: string;
   whatsapp: string;
   address: string;
+  mapLocation: string;
   businessHours: string;
   deliveryInfo: string;
   returnPolicy: string;
@@ -224,6 +225,21 @@ export function sanitizeLogoConfig(
     size: pick(cfg.size, ['sm', 'md', 'lg'], 'md') as MappedTenantLogoConfig['size'],
     letterSpacing: pick(cfg.letterSpacing, ['tight', 'normal', 'wide', 'luxury'], 'wide') as MappedTenantLogoConfig['letterSpacing'],
   };
+}
+
+function cleanHttpUrlStrict(value: unknown, maxLen = 500): string {
+  const s = cleanString(value, maxLen);
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') {
+      return u.toString().slice(0, maxLen);
+    }
+  } catch {
+    return '';
+  }
+  return '';
 }
 
 function cleanExternalUrl(value: unknown): string {
@@ -540,6 +556,7 @@ export function mapPublicationToTenant(
       cleanString(parsed.whatsappNumber, 40) ||
       cleanString(profile?.whatsapp_number, 40),
     address: composeAddress(parsed, profile),
+    mapLocation: cleanHttpUrlStrict(parsed.mapLocation || parsed.mapUrl, 500),
     businessHours: cleanString(parsed.businessHours, 200),
     deliveryInfo: cleanString(parsed.deliveryInfo, 600),
     returnPolicy: cleanString(parsed.returnPolicy, 800),

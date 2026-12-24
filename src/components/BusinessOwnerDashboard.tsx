@@ -49,6 +49,7 @@ import { OwnerResellerEarningsPanel } from './OwnerResellerEarningsPanel';
 import { SpecialCustomersPanel } from './SpecialCustomersPanel';
 import { OwnerAccessControlPanel } from './OwnerAccessControlPanel';
 import { OwnerResellerStudioPanel } from './OwnerResellerStudioPanel';
+import { OwnerResellerCrmPanel } from './OwnerResellerCrmPanel';
 import { OwnerOfflinePaymentsPanel } from './OwnerOfflinePaymentsPanel';
 import { AdminSaasPrices } from './AdminSaasPrices';
 import { AdminSaasSubscriptions } from './AdminSaasSubscriptions';
@@ -222,6 +223,7 @@ type ModuleKey =
   | 'saas_subscriptions'
   | 'saas_prices'
   | 'reseller_studio'
+  | 'reseller_crm'
   | 'access_control'
   | 'special_customers'
   | 'registration_metrics';
@@ -229,6 +231,7 @@ type ModuleKey =
 const MODULES: Array<{ key: ModuleKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { key: 'overview', label: 'Business Overview', icon: BarChart3 },
   { key: 'reseller_studio', label: 'Reseller Studio & Website Builder', icon: Globe2 },
+  { key: 'reseller_crm', label: 'Reseller CRM & Offline Sales', icon: UserCheck },
   { key: 'access_control', label: 'Access Control Center', icon: ShieldCheck },
   { key: 'finance', label: 'Financial Management', icon: WalletCards },
   { key: 'offline_payments', label: 'Payment Management (Offline)', icon: CircleDollarSign },
@@ -1203,6 +1206,14 @@ export const BusinessOwnerDashboard: React.FC<BusinessOwnerDashboardProps> = ({
 
           {module === 'reseller_studio' ? (
             <OwnerResellerStudioPanel
+              onNotify={onNotify}
+              onOpenBuilder={(tenantRowId) => onNavigate?.('builder', tenantRowId)}
+              onOpenStorefront={(slug) => onOpenStorefront?.(slug)}
+            />
+          ) : null}
+
+          {module === 'reseller_crm' ? (
+            <OwnerResellerCrmPanel
               onNotify={onNotify}
               onOpenBuilder={(tenantRowId) => onNavigate?.('builder', tenantRowId)}
               onOpenStorefront={(slug) => onOpenStorefront?.(slug)}

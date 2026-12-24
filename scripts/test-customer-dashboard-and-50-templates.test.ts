@@ -19,6 +19,10 @@ import { onRequestPatch as patchOrderStatusById } from '../functions/api/custome
 import { onRequestGet as getDomainsMy } from '../functions/api/domains/my';
 import { onRequestGet as getMeApi, onRequestPatch as patchMeApi } from '../functions/api/me';
 import { onRequestGet as getTemplatesApi } from '../functions/api/templates';
+import { onRequestGet as getCustomerAiUsage } from '../functions/api/customer/ai-usage';
+import { onRequestPost as postAiContentStudio } from '../functions/api/ai/content-studio';
+import { onRequestGet as getCustomerDashboard } from '../functions/api/customer/dashboard';
+import { onRequestGet as getTenantBySlug, onRequestPatch as patchTenantBySlug } from '../functions/api/tenants/[slug]';
 import {
   TEMPLATES_DATA,
 } from '../src/lib/templatesData';
@@ -357,10 +361,283 @@ describe('50-Template Coverage, Free Tier #37-#49 Mapping & WebsiteBuilder Verti
   it('renders hostingGrants in Domain & Hosting, normalizes DomainConnector fields, and passes current_password on password update', () => {
     const domainConnectorSrc = readText('src/components/customer/DomainConnector.tsx');
     const modulesSrc = readText('src/components/customer/CustomerDashboardModules.tsx');
+    const dashSrc = readText('src/components/customer/CustomerDashboard.tsx');
+    const marketplaceSrc = readText('src/components/TemplateMarketplace.tsx');
+    const storefrontSrc = readText('src/components/StorefrontView.tsx');
 
     expect(domainConnectorSrc).toContain('res.ok || Array.isArray(res.domains)');
     expect(domainConnectorSrc).toContain('d.sslStatus || d.ssl_status');
+    expect(domainConnectorSrc).toContain('/api/domains/websites/${encodeURIComponent(websiteId)}/${domainId}/verify');
+    expect(domainConnectorSrc).toContain('d.verificationToken');
+
     expect(modulesSrc).toContain('w.hostingGrants');
     expect(modulesSrc).toContain('current_password: currentPassword');
+    expect(modulesSrc).toContain('CustomerTemplatesPanel');
+    expect(modulesSrc).toContain('CustomerAiToolsPanel');
+    expect(modulesSrc).toContain('CustomerNotificationsPanel');
+    expect(modulesSrc).toContain('/api/customer/ai-usage?websiteId=');
+    expect(modulesSrc).toContain('/api/ai/content-studio');
+    expect(modulesSrc).toContain('/api/customer/package-status?websiteId=');
+    expect(modulesSrc).toContain('allOfflinePayments');
+    expect(modulesSrc).not.toMatch(/[\u0400-\u04FF]/);
+
+    expect(dashSrc).toContain("id: 'templates'");
+    expect(dashSrc).toContain("id: 'ai_tools'");
+    expect(dashSrc).toContain("id: 'notifications'");
+    expect(dashSrc).toContain("setActiveSection('notifications')");
+    expect(dashSrc).not.toMatch(/[\u0400-\u04FF]/);
+
+    expect(builderSrc).toContain('mapLocation');
+    expect(builderSrc).toContain('beforeunload');
+    expect(builderSrc).toContain('vv_builder_draft_');
+    expect(storefrontSrc).toContain('tenant.mapLocation');
+    expect(storefrontSrc).toContain('Open Map');
+    expect(marketplaceSrc).toContain('catalogExtras');
+  });
+});
+
+describe('Phase 2 Customer Dashboard AI Usage, Offline Payments, Phone Persistence & Map Location', () => {
+  let db: DatabaseSync;
+  let env: CloudflareEnv;
+  let originalFetch: typeof globalThis.fetch;
+  let tokenMap: Record<string, { id: string; email: string; role: string }>;
+
+  beforeEach(() => {
+    const setup = createInMemoryD1();
+    db = setup.db;
+    env = makeEnv(setup.d1);
+    tokenMap = {
+      tok_a: { id: 'cust_a_uid', email: 'ownera@shop.invalid', role: 'customer' },
+      tok_b: { id: 'cust_b_uid', email: 'ownerb@shop.invalid', role: 'customer' },
+    };
+    originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      const headers = new Headers(init?.headers || {});
+      const token = (headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+      const user = tokenMap[token];
+      if (url.includes('/auth/v1/user')) {
+        if (!user) return new Response('{}', { status: 401 });
+        return new Response(
+          JSON.stringify({ id: user.id, email: user.email, user_metadata: { full_name: 'Owner A' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/rest/v1/profiles')) {
+        if (!user) return new Response('{}', { status: 401 });
+        return new Response(
+          JSON.stringify([{ id: user.id, full_name: 'Owner A', role: user.role }]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 500 });
+    }) as typeof fetch;
+
+    db.exec(`
+      INSERT INTO vv_users (id, auth_provider, auth_subject, email, full_name, role, status, created_at, updated_at)
+      VALUES
+        ('cust_a_uid', 'supabase', 'cust_a_uid', 'ownera@shop.invalid', 'Owner A', 'customer', 'active', datetime('now'), datetime('now')),
+        ('cust_b_uid', 'supabase', 'cust_b_uid', 'ownerb@shop.invalid', 'Owner B', 'customer', 'active', datetime('now'), datetime('now'));
+
+      INSERT INTO customer_website_publications (website_id, owner_id, public_slug, business_name, website_json, status, created_at, updated_at)
+      VALUES
+        ('web_shop_a', 'cust_a_uid', 'shop-a', 'Shop A', '{"templateId":"clothing-store","packageCode":"business-website"}', 'published', datetime('now'), datetime('now')),
+        ('web_shop_b', 'cust_b_uid', 'shop-b', 'Shop B', '{"templateId":"coffee-shop","packageCode":"free-start"}', 'unpublished', datetime('now'), datetime('now'));
+    `);
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  function makeReq(url: string, token?: string, method = 'GET', body?: unknown): PagesContext<Record<string, string>> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return {
+      request: new Request(url, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      }),
+      env,
+      params: {},
+      next: async () => new Response(null, { status: 204 }),
+    };
+  }
+
+  it('meters /api/customer/ai-usage + /api/ai/content-studio idempotently and enforces 401/400/403', async () => {
+    const unauth = await getCustomerAiUsage(
+      makeReq('https://preview.pages.dev/api/customer/ai-usage?websiteId=web_shop_a')
+    );
+    expect(unauth.status).toBe(401);
+
+    const missingParam = await getCustomerAiUsage(
+      makeReq('https://preview.pages.dev/api/customer/ai-usage', 'tok_a')
+    );
+    expect(missingParam.status).toBe(400);
+
+    const crossTenant = await getCustomerAiUsage(
+      makeReq('https://preview.pages.dev/api/customer/ai-usage?websiteId=web_shop_a', 'tok_b')
+    );
+    expect(crossTenant.status).toBe(403);
+
+    const initialRes = await getCustomerAiUsage(
+      makeReq('https://preview.pages.dev/api/customer/ai-usage?websiteId=web_shop_a', 'tok_a')
+    );
+    expect(initialRes.status).toBe(200);
+    const initialBody = (await initialRes.json()) as any;
+    expect(initialBody.creditsQuota).toBeGreaterThanOrEqual(100);
+    expect(initialBody.creditsUsed).toBe(0);
+
+    const gen1 = await postAiContentStudio(
+      makeReq('https://preview.pages.dev/api/ai/content-studio', 'tok_a', 'POST', {
+        tenantId: 'web_shop_a',
+        mode: 'seo_metadata',
+        topic: 'Silk Sarees',
+        language: 'en',
+        requestId: 'qa-req-idemp-1',
+      })
+    );
+    expect(gen1.status).toBe(200);
+    const gen1Body = (await gen1.json()) as any;
+    expect(gen1Body.output).toContain('CONTENT STUDIO');
+
+    // Duplicate click with same requestId does not deduct extra credit
+    const genDup = await postAiContentStudio(
+      makeReq('https://preview.pages.dev/api/ai/content-studio', 'tok_a', 'POST', {
+        tenantId: 'web_shop_a',
+        mode: 'seo_metadata',
+        topic: 'Silk Sarees',
+        language: 'en',
+        requestId: 'qa-req-idemp-1',
+      })
+    );
+    expect(genDup.status).toBe(200);
+    const genDupBody = (await genDup.json()) as any;
+    expect(genDupBody.isDuplicate).toBe(true);
+
+    const afterRes = await getCustomerAiUsage(
+      makeReq('https://preview.pages.dev/api/customer/ai-usage?websiteId=web_shop_a', 'tok_a')
+    );
+    expect(afterRes.status).toBe(200);
+    const afterBody = (await afterRes.json()) as any;
+    expect(afterBody.creditsUsed).toBe(1);
+    expect(afterBody.recentUsage.length).toBe(1);
+  });
+
+  it('auto-upgrades legacy tenant_ai_usage missing idempotency_scope column and completes content generation', async () => {
+    db.exec(`
+      DROP TABLE IF EXISTS tenant_ai_usage;
+      CREATE TABLE tenant_ai_usage (
+        id TEXT PRIMARY KEY,
+        website_id TEXT NOT NULL,
+        tenant_rowid INTEGER,
+        user_id TEXT NOT NULL,
+        service_slug TEXT NOT NULL,
+        request_id TEXT NOT NULL UNIQUE,
+        provider TEXT NOT NULL DEFAULT 'gemini',
+        model TEXT NOT NULL,
+        credits_deducted INTEGER NOT NULL DEFAULT 1,
+        billing_period TEXT NOT NULL,
+        status TEXT NOT NULL,
+        prompt_snippet TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    const gen = await postAiContentStudio(
+      makeReq('https://preview.pages.dev/api/ai/content-studio', 'tok_a', 'POST', {
+        tenantId: 'web_shop_a',
+        mode: 'ad_campaign',
+        topic: 'Handmade Sarees Launch',
+        language: 'en',
+        requestId: 'qa-legacy-upgrade-1',
+      })
+    );
+    expect(gen.status).toBe(200);
+    const genBody = (await gen.json()) as any;
+    expect(genBody.creditsUsed).toBe(1);
+  });
+
+  it('returns offlinePayments summary and tenant-isolated websites in GET /api/customer/dashboard', async () => {
+    const invalidTok = await getCustomerDashboard(
+      makeReq('https://preview.pages.dev/api/customer/dashboard', 'tok_expired_invalid')
+    );
+    expect(invalidTok.status).toBe(401);
+
+    db.exec(`
+      INSERT INTO offline_payment_records (
+        website_id, owner_id, customer_email, plan_code, plan_name,
+        expected_amount_inr, amount_inr, currency, method, payment_date,
+        reference_number, receipt_note, notes, payment_kind, status,
+        recorded_by_owner_id, recorded_by_owner_email, created_at, updated_at
+      ) VALUES
+        ('web_shop_a', 'cust_a_uid', 'ownera@shop.invalid', 'business-website', 'Gold Website', 7999, 3000, 'INR', 'cash', '2026-12-23', 'VV-OFF-A1', 'Cash advance', '', 'partial', 'verified', 'owner_1', 'vk66278@gmail.com', datetime('now'), datetime('now')),
+        ('web_shop_a', 'cust_a_uid', 'ownera@shop.invalid', 'business-website', 'Gold Website', 7999, 4999, 'INR', 'upi', '2026-12-23', 'VV-OFF-A2', 'Pending balance', '', 'full', 'recorded', 'owner_1', 'vk66278@gmail.com', datetime('now'), datetime('now'));
+    `);
+
+    const dashRes = await getCustomerDashboard(
+      makeReq('https://preview.pages.dev/api/customer/dashboard', 'tok_a')
+    );
+    expect(dashRes.status).toBe(200);
+    const dashBody = (await dashRes.json()) as any;
+    expect(dashBody.websites.length).toBe(1);
+    expect(dashBody.websites[0].websiteId).toBe('web_shop_a');
+    expect(dashBody.websites[0].offlinePayments.length).toBe(2);
+    expect(dashBody.websites[0].offlineSummary.totalVerifiedInr).toBe(3000);
+    expect(dashBody.websites[0].offlineSummary.totalPendingInr).toBe(4999);
+  });
+
+  it('persists phone via PATCH /api/me even without savedAddressesJson', async () => {
+    const patchRes = await patchMeApi(
+      makeReq('https://preview.pages.dev/api/me', 'tok_a', 'PATCH', {
+        name: 'Owner A Reloaded',
+        phone: '+919848012345',
+      })
+    );
+    expect(patchRes.status).toBe(200);
+
+    const getRes = await getMeApi(makeReq('https://preview.pages.dev/api/me', 'tok_a'));
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as any;
+    expect(getBody.user.name).toBe('Owner A Reloaded');
+    expect(getBody.user.phone).toBe('+919848012345');
+  });
+
+  it('validates mapLocation HTTPS URL on PATCH /api/tenants/:slug and exposes it on public GET', async () => {
+    const badPatch = await patchTenantBySlug({
+      request: new Request('https://preview.pages.dev/api/tenants/shop-a', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok_a' },
+        body: JSON.stringify({ mapLocation: 'javascript:alert(1)' }),
+      }),
+      env,
+      params: { slug: 'shop-a' },
+      next: async () => new Response(null, { status: 204 }),
+    });
+    expect(badPatch.status).toBe(400);
+
+    const okPatch = await patchTenantBySlug({
+      request: new Request('https://preview.pages.dev/api/tenants/shop-a', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok_a' },
+        body: JSON.stringify({ mapLocation: 'https://maps.google.com/?q=Vijayawada' }),
+      }),
+      env,
+      params: { slug: 'shop-a' },
+      next: async () => new Response(null, { status: 204 }),
+    });
+    expect(okPatch.status).toBe(200);
+
+    const publicGet = await getTenantBySlug({
+      request: new Request('https://preview.pages.dev/api/tenants/shop-a'),
+      env,
+      params: { slug: 'shop-a' },
+      next: async () => new Response(null, { status: 204 }),
+    });
+    expect(publicGet.status).toBe(200);
+    const pubBody = (await publicGet.json()) as any;
+    expect(pubBody.tenant.mapLocation).toBe('https://maps.google.com/?q=Vijayawada');
   });
 });

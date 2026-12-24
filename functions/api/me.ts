@@ -363,6 +363,26 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       } catch {
         // Optional migration 0005 customer_addresses table may not be applied yet
       }
+    } else if (typeof body.phone === 'string') {
+      try {
+        const upd = await env.DB.prepare(
+          `UPDATE customer_addresses SET phone = ?, recipient_name = ? WHERE user_id = ? OR user_id = ?`
+        )
+          .bind(nextPhone, nextName, auth.user.id, auth.user.authSubject)
+          .run();
+        const changed = Number((upd as { meta?: { changes?: number } })?.meta?.changes || 0);
+        if (changed === 0 && nextPhone) {
+          await env.DB.prepare(
+            `INSERT INTO customer_addresses
+             (user_id, label, recipient_name, phone, address_line1, city, state, pincode, is_default)
+             VALUES (?, 'Primary', ?, ?, '', '', '', '', 1)`
+          )
+            .bind(auth.user.id, nextName, nextPhone)
+            .run();
+        }
+      } catch {
+        // Optional migration 0005 customer_addresses table may not be applied yet
+      }
     }
   }
 

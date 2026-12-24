@@ -139,7 +139,7 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
   const [newCustName, setNewCustName] = useState('');
   const [newCustEmail, setNewCustEmail] = useState('');
   const [newCustPhone, setNewCustPhone] = useState('');
-  const [newCustPassword, setNewCustPassword] = useState('');
+  const [newCustConsent, setNewCustConsent] = useState(false);
 
   // Website & template state
   const [tplSearch, setTplSearch] = useState('');
@@ -376,12 +376,16 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
   const handleCreateCustomerWebsite = async () => {
     let targetCustomerId = selectedCustomerId;
     if (customerMode === 'new') {
+      if (!newCustConsent) {
+        onNotify('Confirm customer consent before sending account setup invite.', 'error');
+        return;
+      }
       const created = await runPost<{ customer: CustomerOption }>({
         action: 'create_customer_account',
         email: newCustEmail.trim(),
         fullName: newCustName.trim(),
         phone: newCustPhone.trim(),
-        password: newCustPassword,
+        customerConsent: newCustConsent,
       });
       if (!created?.customer?.id) return;
       targetCustomerId = created.customer.id;
@@ -572,22 +576,22 @@ export const OwnerResellerStudioPanel: React.FC<OwnerResellerStudioPanelProps> =
                       placeholder="Customer Login Email"
                       className="rounded border border-[#2A2A38] bg-[#0B0B11] px-3 py-2 text-white"
                     />
-                    <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={newCustPhone}
+                      onChange={(e) => setNewCustPhone(e.target.value)}
+                      placeholder="Phone / WhatsApp (10 digits, optional)"
+                      className="rounded border border-[#2A2A38] bg-[#0B0B11] px-3 py-2 text-white"
+                    />
+                    <label className="flex items-center gap-2 text-[11px] text-[#C8C8D8]">
                       <input
-                        type="text"
-                        value={newCustPhone}
-                        onChange={(e) => setNewCustPhone(e.target.value)}
-                        placeholder="Phone (optional)"
-                        className="rounded border border-[#2A2A38] bg-[#0B0B11] px-3 py-2 text-white"
+                        type="checkbox"
+                        checked={newCustConsent}
+                        onChange={(e) => setNewCustConsent(e.target.checked)}
+                        className="accent-[#D4AF37]"
                       />
-                      <input
-                        type="password"
-                        value={newCustPassword}
-                        onChange={(e) => setNewCustPassword(e.target.value)}
-                        placeholder="Temp Password (6+ chars, optional)"
-                        className="rounded border border-[#2A2A38] bg-[#0B0B11] px-3 py-2 text-white"
-                      />
-                    </div>
+                      <span>Customer consented to invite email (sets own password securely)</span>
+                    </label>
                   </div>
                 )}
               </div>

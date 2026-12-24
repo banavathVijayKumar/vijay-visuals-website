@@ -546,6 +546,21 @@ export async function onRequestPatch(
   if (typeof body.phone === 'string') current.phone = sanitizeText(body.phone, 40);
   if (typeof body.whatsapp === 'string') current.whatsapp = sanitizeText(body.whatsapp, 40);
   if (typeof body.address === 'string') current.address = sanitizeText(body.address, 300);
+  if (typeof body.mapLocation === 'string') {
+    const rawMap = body.mapLocation.trim();
+    if (!rawMap) {
+      current.mapLocation = '';
+    } else {
+      const safeMapUrl = validateSafeHttpUrl(rawMap, 500);
+      if (!safeMapUrl) {
+        return jsonResponse(
+          { error: 'Map link must be a valid https:// or http:// URL (for example, a Google Maps share link).' },
+          400
+        );
+      }
+      current.mapLocation = safeMapUrl;
+    }
+  }
   if (typeof body.businessHours === 'string') current.businessHours = sanitizeText(body.businessHours, 200);
   if (typeof body.deliveryInfo === 'string') current.deliveryInfo = sanitizeText(body.deliveryInfo, 600);
   if (typeof body.returnPolicy === 'string') current.returnPolicy = sanitizeText(body.returnPolicy, 800);

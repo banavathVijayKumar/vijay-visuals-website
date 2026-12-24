@@ -205,6 +205,71 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       invoices = invRes.results || [];
     } catch {}
 
+    // Load customer-safe offline Cash/UPI/Bank payment entries so split payments and balances are transparent
+    let offlinePayments: any[] = [];
+    let offlineSummary = {
+      totalVerifiedInr: 0,
+      totalPendingInr: 0,
+      expectedAmountInr: Number(resaleDeal?.sellingPriceInr || 0),
+    };
+    try {
+      const offRes = await env.DB.prepare(
+        `SELECT id, method, amount_inr, expected_amount_inr, payment_kind, status, payment_date,
+                reference_number, receipt_note, created_at, verified_at
+         FROM offline_payment_records
+         WHERE website_id = ?
+         ORDER BY created_at DESC
+         LIMIT 25`
+      ).bind(w.websiteId).all<Record<string, any>>();
+      offlinePayments = (offRes.results || []).map((row) => ({
+        id: Number(row.id),
+        method: String(row.method || 'cash'),
+        amountInr: Number(row.amount_inr || 0),
+        expectedAmountInr: Number(row.expected_amount_inr || 0),
+        paymentKind: String(row.payment_kind || 'full'),
+        status: String(row.status || 'recorded'),
+        paymentDate: row.payment_date || null,
+        referenceNumber: String(row.reference_number || ''),
+        receiptNote: String(row.receipt_note || ''),
+        createdAt: row.created_at || null,
+        verifiedAt: row.verified_at || null,
+      }));
+      offlineSummary.totalVerifiedInr = offlinePayments
+        .filter((p) => p.status === 'verified')
+        .reduce((sum, p) => sum + Number(p.amountInr || 0), 0);
+      offlineSummary.totalPendingInr = offlinePayments
+        .filter((p) => p.status === 'recorded' || p.status === 'pending')
+        .reduce((sum, p) => sum + Number(p.amountInr || 0), 0);
+      const maxExpected = offlinePayments.reduce(
+        (m, p) => Math.max(m, Number(p.expectedAmountInr || 0)),
+        Number(resaleDeal?.sellingPriceInr || 0)
+      );
+      offlineSummary.expectedAmountInr = maxExpected;
+    } catch {}
+
+    // Load active/latest subscription metadata (cycle, expiry) for customer dashboard display
+    let subscription: Record<string, any> | null = null;
+    try {
+      const subMeta = await env.DB.prepare(
+        `SELECT plan_code, status, billing_cycle, current_period_start, current_period_end, cancel_at_period_end
+         FROM tenant_subscriptions
+         WHERE website_id = ? OR owner_id = ? OR owner_id = ?
+         ORDER BY id DESC LIMIT 1`
+      )
+        .bind(w.websiteId, userId, authSub)
+        .first<Record<string, any>>();
+      if (subMeta?.plan_code) {
+        subscription = {
+          planCode: String(subMeta.plan_code),
+          status: String(subMeta.status || 'active'),
+          billingCycle: String(subMeta.billing_cycle || 'one_time'),
+          currentPeriodStart: subMeta.current_period_start || null,
+          currentPeriodEnd: subMeta.current_period_end || null,
+          cancelAtPeriodEnd: Boolean(subMeta.cancel_at_period_end),
+        };
+      }
+    } catch {}
+
     // Resolve authoritative packageCode from durable entitlements / active subscriptions
     // when website_json does not already carry it (e.g. reseller deals + offline settlements).
     let authoritativePackageCode = w.packageCode;
@@ -272,6 +337,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       hostingGrants,
       resaleDeal,
       invoices,
+      offlinePayments,
+      offlineSummary,
+      subscription,
     });
   }
 

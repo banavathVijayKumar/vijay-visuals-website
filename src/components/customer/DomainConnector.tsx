@@ -39,6 +39,8 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
   const [connecting, setConnecting] = useState(false);
   const [newDomain, setNewDomain] = useState('');
   const [verifying, setVerifying] = useState<number | null>(null);
+  const [verifyMessage, setVerifyMessage] = useState<{ type: 'ok' | 'info' | 'err'; text: string } | null>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
 
   const loadDomains = useCallback(async () => {
     if (!websiteId) return;
@@ -101,15 +103,43 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
   };
 
   const handleVerify = async (domainId: number) => {
+    if (!websiteId || verifying !== null) return;
     setVerifying(domainId);
+    setVerifyMessage(null);
+    setError(null);
     try {
-      await apiFetch(`/api/domains/my`);
+      const res = await apiFetch<{
+        verified?: boolean;
+        live?: boolean;
+        verification?: { errorSummary?: string; txtMatched?: boolean; cnameMatched?: boolean };
+      }>(`/api/domains/websites/${encodeURIComponent(websiteId)}/${domainId}/verify`, {
+        method: 'POST',
+      });
       await loadDomains();
-    } catch {
-      // Ignore — DNS verification is async
+      if (res.live) {
+        setVerifyMessage({ type: 'ok', text: 'DNS and HTTPS SSL verified live.' });
+      } else if (res.verified) {
+        setVerifyMessage({ type: 'info', text: 'DNS verified. Edge SSL provisioning is in progress.' });
+      } else {
+        setVerifyMessage({
+          type: 'info',
+          text: res.verification?.errorSummary || 'DNS records not detected yet. Allow propagation and re-check.',
+        });
+      }
+    } catch (err: any) {
+      setVerifyMessage({ type: 'err', text: err?.message || 'Unable to verify DNS status right now.' });
     } finally {
       setVerifying(null);
     }
+  };
+
+  const handleCopyToken = async (domainId: number, token: string) => {
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopiedId(domainId);
+      setTimeout(() => setCopiedId((prev) => (prev === domainId ? null : prev)), 2000);
+    } catch {}
   };
 
   const statusBadge = (status: string) => {
@@ -144,6 +174,20 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
       {error && (
         <div className="rounded-lg border border-[#4A1A1A] bg-[#2E1A1A]/30 p-4 text-[#F8AFAF] text-sm">
           {error}
+        </div>
+      )}
+
+      {verifyMessage && (
+        <div
+          className={`rounded-lg border p-3 text-xs ${
+            verifyMessage.type === 'ok'
+              ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
+              : verifyMessage.type === 'err'
+                ? 'border-rose-500/40 bg-rose-950/30 text-rose-200'
+                : 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+          }`}
+        >
+          {verifyMessage.text}
         </div>
       )}
 
@@ -202,6 +246,20 @@ export function DomainConnector({ lang = 'en', websiteId }: DomainConnectorProps
                   <tr key={d.id} className="hover:bg-[#08080A]/30 transition-colors">
                     <td className="px-4 py-4">
                       <div className="text-sm font-medium text-[#E8E8ED]">{d.domain}</div>
+                      {d.verificationToken && (
+                        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#8E8EA2]">
+                          <span className="font-mono truncate max-w-[170px]">TXT: {d.verificationToken}</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyToken(d.id, d.verificationToken || '')}
+                            className="inline-flex items-center gap-1 rounded border border-[#252534] px-1.5 py-0.5 text-[10px] text-[#D4AF37] hover:bg-[#1A1A24]"
+                            title="Copy TXT verification token"
+                          >
+                            <Copy className="w-3 h-3" />
+                            {copiedId === d.id ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-4 text-center">
                       <span className={`px-2 py-1 rounded text-xs font-semibold ${statusBadge(d.status)}`}>
