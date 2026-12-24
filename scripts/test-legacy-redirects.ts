@@ -32,6 +32,7 @@ async function invokeMiddleware(urlPath: string, method: 'GET' | 'HEAD' = 'GET')
 
 const expectedRedirects: Array<{ from: string; to: string }> = [
   { from: '/explore', to: '/#templates' },
+  { from: '/hosting', to: '/#hosting' },
   { from: '/policy/privacy', to: '/privacy' },
   { from: '/policy/terms', to: '/terms' },
   { from: '/policy/refund', to: '/refund' },
@@ -84,6 +85,9 @@ assertCheck(
 
 const platformOwnerRes = await invokeMiddleware('/dashboards/platform-owner', 'GET');
 assertCheck('/dashboards/platform-owner is not hijacked by /dashboard redirect', platformOwnerRes.status === 200);
+
+const registerRes = await invokeMiddleware('/register', 'GET');
+assertCheck('/register returns 200 SPA shell', registerRes.status === 200);
 
 const notFoundRes = await invokeMiddleware('/this-route-does-not-exist-404', 'GET');
 assertCheck('unknown route still returns 404', notFoundRes.status === 404);

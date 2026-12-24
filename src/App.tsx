@@ -148,7 +148,7 @@ function parseRouteFromPath(): { view: AppView; slug: string | null } {
   if (normalizedPath === '/how-it-works') return { view: 'how-it-works', slug: null };
   if (normalizedPath === '/about') return { view: 'about', slug: null };
   if (normalizedPath === '/contact') return { view: 'contact', slug: null };
-  if (normalizedPath === '/login') return { view: 'login', slug: null };
+  if (normalizedPath === '/login' || normalizedPath === '/register') return { view: 'login', slug: null };
   if (normalizedPath === '/auth') return { view: 'login', slug: null };
   if (normalizedPath === '/my-orders') return { view: 'my-orders', slug: null };
   if (normalizedPath === '/razorpay-test-checkout') return { view: 'razorpay-test-checkout', slug: null };

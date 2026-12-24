@@ -59,6 +59,7 @@ const BYPASS_PREFIXES = ['/api/', '/assets/', '/favicon', '/manifest', '/sw.js',
  */
 export const PLATFORM_ROUTE_ALIASES: Record<string, string> = {
   '/explore': '/#templates',
+  '/hosting': '/#hosting',
   '/policy/privacy': '/privacy',
   '/policy/terms': '/terms',
   '/policy/refund': '/refund',
@@ -93,6 +94,8 @@ const SPA_SHELL_EXACT_ROUTES = new Set([
   '/categories',
   '/packages',
   '/login',
+  '/register',
+  '/register/',
   '/auth',
   '/auth/',
   '/my-account',

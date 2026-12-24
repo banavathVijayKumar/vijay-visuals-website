@@ -10,6 +10,10 @@ import {
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from '../functions/api/razorpay/_shared';
+import {
+  VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  VERIFIED_PREVIEW_SUPABASE_URL,
+} from '../shared/previewAuthConfig';
 import { onRequestGet as razorpayConfig } from '../functions/api/razorpay/config';
 import { onRequestPost as razorpayCreateOrder } from '../functions/api/razorpay/create-order';
 import { onRequestPost as razorpayVerify } from '../functions/api/razorpay/verify';
@@ -280,8 +284,8 @@ function previewEnv(db: MockD1, overrides: Record<string, unknown> = {}): Cloudf
     RAZORPAY_KEY_ID: TEST_KEY_ID,
     RAZORPAY_KEY_SECRET: TEST_KEY_SECRET,
     RAZORPAY_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
-    VITE_SUPABASE_URL: 'https://mock-preview-supabase.invalid',
-    VITE_SUPABASE_ANON_KEY: 'mock_anon_key_not_real',
+    VITE_SUPABASE_URL: VERIFIED_PREVIEW_SUPABASE_URL,
+    VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
     CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH,
     ...overrides,
   } as CloudflareEnv;

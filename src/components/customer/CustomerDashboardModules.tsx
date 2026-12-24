@@ -1720,7 +1720,10 @@ export function CustomerTemplatesPanel({
                   <img
                     src={visual.hero}
                     alt={`${item.name} preview`}
+                    width={640}
+                    height={360}
                     loading="lazy"
+                    decoding="async"
                     className="h-full w-full object-cover opacity-85"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#08080C] via-[#08080C]/40 to-transparent" />

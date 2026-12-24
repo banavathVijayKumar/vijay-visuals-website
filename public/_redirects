@@ -4,6 +4,8 @@
 # Redirects for legacy / deprecated paths (301 permanent)
 /explore              /#templates            301!
 /explore/             /#templates            301!
+/hosting              /#hosting              301!
+/hosting/             /#hosting              301!
 /policy/privacy       /privacy               301!
 /policy/privacy/      /privacy               301!
 /policy/terms         /terms                 301!
@@ -81,6 +83,8 @@
 /demo-bookings/             /index.html 200
 /access-denied                /index.html  200
 /login                        /index.html  200
+/register                     /index.html  200
+/register/                    /index.html  200
 /auth                         /index.html  200
 /auth/                        /index.html  200
 /my-account                   /index.html  200

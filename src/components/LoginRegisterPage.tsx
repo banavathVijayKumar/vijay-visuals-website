@@ -12,7 +12,13 @@ interface LoginRegisterPageProps {
 export function LoginRegisterPage({ lang, onNavigate }: LoginRegisterPageProps) {
   const t = getI18n(lang);
   const [authOpen, setAuthOpen] = useState(true);
-  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'register' | 'verify_otp' | 'register_bo' | 'verify_bo_email' | 'verify_bo_sms'>(() => {
+    if (typeof window !== 'undefined') {
+      const normalized = window.location.pathname.replace(/\/+$/, '');
+      if (normalized === '/register') return 'register';
+    }
+    return 'signin';
+  });
   const {
     supabaseUser,
     profile,

@@ -21,6 +21,7 @@ export const STOREFRONT_ROUTE_PREFIX = '/site/';
 export const LEGACY_STOREFRONT_ROUTE_PREFIX = '/sites/';
 export const LEGACY_PLATFORM_REDIRECTS: Readonly<Record<string, string>> = Object.freeze({
   '/explore': '/#templates',
+  '/hosting': '/#hosting',
   '/policy/privacy': '/privacy',
   '/policy/terms': '/terms',
   '/policy/refund': '/refund',
@@ -51,6 +52,7 @@ const PUBLIC_PLATFORM_EXACT_ROUTES = new Set([
   '/packages',
   '/templates',
   '/login',
+  '/register',
   '/my-account',
   '/my-orders',
   '/offers',

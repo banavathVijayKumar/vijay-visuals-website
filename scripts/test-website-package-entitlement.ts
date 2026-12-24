@@ -34,6 +34,10 @@ import {
 import { onRequestPost as razorpayWebhook } from '../functions/api/webhooks/razorpay';
 import { onRequestPost as razorpayVerify } from '../functions/api/razorpay/verify';
 import { RAZORPAY_PREVIEW_BRANCH, RAZORPAY_PREVIEW_HOST } from '../functions/api/razorpay/_shared';
+import {
+  VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  VERIFIED_PREVIEW_SUPABASE_URL,
+} from '../shared/previewAuthConfig';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -632,8 +636,8 @@ const emailEnv: any = {
   CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH,
   APP_BASE_URL: `https://${RAZORPAY_PREVIEW_HOST}`,
   RESEND_API_KEY: 'resend_mock_key_not_real',
-  VITE_SUPABASE_URL: 'https://mock-preview-supabase.invalid',
-  VITE_SUPABASE_ANON_KEY: 'mock_anon_key_not_real',
+  VITE_SUPABASE_URL: VERIFIED_PREVIEW_SUPABASE_URL,
+  VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
 };
 
 try {

@@ -9,6 +9,11 @@
 
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { RAZORPAY_PREVIEW_BRANCH, RAZORPAY_PREVIEW_HOST } from '../functions/api/razorpay/_shared';
+import {
+  VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  VERIFIED_PREVIEW_SUPABASE_URL,
+} from '../shared/previewAuthConfig';
 import { DatabaseSync } from 'node:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -89,8 +94,9 @@ const WEBHOOK_SECRET = 'whsec_test_local';
 function makeEnv(d1: any): any {
   return {
     DB: d1,
-    SUPABASE_URL: 'https://test-auth.supabase.co',
-    SUPABASE_ANON_KEY: 'test_anon_key',
+    SUPABASE_URL: VERIFIED_PREVIEW_SUPABASE_URL,
+    SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+    CF_PAGES_BRANCH: RAZORPAY_PREVIEW_BRANCH,
     RAZORPAY_KEY_ID: 'rzp_test_localtest',
     RAZORPAY_KEY_SECRET: 'test-secret',
     RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
@@ -251,7 +257,7 @@ async function main(): Promise<void> {
     const response = await refundModule.onRequestPost(
       makeContext(
         env,
-        'https://preview.example.test/api/payments/platform/1/refund',
+        `https://${RAZORPAY_PREVIEW_HOST}/api/payments/platform/1/refund`,
         'token-admin',
         {},
         { id: String(ids.paymentId) }
@@ -349,7 +355,7 @@ async function main(): Promise<void> {
       const response = await refundModule.onRequestPost(
         makeContext(
           makeEnv(d1),
-          'https://preview.example.test/api/payments/platform/1/refund',
+          `https://${RAZORPAY_PREVIEW_HOST}/api/payments/platform/1/refund`,
           'token-admin',
           {},
           { id: String(ids.paymentId) }
