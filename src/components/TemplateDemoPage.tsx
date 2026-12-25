@@ -5,7 +5,7 @@
 // No real payments, no D1 writes, no remote data. Explicitly labeled demo.
 // ============================================================================
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -110,6 +110,52 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
   const [simulating, setSimulating] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<{ orderId: string; amount: number; method: string } | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>('all');
+  const cartTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const cartCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const checkoutCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const closeCart = useCallback((restoreFocus = true) => {
+    setCartOpen(false);
+    if (restoreFocus && typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        cartTriggerRef.current?.focus();
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!cartOpen) return;
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        cartCloseBtnRef.current?.focus();
+      });
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCart(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [cartOpen, closeCart]);
+
+  useEffect(() => {
+    if (!checkoutOpen) return;
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        checkoutCloseBtnRef.current?.focus();
+      });
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setCheckoutOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [checkoutOpen]);
 
   const products = buildDemoProducts(visual);
   const categories = ['all', ...new Set(products.map((p) => p.category))];
@@ -289,11 +335,14 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                     </p>
                     <div className="flex flex-wrap gap-3">
                       <button
+                        ref={cartTriggerRef}
                         type="button"
                         onClick={() => setCartOpen(true)}
+                        aria-haspopup="dialog"
+                        aria-expanded={cartOpen}
                         className="flex items-center gap-2 px-5 py-3 rounded-xl bg-white text-[#08080A] font-bold text-sm hover:bg-[#F0F0F8] transition-colors"
                       >
-                        <ShoppingCart className="w-4 h-4" />
+                        <ShoppingCart className="w-4 h-4" aria-hidden="true" />
                         View Cart ({cart.reduce((s, i) => s + i.quantity, 0)})
                       </button>
                       <button
@@ -366,9 +415,10 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                             type="button"
                             onClick={() => addToCart(product)}
                             className="p-2 rounded hover:bg-[#1A1A26] transition-colors"
+                            aria-label={`Add ${product.name} to cart`}
                             title="Add to cart"
                           >
-                            <Plus className="w-4 h-4" />
+                            <Plus className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
@@ -393,17 +443,31 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
           {/* Cart Drawer */}
           {cartOpen && (
             <div className="fixed inset-0 z-50 flex items-end">
-              <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setCartOpen(false)} />
               <div
+                className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+                aria-hidden="true"
+                onClick={() => closeCart(true)}
+              />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="demo-cart-title"
+                tabIndex={-1}
                 className={`fixed right-0 top-0 h-full w-full sm:w-[420px] bg-[#0A0A0F] border-l border-[#242433] shadow-2xl transform transition-transform duration-300 ${
                   cartOpen ? 'translate-x-0' : 'translate-x-full'
                 } flex flex-col`}
               >
                 <div className="p-6 border-b border-[#242433]">
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-lg font-bold text-white">Shopping Cart</h3>
-                    <button type="button" onClick={() => setCartOpen(false)} className="text-[#8E8EA2] hover:text-white">
-                      <X className="w-5 h-5" />
+                    <h3 id="demo-cart-title" className="text-lg font-bold text-white">Shopping Cart</h3>
+                    <button
+                      ref={cartCloseBtnRef}
+                      type="button"
+                      onClick={() => closeCart(true)}
+                      aria-label="Close shopping cart"
+                      className="text-[#8E8EA2] hover:text-white p-1 rounded focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+                    >
+                      <X className="w-5 h-5" aria-hidden="true" />
                     </button>
                   </div>
                   <p className="text-xs text-[#8E8EA2]">Demo cart — no real checkout.</p>
@@ -412,11 +476,11 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                 <div className="flex-1 overflow-y-auto p-6">
                   {cart.length === 0 ? (
                     <div className="text-center py-10">
-                      <ShoppingCart className="w-12 h-12 text-[#4B5563] mx-auto mb-4" />
+                      <ShoppingCart className="w-12 h-12 text-[#4B5563] mx-auto mb-4" aria-hidden="true" />
                       <p className="text-[#B8B8C8] text-sm">Your cart is empty.</p>
                       <button
                         type="button"
-                        onClick={() => setCartOpen(false)}
+                        onClick={() => closeCart(true)}
                         className="mt-4 px-4 py-2 rounded border border-[#D4AF37] text-[#D4AF37] text-xs font-bold hover:bg-[#D4AF37] hover:text-[#08080A]"
                       >
                         Continue Shopping
@@ -441,26 +505,29 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                                   type="button"
                                   onClick={() => updateQuantity(item.product.id, -1)}
                                   className="p-1.5 rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
+                                  aria-label={`Decrease quantity for ${item.product.name}`}
                                   title="Decrease"
                                 >
-                                  <span className="w-3 h-3 flex items-center justify-center">−</span>
+                                  <span className="w-3 h-3 flex items-center justify-center" aria-hidden="true">−</span>
                                 </button>
-                                <span className="text-xs font-mono text-white">{item.quantity}</span>
+                                <span className="text-xs font-mono text-white" aria-label={`Quantity ${item.quantity}`}>{item.quantity}</span>
                                 <button
                                   type="button"
                                   onClick={() => updateQuantity(item.product.id, 1)}
                                   className="p-1.5 rounded border border-[#242433] bg-[#08080A] text-[#C5C5D6] hover:text-white"
+                                  aria-label={`Increase quantity for ${item.product.name}`}
                                   title="Increase"
                                 >
-                                  <Plus className="w-3 h-3" />
+                                  <Plus className="w-3 h-3" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removeFromCart(item.product.id)}
                                   className="text-[#EF4444] hover:text-[#EF4444]/80"
+                                  aria-label={`Remove ${item.product.name} from cart`}
                                   title="Remove"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Trash2 className="w-4 h-4" aria-hidden="true" />
                                 </button>
                               </div>
                             </div>
@@ -490,7 +557,7 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
                         <button
                           type="button"
                           disabled={cart.length === 0}
-                          onClick={() => { setCartOpen(false); setCheckoutOpen(true); }}
+                          onClick={() => { closeCart(false); setCheckoutOpen(true); }}
                           className={`w-full py-3 rounded-xl font-bold text-sm uppercase tracking-wide transition-colors ${
                             cart.length === 0
                               ? 'bg-[#1A1A26] text-[#6B7280] border border-[#242433]'
@@ -510,12 +577,23 @@ export const TemplateDemoPage: React.FC<TemplateDemoPageProps> = ({
           {/* Simulated Checkout Modal */}
           {checkoutOpen && (
             <div className="fixed inset-0 z-50 flex items-center justify-center">
-              <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setCheckoutOpen(false)} />
-              <div className="relative w-full max-w-md p-4 bg-[#0A0A0F] border border-[#242433] rounded-2xl shadow-2xl">
+              <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" onClick={() => setCheckoutOpen(false)} />
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="demo-checkout-title"
+                className="relative w-full max-w-md p-4 bg-[#0A0A0F] border border-[#242433] rounded-2xl shadow-2xl"
+              >
                 <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-lg font-bold text-white">Simulated Checkout</h3>
-                  <button type="button" onClick={() => setCheckoutOpen(false)} className="text-[#8E8EA2] hover:text-white">
-                    <X className="w-5 h-5" />
+                  <h3 id="demo-checkout-title" className="text-lg font-bold text-white">Simulated Checkout</h3>
+                  <button
+                    ref={checkoutCloseBtnRef}
+                    type="button"
+                    onClick={() => setCheckoutOpen(false)}
+                    aria-label="Close simulated checkout"
+                    className="text-[#8E8EA2] hover:text-white p-1 rounded"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
                   </button>
                 </div>
 
