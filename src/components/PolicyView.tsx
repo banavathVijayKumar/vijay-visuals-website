@@ -9,18 +9,18 @@ import {
 export type PolicyPageKey = 'privacy' | 'terms' | 'refund' | 'shipping' | 'cancellation';
 
 /**
- * Explicit owner-input placeholders. No GSTIN, legal entity, address, grievance
- * officer or jurisdiction is invented; these values must be supplied by Vijay
- * before any policy page is treated as binding legal text.
+ * Explicit owner-pending placeholders. No GSTIN, legal entity, address, grievance
+ * officer or jurisdiction is invented; these fields stay empty and marked
+ * OWNER DETAILS PENDING until supplied by Vijay.
  */
 export const OWNER_INPUT_PLACEHOLDERS = [
-  'Legal entity name: [OWNER INPUT REQUIRED]',
-  'Registered business address: [OWNER INPUT REQUIRED]',
-  'GSTIN / tax registration: [OWNER INPUT REQUIRED]',
-  'Grievance / privacy contact: [OWNER INPUT REQUIRED]',
-  'Governing law and jurisdiction: [OWNER INPUT REQUIRED]',
-  'Refund and cancellation windows/timelines: [OWNER INPUT REQUIRED]',
-  'Merchant-specific shipping charges, couriers and tracking instructions: [OWNER INPUT REQUIRED]',
+  'Legal entity name: OWNER DETAILS PENDING',
+  'Registered business address: OWNER DETAILS PENDING',
+  'GSTIN / tax registration: OWNER DETAILS PENDING',
+  'Grievance / privacy contact: OWNER DETAILS PENDING',
+  'Governing law and jurisdiction: OWNER DETAILS PENDING',
+  'Refund and cancellation windows/timelines: OWNER DETAILS PENDING',
+  'Merchant-specific shipping charges, couriers and tracking instructions: OWNER DETAILS PENDING',
 ] as const;
 
 interface PolicyPage {
@@ -30,14 +30,15 @@ interface PolicyPage {
   pending: string[];
 }
 
-export const DRAFT_POLICY_STATUS = 'Policy status: Approved — Preview';
+export const DRAFT_POLICY_STATUS =
+  'Policy status: DRAFT — Pending Owner legal details & final approval';
 export const PRODUCTION_POLICY_STATUS =
   'Policy status: Draft pending Owner legal review & Production approval';
 
-/** Owner-approved refund and cancellation policy for Preview use. */
+/** Draft refund and cancellation policy (non-binding until Owner details & approval). */
 export const DRAFT_REFUND_CANCELLATION_POLICY: PolicyPage = {
   title: 'Refund, Cancellation & Payment Policy',
-  summary: 'Owner-approved refund and cancellation terms for Preview.',
+  summary: 'Draft refund and cancellation terms — OWNER DETAILS PENDING.',
   sections: [
     {
       heading: '1. Before Work Begins',

@@ -69,7 +69,7 @@ await test('every policy page renders explicit owner-input placeholders', () => 
 
 await test('refund and cancellation publish the owner draft without unblocking checkout', () => {
   const draftPhrases = [
-    DRAFT_POLICY_STATUS,
+    DRAFT_POLICY_STATUS.replaceAll('&', '&amp;'),
     'Refund, Cancellation &amp; Payment Policy',
     '1. Before Work Begins',
     'Once website setup, customization, content entry, or other agreed services have started',
@@ -95,7 +95,7 @@ await test('refund and cancellation publish the owner draft without unblocking c
   assert.ok(createOrder.includes('readinessWithDb.readyForTestPayments'));
   assert.ok(createOrder.includes('readinessWithDb.readyForLivePayments'));
 
-  // Simulate Production hostname to verify "Approved — Preview" never leaks onto Production
+  // Simulate Production hostname to verify Production keeps Draft status and never shows Approved
   const prevWindow = (globalThis as any).window;
   try {
     (globalThis as any).window = { location: { hostname: 'vijay-visuals-site.pages.dev' } };
@@ -110,10 +110,10 @@ await test('refund and cancellation publish the owner draft without unblocking c
 
 await test('policies invent no GSTIN, legal entity, address or grievance contact', () => {
   const source = read('src/components/PolicyView.tsx');
-  assert.match(source, /GSTIN \/ tax registration: \[OWNER INPUT REQUIRED\]/);
-  assert.match(source, /Legal entity name: \[OWNER INPUT REQUIRED\]/);
-  assert.match(source, /Registered business address: \[OWNER INPUT REQUIRED\]/);
-  assert.match(source, /Grievance \/ privacy contact: \[OWNER INPUT REQUIRED\]/);
+  assert.match(source, /GSTIN \/ tax registration: OWNER DETAILS PENDING/);
+  assert.match(source, /Legal entity name: OWNER DETAILS PENDING/);
+  assert.match(source, /Registered business address: OWNER DETAILS PENDING/);
+  assert.match(source, /Grievance \/ privacy contact: OWNER DETAILS PENDING/);
   assert.doesNotMatch(source, /\b\d{2}[A-Z]{5}\d{4}[A-Z]\d[Z]\d\b/);
 });
 
