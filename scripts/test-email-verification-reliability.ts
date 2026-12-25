@@ -19,6 +19,11 @@ import {
 } from '../functions/api/_shared';
 import { onRequestGet as healthGet } from '../functions/api/health';
 import {
+  STABLE_PREVIEW_ORIGIN,
+  VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+  VERIFIED_PREVIEW_SUPABASE_URL,
+} from '../shared/previewAuthConfig';
+import {
   EMAIL_DELIVERY_UNAVAILABLE_MESSAGE,
   MAX_OTP_ATTEMPTS,
   OTP_EXPIRY_MINUTES,
@@ -98,8 +103,10 @@ function makeEnv(d1: D1Database): CloudflareEnv {
     DB: d1,
     RESEND_API_KEY: 'local-mock-resend-key',
     RESEND_FROM: 'Vijay Visuals <notifications@vijayvisuals.com>',
-    VITE_SUPABASE_URL: 'https://synthetic-preview.supabase.co',
-    VITE_SUPABASE_ANON_KEY: 'synthetic-anon-key-for-offline-tests',
+    RESEND_VERIFIED_SENDER_DOMAINS: 'vijayvisuals.com',
+    VITE_SUPABASE_URL: VERIFIED_PREVIEW_SUPABASE_URL,
+    VITE_SUPABASE_ANON_KEY: VERIFIED_PREVIEW_SUPABASE_ANON_KEY,
+    CF_PAGES_BRANCH: 'preview-unified-completion',
     SUPABASE_SERVICE_ROLE_KEY: `sb_secret_${'x'.repeat(60)}`,
   } as CloudflareEnv;
 }
@@ -113,7 +120,7 @@ function postContext(
   method = 'POST'
 ): PagesContext {
   return {
-    request: new Request('https://preview.example.test/api/regression', {
+    request: new Request(`${STABLE_PREVIEW_ORIGIN}/api/regression`, {
       method,
       headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip },
       body: JSON.stringify(body ?? {}),
@@ -126,7 +133,7 @@ function postContext(
 
 function getContext(env: CloudflareEnv): PagesContext {
   return {
-    request: new Request('https://preview.example.test/api/health'),
+    request: new Request(`${STABLE_PREVIEW_ORIGIN}/api/health`),
     env,
     params,
     next: async () => new Response(null, { status: 204 }),

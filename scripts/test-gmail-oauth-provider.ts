@@ -782,7 +782,9 @@ await it('/api/auth/otp/send fails closed with 503 EMAIL_DELIVERY_UNAVAILABLE an
   const health = JSON.parse(await healthRes.text());
   assert.equal(healthRes.status, 200);
   assert.equal(health.integrations.gmailOtp, false);
-  assert.equal(health.integrations.resendEmail, true);
+  assert.equal(health.resendProvider.configured, true);
+  assert.equal(health.resendProvider.senderConfigured, true);
+  assert.equal(health.integrations.resendEmail, false);
   assert.equal(health.integrations.resendOtp, false);
   assert.equal(health.integrations.emailOtpReady, false);
   assert.equal(health.resendProvider.customerOtpMode, 'testing_onboarding_sender_only');
