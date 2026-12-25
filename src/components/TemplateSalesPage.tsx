@@ -51,7 +51,19 @@ import {
   formatConfiguredGstLabel,
   resolveAuthoritativeGstSnapshot,
 } from '../lib/platformGstClient';
-import { fetchRazorpayPreviewConfig } from '../lib/razorpayPreviewClient';
+import {
+  fetchRazorpayPreviewConfig,
+  getRazorpayCheckoutHostEnvironment,
+} from '../lib/razorpayPreviewClient';
+import {
+  fetchPaymentReadiness,
+  isCheckoutEnabledForHost,
+  DEFAULT_READINESS,
+} from '../lib/paymentReadiness';
+import {
+  PACKAGE_CHECKOUT_BLOCKED_LABEL,
+  PACKAGE_CHECKOUT_BLOCKED_NOTICE,
+} from '../lib/packageCheckoutDisclosure';
 import { useAuth } from '../hooks/useAuth';
 import { RazorpayTestCheckout } from './RazorpayTestCheckout';
 import { CongratulationsScreen } from '../components/customer/CongratulationsScreen';
@@ -197,7 +209,12 @@ export function TemplateSalesPage({
   const [paymentVerified, setPaymentVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checkoutUnavailable, setCheckoutUnavailable] = useState<boolean | null>(null);
+  const [paymentReadiness, setPaymentReadiness] = useState(DEFAULT_READINESS);
+  const [alreadyOwnedTemplate, setAlreadyOwnedTemplate] = useState(false);
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
+  const checkoutHostEnv = getRazorpayCheckoutHostEnvironment();
+  const isFreeCatalogTemplate = !isCineBharat && !assignment && template?.badge === 'Free';
+  const targetPlanCode = isCineBharat ? CINEBHARAT_PLAN_CODE : planCodeForTemplate(templateId);
   const [savedDraft, setSavedDraft] = useState<Record<string, any> | null>(null);
   const [deliveryState, setDeliveryState] = useState<{
     websiteId?: string;
@@ -241,6 +258,11 @@ export function TemplateSalesPage({
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    fetchPaymentReadiness()
+      .then((readiness) => {
+        if (active) setPaymentReadiness(readiness);
+      })
+      .catch(() => {});
     fetchRazorpayPreviewConfig()
       .then(() => {
         if (active) setCheckoutUnavailable(false);
@@ -256,6 +278,27 @@ export function TemplateSalesPage({
       clearTimeout(timer);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!isAuthenticated || isPlatformOwner || !targetPlanCode) {
+      setAlreadyOwnedTemplate(false);
+      return () => {
+        active = false;
+      };
+    }
+    apiFetch<{ ok: boolean; ownedPlanCodes?: string[] }>('/api/customer/template-purchases', {
+      method: 'GET',
+    })
+      .then((res) => {
+        if (!active || !res?.ok) return;
+        setAlreadyOwnedTemplate((res.ownedPlanCodes || []).includes(targetPlanCode));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isPlatformOwner, targetPlanCode]);
 
   const handlePurchaseComplete = useCallback(
     async (result: any, order: any) => {
@@ -554,7 +597,7 @@ export function TemplateSalesPage({
                   <h3 className="text-base font-bold text-white">
                     {savedDraft
                       ? translate(lang, 'Live Customized Preview', 'లైవ్ కస్టమైజ్డ్ ప్రివ్యూ')
-                      : translate(lang, 'Live Demo Preview', 'లైవ్ డెమో ముంద copolymer')}
+                      : translate(lang, 'Live Demo Preview', 'లైవ్ డెమో ప్రివ్యూ')}
                   </h3>
                   {savedDraft && (
                     <p className="text-[11px] text-[#ECC86A] mt-0.5">
@@ -794,9 +837,15 @@ export function TemplateSalesPage({
                 <p className="text-xs uppercase tracking-widest text-[#8E8EA2] mb-1">
                   {translate(lang, 'Package', 'ప్యాకేజీ')}
                 </p>
-                <p className="text-xl font-bold text-white">{packageInfo?.name || '—'}</p>
+                <p className="text-xl font-bold text-white">
+                  {isFreeCatalogTemplate
+                    ? translate(lang, 'Free Start (Included)', 'ఉచిత ప్రారంభం (చేర్చబడింది)')
+                    : isCineBharat
+                      ? 'CineBharat Standalone Portal'
+                      : packageInfo?.name || '—'}
+                </p>
                 <p className="text-xs text-[#B8B8C8] mt-1">
-                  {assignment?.packageCode || '—'}
+                  {isFreeCatalogTemplate ? 'free-start' : assignment?.packageCode || (isCineBharat ? CINEBHARAT_PLAN_CODE : '—')}
                 </p>
               </div>
               <div className="mb-4">
@@ -804,8 +853,12 @@ export function TemplateSalesPage({
                   {translate(lang, 'Price', 'ధర')}
                 </p>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-[#D4AF37]">{formatMoney(basePrice)}</span>
-                  <span className="text-xs text-[#8E8EA2] ml-1">one-time</span>
+                  <span className="text-2xl font-bold text-[#D4AF37]">
+                    {isPlatformOwner ? '₹0 (Owner Free)' : formatMoney(basePrice)}
+                  </span>
+                  <span className="text-xs text-[#8E8EA2] ml-1">
+                    {isPlatformOwner ? 'complimentary' : isFreeCatalogTemplate ? 'included' : 'one-time'}
+                  </span>
                 </div>
                 <p className="text-xs text-[#B8B8C8] mt-1">
                   {!pricingLoaded
@@ -897,14 +950,19 @@ export function TemplateSalesPage({
               </div>
 
               {/* Checkout availability notice */}
-              {checkoutUnavailable === true && (
-                <div className="mt-4 rounded-lg border border-[#7a1f1f] bg-[#3a1414]/30 p-3">
-                  <p className="text-[10px] text-[#fca5a5] leading-relaxed">
-                    {translate(
-                      lang,
-                      'Buy Now is unavailable in this environment. Razorpay Test Mode checkout endpoints are not configured and Razorpay is retired in Preview. No real or test payment can be processed here.',
-                      'ఈ వాతావరణంలో ఇప్పుడు కొనుగోలు చేయండి అందుబాటులో లేదు. Razorpay Test Mode చెకౌట్ ఎండ్ పాయింట్లు కాన్ఫిగర్ చేయబడలేదు మరియు Previewలో Razorpay నివృత్తి చేయబడింది. ఇక్కడ ఎటువంటి నిజమైన లేదా పరీక్షా చెల్లింపు ప్రాసెస్ చేయబడదు.'
-                    )}
+              {!isPlatformOwner && !isFreeCatalogTemplate && (!isCheckoutEnabledForHost(paymentReadiness) || checkoutUnavailable === true) && (
+                <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-950/20 p-3">
+                  <p className="text-[11px] font-semibold text-amber-300">
+                    {PACKAGE_CHECKOUT_BLOCKED_LABEL}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#D8C7A5] leading-relaxed">
+                    {checkoutHostEnv === 'production'
+                      ? PACKAGE_CHECKOUT_BLOCKED_NOTICE
+                      : translate(
+                          lang,
+                          'Buy Now is unavailable until server-side Razorpay Test Mode checkout endpoints are verified.',
+                          'సర్వర్-సైడ్ Razorpay Test Mode చెకౌట్ ఎండ్‌పాయింట్లు ధృవీకరించబడే వరకు కొనుగోలు అందుబాటులో ఉండదు.'
+                        )}
                   </p>
                 </div>
               )}
@@ -914,7 +972,7 @@ export function TemplateSalesPage({
                     {translate(
                       lang,
                       'Checking checkout availability…',
-                      'చెకౌట్ లಭ్యతను తనిఖీ చేస్తోంది…'
+                      'చెకౌట్ లభ్యతను తనిఖీ చేస్తోంది…'
                     )}
                   </p>
                 </div>
@@ -942,7 +1000,7 @@ export function TemplateSalesPage({
                 </div>
               )}
 
-              {/* Owner Full Unlock OR BUY NOW button */}
+              {/* Owner Full Unlock / Free Template / Already Owned OR BUY NOW button */}
               {isPlatformOwner ? (
                 <div className="space-y-3">
                   <div className="rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
@@ -958,21 +1016,46 @@ export function TemplateSalesPage({
                     {translate(lang, 'Use & Customize Template Free (Owner)', 'ఉచితంగా టెంప్లేట్ వాడండి (ఓనర్)')}
                   </button>
                 </div>
+              ) : isFreeCatalogTemplate ? (
+                <button
+                  type="button"
+                  onClick={() => onUseTemplate(templateId)}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg bg-emerald-500 hover:brightness-110 transition-all"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {translate(lang, 'Use Free Template in Builder', 'బిల్డర్‌లో ఉచిత టెంప్లేట్ వాడండి')}
+                </button>
+              ) : alreadyOwnedTemplate ? (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/20 px-3.5 py-2.5 text-xs text-emerald-200">
+                    You have already purchased this template SKU. Duplicate checkout is disabled.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onUseTemplate(templateId)}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110 transition-all"
+                  >
+                    <Layout className="w-4 h-4" />
+                    {translate(lang, 'Already Owned — Open in Builder', 'ఇప్పటికే కొనుగోలు చేశారు — బిల్డర్‌లో తెరవండి')}
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setShowPurchaseFlow(true)}
-                  disabled={(!packageInfo && !isCineBharat) || checkoutUnavailable === true}
-                  className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-[#08080A] font-bold text-sm uppercase tracking-wide shadow-lg transition-all ${
-                    packageInfo && checkoutUnavailable !== true
-                      ? 'bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] hover:brightness-110'
+                  disabled={(!packageInfo && !isCineBharat) || checkoutUnavailable === true || !isCheckoutEnabledForHost(paymentReadiness)}
+                  className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3.5 font-bold text-sm uppercase tracking-wide shadow-lg transition-all ${
+                    (packageInfo || isCineBharat) && checkoutUnavailable !== true && isCheckoutEnabledForHost(paymentReadiness)
+                      ? 'bg-gradient-to-r from-[#DFBA5A] to-[#B38D2C] text-[#08080A] hover:brightness-110'
                       : 'bg-[#1A1A24] border border-[#2B2B3C] text-[#6B6B80] cursor-not-allowed opacity-60'
                   }`}
                 >
                   <ShoppingCart className="w-4 h-4" />
-                  {savedDraft
-                    ? translate(lang, 'BUY CUSTOMIZED TEMPLATE', 'కస్టమైజ్డ్ టెంప్లేట్ కొనుగోలు చేయండి')
-                    : translate(lang, 'BUY NOW — Customize & Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
+                  {!isCheckoutEnabledForHost(paymentReadiness) || checkoutUnavailable === true
+                    ? PACKAGE_CHECKOUT_BLOCKED_LABEL
+                    : savedDraft
+                      ? translate(lang, 'BUY CUSTOMIZED TEMPLATE', 'కస్టమైజ్డ్ టెంప్లేట్ కొనుగోలు చేయండి')
+                      : translate(lang, 'BUY NOW — Customize & Checkout', 'ఇప్పుడు కొనుగోలు చేయండి — సురక్షిత చెకౌట్')}
                 </button>
               )}
 
@@ -1041,14 +1124,14 @@ export function TemplateSalesPage({
                   <span className="text-lg font-bold text-white">+{formatMoney(displayGstAmount)} ({displayGstPercent}%)</span>
                 </div>
                 <div className="flex items-baseline justify-between gap-2 mt-2">
-                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Final Payable (incl. GST)', 'చివరి చెల్లింపు (GSTతో cytokine))')}</span>
+                  <span className="text-xs text-[#8E8EA2]">{translate(lang, 'Final Payable (incl. GST)', 'చివరి చెల్లింపు (GSTతో సహా)')}</span>
                   <span className="text-2xl font-bold text-[#D4AF37]">{formatMoney(displayTotal)}</span>
                 </div>
                 <div className="mt-3 text-[10px] text-[#8E8EA2]">
                   {translate(
                     lang,
                     'Price is enforced server-side. Razorpay Test Mode only — no real money is charged.',
-                    'ధర సర్వర్-పuert లా అమలు చేయబడుతుంది. Razorpay Test Mode మాత్రమే — ఎటువంటి నిజమైన నగదు వసూలు చేయబడదు.'
+                    'ధర సర్వర్-వైపుగా అమలు చేయబడుతుంది. Razorpay Test Mode మాత్రమే — ఎటువంటి నిజమైన నగదు వసూలు చేయబడదు.'
                   )}
                 </div>
                 <div className="mt-2 text-[10px] text-[#8E8EA2]">
@@ -1056,7 +1139,7 @@ export function TemplateSalesPage({
                     ? translate(
                         lang,
                         'Pricing confirmed from server configuration.',
-                        'సynchronously సర్వర్ నుండి ధర ధృవీకరించబడింది.'
+                        'సర్వర్ నుండి ధర ధృవీకరించబడింది.'
                       )
                     : translate(
                         lang,

@@ -683,6 +683,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Invalid package pricing calculated.', 400);
   }
 
+  // Server-side duplicate purchase guard for standalone template SKUs & CineBharat portal.
+  if (isTemplatePlanCode(plan.code) || isPremiumPortalPlanCode(plan.code)) {
+    const existingPaid = await context.env.DB.prepare(
+      `SELECT razorpay_order_id FROM platform_payments
+       WHERE owner_id = ? AND plan_code = ? AND status = 'paid' AND signature_verified = 1
+       LIMIT 1`
+    )
+      .bind(auth.user.id, plan.code)
+      .first<{ razorpay_order_id: string }>();
+    if (existingPaid?.razorpay_order_id) {
+      return errorJson(
+        'You have already purchased this template SKU. Duplicate order creation is blocked.',
+        409
+      );
+    }
+  }
+
   const receipt = `rzp_${status.mode}_${Date.now().toString(36)}_${randomHex(3)}`.slice(0, 40);
   const notes = {
     gateway: `razorpay_${status.mode}`,

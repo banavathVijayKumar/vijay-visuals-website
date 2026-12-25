@@ -41,7 +41,12 @@ import { RazorpayTestCheckout } from '../RazorpayTestCheckout';
 import { DomainConnector } from './DomainConnector';
 import { TEMPLATES_DATA } from '../../lib/templatesData';
 import { getTemplateVisual } from '../../lib/templateVisuals';
-import { APPROVED_PACKAGE_CODES, TEMPLATE_PACKAGE_ASSIGNMENTS } from '../../lib/templatePackageMapping';
+import {
+  APPROVED_PACKAGE_CODES,
+  TEMPLATE_PACKAGE_ASSIGNMENTS,
+  getTemplateEffectivePackage,
+} from '../../lib/templatePackageMapping';
+import { useAuth } from '../../hooks/useAuth';
 import { DEMO_STORE_TEMPLATE_MAP } from '../../lib/templateTransfer';
 import { getDemoStorefront } from '../../data/demo';
 import { TenantRecord } from '../../types/platform';
@@ -1627,17 +1632,28 @@ export function CustomerTemplatesPanel({
   onOpenBuilder?: (tenantId?: number) => void;
   onOpenStorefront?: (slug: string) => void;
 }) {
+  const { isPlatformOwner } = useAuth();
   const t = (en: string, te: string) => (lang === 'te' ? te : en);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
 
   const assignmentMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const a of TEMPLATE_PACKAGE_ASSIGNMENTS) {
-      map.set(a.templateId, APPROVED_PACKAGE_CODES[a.packageCode]?.name || a.packageCode);
+    for (const item of TEMPLATES_DATA) {
+      if (isPlatformOwner) {
+        map.set(item.id, 'Owner Free (₹0)');
+        continue;
+      }
+      const eff = getTemplateEffectivePackage(item.id);
+      if (eff) {
+        map.set(
+          item.id,
+          eff.price === 0 ? 'Free · ₹0' : `${eff.packageName} · ₹${eff.price.toLocaleString('en-IN')}`
+        );
+      }
     }
     return map;
-  }, []);
+  }, [isPlatformOwner]);
 
   const demoSlugByTemplate = useMemo(() => {
     const map = new Map<string, string>();
@@ -1648,14 +1664,14 @@ export function CustomerTemplatesPanel({
   }, []);
 
   const categories = useMemo(
-    () => Array.from(new Set(TEMPLATES_DATA.map((item) => item.category))),
+    () => Array.from(new Set(TEMPLATES_DATA.map((item) => item.parentCategory))),
     []
   );
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return TEMPLATES_DATA.filter((item) => {
-      if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+      if (selectedCategory !== 'all' && item.parentCategory !== selectedCategory) return false;
       if (!needle) return true;
       return (
         item.name.toLowerCase().includes(needle) ||

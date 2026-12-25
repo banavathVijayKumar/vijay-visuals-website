@@ -355,9 +355,9 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
               <p className="mt-3 text-[10px] leading-relaxed text-[#858599]">
-                Preview platform checkout starts only through Razorpay Test Mode, and success is
-                shown only after genuine server-side verification. Razorpay remains for historical
-                records and customer-owned storefront gateways; no Razorpay option is offered here.
+                Online checkout requires verified Razorpay gateway readiness and an Owner-approved
+                refund/cancellation policy. Success is shown only after genuine server-side webhook
+                verification.
               </p>
             </div>
 
@@ -398,7 +398,7 @@ export const PackagePurchaseGuide: React.FC<PackagePurchaseGuideProps> = ({
                 Payment, refund/cancellation and support transparency
               </h3>
               <ul className="mt-3 space-y-2 text-[11px] leading-relaxed text-[#A3A3B5]">
-                <li>Razorpay is the only intended VIJAY VISUALS platform payment gateway for Production; this Preview build uses Razorpay Test Mode only.</li>
+                <li>Razorpay is the only intended VIJAY VISUALS platform payment gateway for Production; Preview uses Razorpay Test Mode only.</li>
                 <li>Domain, hosting renewals, gateway approval/MDR and premium plugins are not included unless separately purchased and configured.</li>
                 <li>An Owner-approved refund/cancellation policy has not been published yet. The draft is shown for review only; no refund is promised here and checkout remains blocked pending approval.</li>
                 <li>Support contact: {CONTACT_INFO.email} · {CONTACT_INFO.whatsappDisplay}.</li>

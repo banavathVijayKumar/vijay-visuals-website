@@ -351,7 +351,11 @@ describe('FREE entitlement — approved module codes', () => {
   it('active trial takes precedence over FREE', async () => {
     const state: any = {
       tables: ['saas_trial_grants', 'saas_module_subscriptions'],
-      trial: { status: 'active', started_at: '2026-12-18T00:00:00Z', expires_at: '2026-12-25T00:00:00Z' },
+      trial: {
+        status: 'active',
+        started_at: new Date(Date.now() - 86400_000).toISOString(),
+        expires_at: new Date(Date.now() + 7 * 86400_000).toISOString(),
+      },
       subs: [],
     };
     const r = await getSaasEntitlementStatus(env(state), 'user1', 10, 'vcard');

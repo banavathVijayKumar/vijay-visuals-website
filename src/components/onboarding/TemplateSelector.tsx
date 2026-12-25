@@ -106,14 +106,14 @@ export function TemplateSelector({
 
               <div className="mt-3 flex items-center gap-2 text-[10px] text-[#6B6B80]">
                 <Palette className="w-3 h-3" />
-                <span>{template.category}</span>
+                <span>{template.parentCategory}</span>
               </div>
 
               <div className="absolute inset-0 bg-gradient-to-t from-[#08080A]/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
 
               <div className="absolute bottom-4 left-4 right-4 flex justify-between items-end pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                 <span className="text-[10px] text-[#8E8EA2]">
-                  {CATEGORY_LABELS[template.category] || template.category}
+                  {template.parentCategory}
                 </span>
                 {selected ? (
                   <Check className="w-4 h-4 text-[#D4AF37]" />
