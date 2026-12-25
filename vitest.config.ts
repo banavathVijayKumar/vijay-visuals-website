@@ -33,6 +33,7 @@ export default defineConfig({
       'scripts/test-customer-dashboard-and-50-templates.test.ts',
       'scripts/test-owner-reseller-crm.test.ts',
       'scripts/test-template-marketplace-sales-readiness.test.ts',
+      'scripts/test-guest-draft-and-demo-cart-a11y.test.tsx',
     ],
     testTimeout: 600000,
     hookTimeout: 600000,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -63,6 +63,14 @@ import {
   TenantRecord,
 } from '../types/platform';
 import type { TemplateBuilderSeed } from '../lib/templateTransfer';
+import {
+  canAutoRestoreGuestDraft,
+  clearGuestBuilderDraft,
+  loadGuestBuilderDraft,
+  saveGuestBuilderDraft,
+  shouldOfferGuestDraftImport,
+  type GuestBuilderDraft,
+} from '../lib/guestBuilderDraft';
 import { StorefrontView } from './StorefrontView';
 
 import fashionBanner from '../assets/images/store_fashion_royal_1795055802960.jpg';
@@ -249,6 +257,10 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   const [editingTenantId, setEditingTenantId] = useState<number | null>(null);
   const [templateSeedSource, setTemplateSeedSource] = useState<string | null>(null);
   const [formDirty, setFormDirty] = useState(false);
+  const [guestDraftRestored, setGuestDraftRestored] = useState(false);
+  const [pendingGuestImport, setPendingGuestImport] = useState<GuestBuilderDraft | null>(null);
+  const [guestDraftDismissedOnAuth, setGuestDraftDismissedOnAuth] = useState(false);
+  const guestRestoreAttemptedRef = useRef(false);
 
   useEffect(() => {
     if (initialTenantId && ownedTenants.length > 0) {
@@ -333,37 +345,99 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
   const [catalogTab, setCatalogTab] = useState<'products' | 'services'>('products');
   const [catalogDirty, setCatalogDirty] = useState(false);
 
-  // Protect unsaved Website Builder edits from accidental tab close or reload
+  // Protect unsaved authenticated Website Builder edits from accidental tab close or reload.
+  // Guest drafts auto-persist locally under vv_guest_builder_draft_v1, so guests reload cleanly.
   useEffect(() => {
-    if (!formDirty && !catalogDirty) return;
+    if (!(profile && (formDirty || catalogDirty)) && !catalogDirty) return;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [formDirty, catalogDirty]);
+  }, [profile, formDirty, catalogDirty]);
 
-  // Auto-preserve dirty builder draft locally so reloads do not silently lose edits
+  // Auto-preserve builder drafts locally:
+  // - Guests use versioned localStorage key vv_guest_builder_draft_v1 across reloads.
+  // - Authenticated users editing an existing tenant use tenant-scoped vv_builder_draft_<id>.
   useEffect(() => {
     if (!formDirty) return;
-    try {
-      const storageKey = `vv_builder_draft_${editingTenantId || 'new'}`;
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          name,
-          tagline,
-          phone,
-          whatsapp,
-          address,
-          mapLocation,
-          businessHours,
-          savedAt: new Date().toISOString(),
-        })
-      );
-    } catch {}
-  }, [formDirty, editingTenantId, name, tagline, phone, whatsapp, address, mapLocation, businessHours]);
+    if (!profile && !editingTenantId) {
+      saveGuestBuilderDraft({
+        templateId,
+        templateName,
+        templateFeatures,
+        category,
+        name,
+        slug,
+        tagline,
+        heroHeadline,
+        heroSubheadline,
+        ctaText,
+        description,
+        logoText,
+        primaryColor,
+        accentColor,
+        fontFamily,
+        phone,
+        whatsapp,
+        address,
+        mapLocation,
+        businessHours,
+        seoTitle,
+        seoDescription,
+        currency,
+        language,
+      });
+      return;
+    }
+    if (profile && editingTenantId) {
+      try {
+        const storageKey = `vv_builder_draft_${editingTenantId}`;
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            name,
+            tagline,
+            phone,
+            whatsapp,
+            address,
+            mapLocation,
+            businessHours,
+            savedAt: new Date().toISOString(),
+          })
+        );
+      } catch {}
+    }
+  }, [
+    profile,
+    formDirty,
+    editingTenantId,
+    templateId,
+    templateName,
+    templateFeatures,
+    category,
+    name,
+    slug,
+    tagline,
+    heroHeadline,
+    heroSubheadline,
+    ctaText,
+    description,
+    logoText,
+    primaryColor,
+    accentColor,
+    fontFamily,
+    phone,
+    whatsapp,
+    address,
+    mapLocation,
+    businessHours,
+    seoTitle,
+    seoDescription,
+    currency,
+    language,
+  ]);
 
   // Plan, PWA & Checkout config
   const [planTier, setPlanTier] = useState<BuilderPlanTier>('website_only');
@@ -719,6 +793,109 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
     onTemplateSeedApplied?.();
   };
 
+  const applyGuestDraftToEditor = useCallback(
+    (draft: GuestBuilderDraft) => {
+      const visual = getTemplateVisual(draft.templateId);
+      setEditingTenantId(null);
+      setTemplateId(draft.templateId);
+      setTemplateName(draft.templateName || visual.businessName);
+      setTemplateFeatures(draft.templateFeatures);
+      setCategory(draft.category || 'General Business');
+      setName(draft.name);
+      setSlug(draft.slug || generateSlugFromName(draft.name));
+      setSlugManuallyEdited(true);
+      setTagline(draft.tagline);
+      setHeroHeadline(draft.heroHeadline);
+      setHeroSubheadline(draft.heroSubheadline);
+      setCtaText(draft.ctaText || 'Explore Collection');
+      setDescription(draft.description);
+      setLogoText(draft.logoText || 'VV');
+      setLogoImage(visual.logo);
+      setBannerImage(visual.hero);
+      setPrimaryColor(draft.primaryColor || '#D4AF37');
+      setAccentColor(draft.accentColor || '#0D0D12');
+      setFontFamily(draft.fontFamily || 'Cinzel');
+      setPhone(draft.phone);
+      setWhatsapp(draft.whatsapp);
+      setAddress(draft.address);
+      setMapLocation(draft.mapLocation);
+      setBusinessHours(draft.businessHours);
+      setSeoTitle(draft.seoTitle);
+      setSeoDescription(draft.seoDescription);
+      setCurrency(draft.currency || 'INR');
+      setLanguage(draft.language || 'en');
+      setEnabledModules(defaultModulesForCategory(draft.category || 'General Business'));
+      setSitePublished(false);
+      setFormError(null);
+      setFormDirty(true);
+    },
+    []
+  );
+
+  useEffect(() => {
+    const draft = loadGuestBuilderDraft();
+    if (!profile) {
+      setPendingGuestImport(null);
+      if (
+        !guestRestoreAttemptedRef.current &&
+        draft &&
+        canAutoRestoreGuestDraft({
+          profilePresent: false,
+          editingTenantId,
+          hasTemplateSeed: Boolean(templateSeed),
+        })
+      ) {
+        guestRestoreAttemptedRef.current = true;
+        applyGuestDraftToEditor(draft);
+        setGuestDraftRestored(true);
+        onNotify(`Restored local guest draft for "${draft.name}". Sign in when ready to save to your account.`);
+      }
+      return;
+    }
+
+    if (
+      shouldOfferGuestDraftImport({
+        profilePresent: true,
+        guestDraft: draft,
+        alreadyImportedOrDismissed: guestDraftDismissedOnAuth,
+      })
+    ) {
+      setPendingGuestImport(draft);
+    } else {
+      setPendingGuestImport(null);
+    }
+  }, [
+    profile,
+    editingTenantId,
+    templateSeed,
+    guestDraftDismissedOnAuth,
+    applyGuestDraftToEditor,
+    onNotify,
+  ]);
+
+  const handleDiscardGuestDraft = () => {
+    clearGuestBuilderDraft();
+    setGuestDraftRestored(false);
+    setPendingGuestImport(null);
+    setGuestDraftDismissedOnAuth(true);
+    setFormDirty(false);
+    if (!editingTenantId) {
+      const defaultVisual = getTemplateVisual('clothing-store');
+      setTemplateId('clothing-store');
+      setTemplateName('Vastra Heritage Men & Women Apparel');
+      setCategory('Clothing Store');
+      setName('Sri Lakshmi Silks & Boutique');
+      setSlug('sri-lakshmi-silks');
+      setSlugManuallyEdited(false);
+      setTagline('Sample handloom & festive bridal wear catalogue');
+      setHeroHeadline('');
+      setHeroSubheadline('');
+      setBannerImage(fashionBanner);
+      setLogoImage(defaultVisual.logo);
+    }
+    onNotify('Cleared saved guest builder draft.');
+  };
+
   useEffect(() => {
     if (templateSeed) applyTemplateSeed(templateSeed);
     // Handoff is consumed once by App; applying again requires a new request.
@@ -743,6 +920,7 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
       setHeroSubheadline(`${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE}`);
       setDescription(`${visual.subheadline} ${TEMPLATE_VISUAL_DISCLOSURE} ${visual.sampleItems.map((sample) => sample.name).join(' · ')}`);
     }
+    setFormDirty(true);
     onNotify(`Applied "${tpl.category}" template (${tpl.name}) with licensed category photography.`);
   };
 
@@ -1172,7 +1350,11 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         setSlug(res.tenant.slug);
         setFormError(null);
         setFormDirty(false);
-        try { localStorage.removeItem(`vv_builder_draft_${res.tenant.id}`); localStorage.removeItem('vv_builder_draft_new'); } catch {}
+        try { localStorage.removeItem(`vv_builder_draft_${res.tenant.id}`); } catch {}
+        clearGuestBuilderDraft();
+        setGuestDraftRestored(false);
+        setPendingGuestImport(null);
+        setGuestDraftDismissedOnAuth(true);
         onPublished(res.tenant);
         onNotify(`Draft saved for "${res.tenant.name}"! You can customize design, products, and gallery anytime.`);
         return true;
@@ -1202,7 +1384,11 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
         setSlug(res.tenant.slug);
         setFormError(null);
         setFormDirty(false);
-        try { localStorage.removeItem(`vv_builder_draft_${res.tenant.id}`); localStorage.removeItem('vv_builder_draft_new'); } catch {}
+        try { localStorage.removeItem(`vv_builder_draft_${res.tenant.id}`); } catch {}
+        clearGuestBuilderDraft();
+        setGuestDraftRestored(false);
+        setPendingGuestImport(null);
+        setGuestDraftDismissedOnAuth(true);
         onPublished(res.tenant);
         onNotify(
           isPublic
@@ -1383,6 +1569,83 @@ export const WebsiteBuilder: React.FC<WebsiteBuilderProps> = ({
           </div>
         )}
       </div>
+
+      {!profile && (guestDraftRestored || formDirty) && (
+        <div
+          role="status"
+          data-testid="guest-builder-draft-banner"
+          className="mb-6 rounded-xl border border-[#D4AF37]/35 bg-[#15120A]/70 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div>
+            <p className="font-semibold text-[#ECC86A]">
+              {guestDraftRestored
+                ? `Restored Local Guest Draft: "${name}"`
+                : 'Guest Draft Saved Locally in Browser'}
+            </p>
+            <p className="text-[11px] text-[#C5C5D6] mt-0.5">
+              Your selected template ({templateName || templateId}) and edits persist across reloads on this device. Sign in to save securely to your account.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openAuthModal('signin')}
+              className="rounded-md bg-[#D4AF37] px-3 py-1.5 text-[11px] font-bold text-[#08080A] hover:opacity-95"
+            >
+              Sign In to Save to Account
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardGuestDraft}
+              data-testid="discard-guest-draft-button"
+              className="rounded-md border border-[#2B2B3C] px-3 py-1.5 text-[11px] font-semibold text-[#C5C5D6] hover:text-white"
+            >
+              Discard Guest Draft
+            </button>
+          </div>
+        </div>
+      )}
+
+      {profile && pendingGuestImport && (
+        <div
+          role="region"
+          aria-label="Import saved guest draft"
+          data-testid="import-guest-draft-banner"
+          className="mb-6 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div>
+            <p className="font-semibold text-emerald-200">
+              Saved Guest Draft Available: &ldquo;{pendingGuestImport.name}&rdquo;
+            </p>
+            <p className="text-[11px] text-[#C5C5D6] mt-0.5">
+              Template: {pendingGuestImport.templateName || pendingGuestImport.templateId}. Importing loads it into the editor as a new draft without overwriting your existing saved websites.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid="import-guest-draft-button"
+              onClick={() => {
+                applyGuestDraftToEditor(pendingGuestImport);
+                setPendingGuestImport(null);
+                setGuestDraftDismissedOnAuth(true);
+                onNotify(`Imported guest draft "${pendingGuestImport.name}". Click Save Draft to save it to your account.`);
+              }}
+              className="rounded-md bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-[#08080A] hover:brightness-110"
+            >
+              Import Guest Draft
+            </button>
+            <button
+              type="button"
+              data-testid="discard-guest-draft-button"
+              onClick={handleDiscardGuestDraft}
+              className="rounded-md border border-[#2B2B3C] px-3 py-1.5 text-[11px] font-semibold text-[#C5C5D6] hover:text-white"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: Configuration Form */}
