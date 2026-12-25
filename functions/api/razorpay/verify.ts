@@ -9,10 +9,10 @@ import { requireVerifiedEmail } from '../_auth';
 import type { PagesContext } from '../_shared';
 import { errorJson, json, parseJsonBody, sanitizeText } from '../_shared';
 import {
-  getRazorpayPreviewStatus,
   isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
+  resolveRazorpayRuntimeStatus,
   verifyRazorpayPaymentSignature,
 } from './_shared';
 
@@ -21,7 +21,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Razorpay is unavailable on this host.', 410);
   }
 
-  const status = getRazorpayPreviewStatus(context.env);
+  const status = await resolveRazorpayRuntimeStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ status: 'test_key_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }

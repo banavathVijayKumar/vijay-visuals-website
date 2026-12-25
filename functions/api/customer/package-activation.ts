@@ -11,11 +11,11 @@ import { checkDurablePackageEntitlement } from '../_tenantAccess';
 import { CloudflareEnv, PagesContext, errorJson, json, sanitizeText, writeAuditLog } from '../_shared';
 import {
   buildRazorpayBasicAuthHeader,
-  getRazorpayPreviewStatus,
   isRazorpayPreviewRequest,
   isRazorpayProductionRequest,
+  resolveRazorpayRuntimeStatus,
 } from '../razorpay/_shared';
-import { getPaymentReadiness } from '../payments/_readiness';
+import { resolvePaymentReadiness } from '../payments/_readiness';
 
 interface ActivationRequest {
   razorpayOrderId: string;
@@ -44,8 +44,8 @@ async function fetchRazorpayPaymentStatus(
   orderId: string,
   expectedPaymentId: string
 ): Promise<{ id: string; orderId: string; status: string; amount: number; currency: string } | null> {
-  const status = getRazorpayPreviewStatus(env);
-  const readiness = getPaymentReadiness(env);
+  const status = await resolveRazorpayRuntimeStatus(env);
+  const readiness = await resolvePaymentReadiness(env);
   const previewAllowed = isRazorpayPreviewRequest(env, request) && status.mode === 'test';
   const productionAllowed =
     isRazorpayProductionRequest(env, request) &&
@@ -105,6 +105,7 @@ async function applyVerifiedPaymentEntitlement(
     currency: string;
     razorpay_order_id: string;
     razorpay_payment_id: string | null;
+    razorpay_mode?: string | null;
     purpose: string;
     billing_cycle: string;
     notes_json?: string | null;
@@ -119,6 +120,17 @@ async function applyVerifiedPaymentEntitlement(
       entitlementApplied: false,
       activationStatus: 'webhook_processing',
       status: 'Database binding is not configured.',
+    };
+  }
+
+  const runtimeStatus = await resolveRazorpayRuntimeStatus(env);
+  const ledgerMode = String(payment.razorpay_mode || '').trim().toLowerCase();
+  if (runtimeStatus.mode === 'live' && ledgerMode !== 'live') {
+    return {
+      entitlementApplied: false,
+      activationStatus: 'test_ledger_blocked_in_live',
+      status: 'Test-mode payment rows cannot activate Live entitlements.',
+      websiteId: payment.website_id,
     };
   }
 
@@ -296,7 +308,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const payment = await env.DB.prepare(
       `SELECT id, website_id, owner_id, plan_code, plan_name, status, signature_verified,
               base_amount_inr, gst_amount_inr, amount_inr, receipt, paid_at, created_at,
-              razorpay_order_id, razorpay_payment_id, currency, purpose, billing_cycle, notes_json
+              razorpay_mode, razorpay_order_id, razorpay_payment_id, currency, purpose, billing_cycle, notes_json
        FROM platform_payments
        WHERE razorpay_order_id = ?
        ORDER BY id DESC LIMIT 1`
@@ -316,6 +328,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         receipt: string;
         paid_at: string | null;
         created_at: string;
+        razorpay_mode: string | null;
         razorpay_order_id: string;
         razorpay_payment_id: string | null;
         currency: string;

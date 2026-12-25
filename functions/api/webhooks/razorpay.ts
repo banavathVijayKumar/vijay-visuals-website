@@ -22,10 +22,10 @@ import {
   type PackageActivationEmailResult,
 } from '../payments/_packageActivationEmail';
 import {
-  getRazorpayPreviewStatus,
   isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
+  resolveRazorpayRuntimeStatus,
   verifyRazorpayWebhookSignature,
 } from '../razorpay/_shared';
 import { finalizeRazorpayPlatformRefund } from '../_tenantAccess';
@@ -39,6 +39,7 @@ interface LedgerRow {
   plan_code?: string;
   plan_name?: string;
   status: string;
+  razorpay_mode?: string | null;
   razorpay_payment_id: string | null;
   amount_inr?: number;
   gst_amount_inr?: number;
@@ -108,7 +109,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Razorpay webhook is unavailable on this host.', 410);
   }
 
-  const status = getRazorpayPreviewStatus(context.env);
+  const status = await resolveRazorpayRuntimeStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ status: 'test_key_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }
@@ -169,7 +170,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const ledger = orderId
     ? await context.env.DB.prepare(
         `SELECT id, owner_id, website_id, purpose, plan_code, plan_name,
-                billing_cycle, status, razorpay_payment_id, amount_inr,
+                billing_cycle, status, razorpay_mode, razorpay_payment_id, amount_inr,
                 gst_amount_inr, currency, notes_json
          FROM platform_payments
          WHERE razorpay_order_id = ? LIMIT 1`
@@ -270,10 +271,17 @@ return json({
       : NaN;
     const ledgerCurrency = sanitizeText(String(ledger.currency || 'INR'), 12).toUpperCase();
 
+    const ledgerMode = String(ledger.razorpay_mode || '').trim().toLowerCase();
+
     // Fail closed on a missing/malformed provider amount, currency, payment
-    // status, order binding, or owner before any PAID transition.
+    // status, order binding, owner, or TEST/LIVE mode mismatch before any PAID
+    // transition. A Test Mode order can never activate a Live entitlement.
     let rejectionReason = '';
-    if (!Number.isFinite(providerAmount) || providerAmount !== ledgerAmountPaise) {
+    if (status.mode === 'live' && ledgerMode !== 'live') {
+      rejectionReason = 'mode_mismatch_test_ledger_in_live';
+    } else if (status.mode === 'test' && ledgerMode === 'live') {
+      rejectionReason = 'mode_mismatch_live_ledger_in_test';
+    } else if (!Number.isFinite(providerAmount) || providerAmount !== ledgerAmountPaise) {
       rejectionReason = 'amount_mismatch';
     } else if (!providerCurrency || providerCurrency !== ledgerCurrency) {
       rejectionReason = 'currency_mismatch';
@@ -321,6 +329,7 @@ return json({
     const update = await context.env.DB.prepare(
       `UPDATE platform_payments
        SET razorpay_payment_id = ?, signature_verified = 1, status = 'paid',
+           receipt = CASE WHEN receipt IS NULL OR TRIM(receipt) = '' THEN 'VV-RCP-' || id ELSE receipt END,
            paid_at = datetime('now'), updated_at = datetime('now')
        WHERE razorpay_order_id = ? AND status <> 'paid'`
     )
@@ -482,71 +491,83 @@ return json({
 
       // If this verified payment settles an Owner reseller deal, mark it PAID and
       // issue exactly one genuine D1 invoice tied to this verified transaction.
-      try {
-        const parsedNotes = ledger.notes_json ? JSON.parse(String(ledger.notes_json)) : {};
-        const dealId = Number(parsedNotes?.reseller_deal_id || 0);
-        if (dealId > 0) {
-          const dealRow = await context.env.DB.prepare(
-            `SELECT * FROM owner_reseller_deals WHERE id = ? LIMIT 1`
-          )
-            .bind(dealId)
-            .first<Record<string, any>>();
-          if (dealRow) {
-            await context.env.DB.prepare(
-              `UPDATE owner_reseller_deals
-               SET payment_status = 'paid', razorpay_order_id = ?, razorpay_payment_id = ?,
-                   platform_payment_id = ?, deal_status = 'active', updated_at = datetime('now')
-               WHERE id = ?`
+      if (entitlementApplied) {
+        try {
+          const parsedNotes = ledger.notes_json ? JSON.parse(String(ledger.notes_json)) : {};
+          const dealId = Number(parsedNotes?.reseller_deal_id || 0);
+          if (dealId > 0) {
+            const dealRow = await context.env.DB.prepare(
+              `SELECT * FROM owner_reseller_deals WHERE id = ? LIMIT 1`
             )
-              .bind(orderId, paymentId, ledger.id, dealId)
-              .run();
-
-            const invNum = `VV-INV-${Date.now().toString(36).toUpperCase()}-${ledger.id}`;
-            await context.env.DB.prepare(
-              `INSERT OR IGNORE INTO owner_reseller_invoices (
-                invoice_number, deal_id, website_id, customer_user_id, customer_email,
-                platform_payment_id, razorpay_order_id, razorpay_payment_id,
-                subtotal_inr, discount_inr, gst_percent, gst_amount_inr, total_inr,
-                line_items_json, payment_method, status, issued_at, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'razorpay', 'issued', datetime('now'), datetime('now'))`
-            )
-              .bind(
-                invNum,
-                dealId,
-                String(dealRow.website_id || ledger.website_id || ''),
-                String(dealRow.customer_user_id || ledger.owner_id || ''),
-                String(dealRow.customer_email || ''),
-                ledger.id,
-                orderId,
-                paymentId,
-                Number(dealRow.selling_price_inr || 0) + Number(dealRow.discount_inr || 0),
-                Number(dealRow.discount_inr || 0),
-                Number(parsedNotes?.gst_percent || 0),
-                Number(ledger.gst_amount_inr || 0),
-                Number(ledger.amount_inr || 0),
-                JSON.stringify([
-                  { label: 'Base Package', amountInr: Number(dealRow.base_package_inr || 0) },
-                  { label: 'Design', amountInr: Number(dealRow.design_charge_inr || 0) },
-                  { label: 'Development', amountInr: Number(dealRow.development_charge_inr || 0) },
-                  { label: 'Domain', amountInr: Number(dealRow.domain_charge_inr || 0) },
-                  { label: 'Hosting', amountInr: Number(dealRow.hosting_charge_inr || 0) },
-                  { label: 'Maintenance', amountInr: Number(dealRow.maintenance_charge_inr || 0) },
-                ])
+              .bind(dealId)
+              .first<Record<string, any>>();
+            if (dealRow) {
+              const dealUpdate = await context.env.DB.prepare(
+                `UPDATE owner_reseller_deals
+                 SET payment_status = 'paid', razorpay_order_id = ?, razorpay_payment_id = ?,
+                     platform_payment_id = ?, deal_status = 'active', updated_at = datetime('now')
+                 WHERE id = ? AND payment_status <> 'paid'`
               )
-              .run();
+                .bind(orderId, paymentId, ledger.id, dealId)
+                .run();
 
-            await writeAuditLog(context.env, {
-              actorId: ledger.owner_id || 'system',
-              actorRole: 'system',
-              action: 'RESELLER_DEAL_PAID_INVOICE_ISSUED',
-              targetType: 'owner_reseller_deals',
-              targetId: String(dealId),
-              details: { orderId, paymentId, platformPaymentId: ledger.id, amountInr: Number(ledger.amount_inr || 0) },
-            });
+              if (changesOf(dealUpdate) > 0) {
+                const existingInvoice = await context.env.DB.prepare(
+                  `SELECT id FROM owner_reseller_invoices WHERE platform_payment_id = ? LIMIT 1`
+                )
+                  .bind(ledger.id)
+                  .first<{ id: number }>();
+
+                if (!existingInvoice) {
+                  const invNum = `VV-INV-${Date.now().toString(36).toUpperCase()}-${ledger.id}`;
+                  await context.env.DB.prepare(
+                    `INSERT OR IGNORE INTO owner_reseller_invoices (
+                      invoice_number, deal_id, website_id, customer_user_id, customer_email,
+                      platform_payment_id, razorpay_order_id, razorpay_payment_id,
+                      subtotal_inr, discount_inr, gst_percent, gst_amount_inr, total_inr,
+                      line_items_json, payment_method, status, issued_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'razorpay', 'issued', datetime('now'), datetime('now'))`
+                  )
+                    .bind(
+                      invNum,
+                      dealId,
+                      String(dealRow.website_id || ledger.website_id || ''),
+                      String(dealRow.customer_user_id || ledger.owner_id || ''),
+                      String(dealRow.customer_email || ''),
+                      ledger.id,
+                      orderId,
+                      paymentId,
+                      Number(dealRow.selling_price_inr || 0) + Number(dealRow.discount_inr || 0),
+                      Number(dealRow.discount_inr || 0),
+                      Number(parsedNotes?.gst_percent || 0),
+                      Number(ledger.gst_amount_inr || 0),
+                      Number(ledger.amount_inr || 0),
+                      JSON.stringify([
+                        { label: 'Base Package', amountInr: Number(dealRow.base_package_inr || 0) },
+                        { label: 'Design', amountInr: Number(dealRow.design_charge_inr || 0) },
+                        { label: 'Development', amountInr: Number(dealRow.development_charge_inr || 0) },
+                        { label: 'Domain', amountInr: Number(dealRow.domain_charge_inr || 0) },
+                        { label: 'Hosting', amountInr: Number(dealRow.hosting_charge_inr || 0) },
+                        { label: 'Maintenance', amountInr: Number(dealRow.maintenance_charge_inr || 0) },
+                      ])
+                    )
+                    .run();
+
+                  await writeAuditLog(context.env, {
+                    actorId: ledger.owner_id || 'system',
+                    actorRole: 'system',
+                    action: 'RESELLER_DEAL_PAID_INVOICE_ISSUED',
+                    targetType: 'owner_reseller_deals',
+                    targetId: String(dealId),
+                    details: { orderId, paymentId, platformPaymentId: ledger.id, amountInr: Number(ledger.amount_inr || 0) },
+                  });
+                }
+              }
+            }
           }
+        } catch {
+          // Non-fatal if migration 0061 not applied in isolated unit fixture
         }
-      } catch {
-        // Non-fatal if migration 0061 not applied in isolated unit fixture
       }
     }
   } else if (eventType === 'payment.failed' && orderId && ledger) {
@@ -620,7 +641,9 @@ return json({
     ...(activationEmail ? { activationEmail: activationEmail.status } : {}),
     ...(cinebharatInstall ? { cinebharatInstall } : {}),
     message: entitlementApplied
-      ? 'Verified Razorpay webhook applied the Test payment entitlement.'
+      ? status.mode === 'live'
+        ? 'Verified Razorpay webhook applied the Live payment entitlement.'
+        : 'Verified Razorpay webhook applied the Test payment entitlement.'
       : 'Verified Razorpay webhook recorded. No new entitlement was applied.',
   });
 }

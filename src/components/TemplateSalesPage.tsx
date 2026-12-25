@@ -54,7 +54,7 @@ import {
   resolveAuthoritativeGstSnapshot,
 } from '../lib/platformGstClient';
 import {
-  fetchRazorpayPreviewConfig,
+  fetchRazorpayCheckoutConfig,
   getRazorpayCheckoutHostEnvironment,
 } from '../lib/razorpayPreviewClient';
 import {
@@ -269,7 +269,7 @@ export function TemplateSalesPage({
         if (active) setPaymentReadiness(readiness);
       })
       .catch(() => {});
-    fetchRazorpayPreviewConfig()
+    fetchRazorpayCheckoutConfig()
       .then(() => {
         if (active) setCheckoutUnavailable(false);
       })
@@ -1134,11 +1134,17 @@ export function TemplateSalesPage({
                   <span className="text-2xl font-bold text-[#D4AF37]">{formatMoney(displayTotal)}</span>
                 </div>
                 <div className="mt-3 text-[10px] text-[#8E8EA2]">
-                  {translate(
-                    lang,
-                    'Price is enforced server-side. Razorpay Test Mode only — no real money is charged.',
-                    'ధర సర్వర్-వైపుగా అమలు చేయబడుతుంది. Razorpay Test Mode మాత్రమే — ఎటువంటి నిజమైన నగదు వసూలు చేయబడదు.'
-                  )}
+                  {checkoutHostEnv === 'production'
+                    ? translate(
+                        lang,
+                        'Price and GST are enforced server-side. Razorpay Live Mode — one-time purchase with no auto-renewal.',
+                        'ధర మరియు GST సర్వర్-వైపుగా అమలు చేయబడతాయి. Razorpay Live Mode — ఆటో-రెన్యువల్ లేకుండా ఒకసారి కొనుగోలు.'
+                      )
+                    : translate(
+                        lang,
+                        'Price is enforced server-side. Razorpay Test Mode only — no real money is charged.',
+                        'ధర సర్వర్-వైపుగా అమలు చేయబడుతుంది. Razorpay Test Mode మాత్రమే — ఎటువంటి నిజమైన నగదు వసూలు చేయబడదు.'
+                      )}
                 </div>
                 <div className="mt-2 text-[10px] text-[#8E8EA2]">
                   {pricingLoaded

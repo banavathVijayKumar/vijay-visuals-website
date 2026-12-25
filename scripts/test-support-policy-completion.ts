@@ -92,7 +92,8 @@ await test('refund and cancellation publish the owner draft without unblocking c
   assert.ok(pricing.includes('refundPolicyApproved: false'));
   assert.ok(pricing.includes('merchantApprovalVerified: false'));
   assert.ok(pricing.includes('livePaymentAuthorizationVerified: false'));
-  assert.ok(createOrder.includes('getPaymentReadiness(context.env).readyForTestPayments'));
+  assert.ok(createOrder.includes('readinessWithDb.readyForTestPayments'));
+  assert.ok(createOrder.includes('readinessWithDb.readyForLivePayments'));
 
   // Simulate Production hostname to verify "Approved — Preview" never leaks onto Production
   const prevWindow = (globalThis as any).window;

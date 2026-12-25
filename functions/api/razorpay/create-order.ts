@@ -30,7 +30,7 @@ import {
   rateLimitResponse,
   sanitizeText,
 } from '../_shared';
-import { getPaymentReadiness, resolveRefundPolicyApproval } from '../payments/_readiness';
+import { resolvePaymentReadiness } from '../payments/_readiness';
 import { resolveEffectiveGstPercent } from '../../../src/lib/gstConfig';
 import { PACKAGE_CHECKOUT_BLOCKED_NOTICE } from '../../../src/lib/packageCheckoutDisclosure';
 import {
@@ -39,15 +39,19 @@ import {
   createRazorpayOrder,
   envValue,
   getRazorpayCheckoutKeyId,
-  getRazorpayPreviewStatus,
   isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
+  resolveRazorpayRuntimeStatus,
 } from './_shared';
 
-function razorpayCreateOrderErrorResponse(error: unknown, context: PagesContext): Response {
+function razorpayCreateOrderErrorResponse(
+  error: unknown,
+  context: PagesContext,
+  resolvedStatus?: Awaited<ReturnType<typeof resolveRazorpayRuntimeStatus>>
+): Response {
   if (error instanceof RazorpayGatewayError) {
-    const status = getRazorpayPreviewStatus(context.env);
+    const status = resolvedStatus;
     const { keyIdMetadata, secretMetadata } = buildRazorpayCredentialMetadata(context.env);
     let deploymentHost = '';
     try {
@@ -60,8 +64,8 @@ function razorpayCreateOrderErrorResponse(error: unknown, context: PagesContext)
         error: error.message,
         code: error.code,
         upstreamStatus: error.upstreamStatus,
-        mode: status.mode,
-        keyIdPrefix: status.keyIdPrefix,
+        mode: status?.mode || 'unconfigured',
+        keyIdPrefix: status?.keyIdPrefix || '',
         maskedKeyId: keyIdMetadata.maskedKeyId,
         secretConfigured: secretMetadata.configured,
         secretStartsWithRzpPrefix: secretMetadata.startsWithRzpPrefix,
@@ -105,7 +109,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return errorJson('Razorpay is unavailable on this host.', 410);
   }
 
-  const status = getRazorpayPreviewStatus(context.env);
+  const status = await resolveRazorpayRuntimeStatus(context.env);
   const isPreviewRequest = isRazorpayPreviewRequest(context.env, context.request);
   const isProductionRequest = isRazorpayProductionRequest(context.env, context.request);
 
@@ -123,21 +127,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 
-  const dbRefundApproved = await resolveRefundPolicyApproval(context.env);
-  const readiness = getPaymentReadiness(context.env);
-  const readinessWithDb = {
-    ...readiness,
-    refundPolicyApproved: dbRefundApproved,
-    readyForLivePayments:
-      dbRefundApproved &&
-      readiness.merchantApprovalVerified &&
-      readiness.livePaymentAuthorizationVerified,
-  };
+  const readinessWithDb = await resolvePaymentReadiness(context.env);
 
   // Test Mode: gated by test key configuration only, NOT by refund policy approval.
   // Test Mode is sandbox-only and never moves real money.
   if (status.mode === 'test') {
-    if (!getPaymentReadiness(context.env).readyForTestPayments) {
+    if (!readinessWithDb.readyForTestPayments) {
       return json(
         {
           status: 'checkout_blocked_test_mode',
@@ -175,7 +170,11 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // Checkout.js needs the publishable key ID. Its prefix must match the active
   // runtime mode (rzp_test_ in Preview, rzp_live_ in Production) and no secret
   // is ever returned.
-  const checkoutKeyId = getRazorpayCheckoutKeyId(context.env);
+  const checkoutKeyId = getRazorpayCheckoutKeyId(
+    readinessWithDb.refundPolicyApproved
+      ? ({ ...context.env, PAYMENT_REFUND_POLICY_APPROVED: 'true' } as typeof context.env)
+      : context.env
+  );
   const expectedKeyPrefix = status.mode === 'live' ? 'rzp_live_' : 'rzp_test_';
   if (!checkoutKeyId || !checkoutKeyId.startsWith(expectedKeyPrefix)) {
     return errorJson(
@@ -333,7 +332,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           gateway: 'razorpay',
           mode: status.mode,
           keyIdPrefix: status.keyIdPrefix,
-          checkoutKeyId: getRazorpayCheckoutKeyId(context.env),
+          checkoutKeyId,
           order: {
             id: order.id,
             amount: order.amount,
@@ -477,7 +476,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           gateway: 'razorpay',
           mode: status.mode,
           keyIdPrefix: status.keyIdPrefix,
-          checkoutKeyId: getRazorpayCheckoutKeyId(context.env),
+          checkoutKeyId,
           order: {
             id: order.id,
             amount: order.amount,

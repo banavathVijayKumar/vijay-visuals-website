@@ -75,6 +75,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
   const [order, setOrder] = useState<RazorpayServerOrder | null>(null);
   const [prepared, setPrepared] = useState<PreparedRazorpayTestCheckout | null>(null);
   const [error, setError] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [paymentFailure, setPaymentFailure] = useState<RazorpayPaymentFailedDiagnostic | null>(null);
   const generationRef = useRef(0);
   const hostEnv = getRazorpayCheckoutHostEnvironment();
@@ -86,6 +87,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     setPrepared(null);
     setOrder(null);
     setError('');
+    setTermsAccepted(false);
     setPaymentFailure(null);
 
     if (disabled) {
@@ -136,6 +138,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
+    setTermsAccepted(false);
     setPaymentFailure(null);
     setStatus('preparing');
     try {
@@ -184,6 +187,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
     const generation = generationRef.current;
     const isCurrent = () => generationRef.current === generation;
     setError('');
+    setTermsAccepted(false);
     setPaymentFailure(null);
     setStatus('opening');
     try {
@@ -273,7 +277,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
 
   return (
     <section
-      aria-label="Razorpay Test Mode checkout"
+      aria-label={isLiveMode ? 'Razorpay Live Mode checkout' : 'Razorpay Test Mode checkout'}
       className="rounded-lg border border-[#D4AF37]/35 bg-[#15120A]/60 p-3 space-y-3"
     >
       <div className="flex items-start justify-between gap-3">
@@ -329,15 +333,32 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
       )}
 
       {status === 'ready' && (
-        <button
-          type="button"
-          onClick={handleOpen}
-          disabled={busy}
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-3 py-2.5 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-60"
-        >
-          <CreditCard className="h-3.5 w-3.5" />
-          {isLiveMode ? 'Continue to Razorpay checkout' : 'Continue to Razorpay Test checkout'}
-        </button>
+        <div className="space-y-2.5">
+          {isLiveMode && (
+            <label className="flex items-start gap-2 rounded-md border border-[#2B2B3C] bg-[#0B0B11] p-2.5 text-[11px] leading-relaxed text-[#C5C5D6] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                data-testid="razorpay-live-terms-checkbox"
+                className="mt-0.5 h-3.5 w-3.5 accent-[#D4AF37]"
+              />
+              <span>
+                I confirm the server-calculated payable amount (including applicable GST), accept the
+                Refund &amp; Cancellation Policy, and acknowledge there is no automatic renewal.
+              </span>
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={handleOpen}
+            disabled={busy || (isLiveMode && !termsAccepted)}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-[#D4AF37] px-3 py-2.5 text-xs font-bold text-[#08080A] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <CreditCard className="h-3.5 w-3.5" />
+            {isLiveMode ? 'Continue to Razorpay checkout' : 'Continue to Razorpay Test checkout'}
+          </button>
+        </div>
       )}
 
       {busy && (
@@ -397,7 +418,7 @@ export const RazorpayTestCheckout: React.FC<RazorpayTestCheckoutProps> = ({
           disabled={busy}
           className="text-[10px] text-[#8E8EA2] underline underline-offset-2 hover:text-white disabled:opacity-50"
         >
-          Reset test checkout
+          {isLiveMode ? 'Reset checkout' : 'Reset test checkout'}
         </button>
       )}
     </section>

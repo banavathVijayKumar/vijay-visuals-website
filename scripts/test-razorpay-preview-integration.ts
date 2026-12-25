@@ -58,6 +58,7 @@ interface PaymentRow {
   purpose: string;
   plan_code: string;
   status: string;
+  razorpay_mode?: string;
   razorpay_order_id: string;
   razorpay_payment_id: string | null;
   amount_inr: number;
@@ -151,6 +152,7 @@ class MockD1 {
             purpose: String(params[2]),
             plan_code: String(params[3]),
             status: 'created',
+            razorpay_mode: String(params[10] || 'test'),
             razorpay_order_id: String(params[11]),
             razorpay_payment_id: null,
             amount_inr: Number(params[9]),
@@ -788,6 +790,68 @@ async function main(): Promise<void> {
       razorpayFetchCalls.length === invalidTokenCallsBefore,
       'Invalid token makes no Razorpay API call'
     );
+
+    // 15. Production Live webhook rejects a test-mode ledger row before any PAID/entitlement update.
+    const liveLeakDb = new MockD1();
+    liveLeakDb.payments.push({
+      id: 99,
+      owner_id: MOCK_SUPABASE_UID,
+      website_id: MOCK_WEBSITE_ID,
+      purpose: 'website_purchase',
+      plan_code: 'starter-website',
+      status: 'created',
+      razorpay_mode: 'test',
+      razorpay_order_id: 'order_mock_test_leak_1',
+      razorpay_payment_id: null,
+      amount_inr: 1180,
+      notes_json: '{}',
+    });
+    const leakPayload = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_mock_test_leak_1',
+            order_id: 'order_mock_test_leak_1',
+            amount: 118000,
+            currency: 'INR',
+            status: 'captured',
+          },
+        },
+      },
+    });
+    const leakSig = hmacHex(TEST_WEBHOOK_SECRET, leakPayload);
+    const liveLeakRes = await razorpayWebhook(
+      context(
+        new Request('https://vijay-visuals-site.pages.dev/api/webhooks/razorpay', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-razorpay-signature': leakSig,
+            'x-razorpay-event-id': 'evt_mock_test_leak_1',
+          },
+          body: leakPayload,
+        }),
+        {
+          DB: liveLeakDb,
+          CF_PAGES_BRANCH: 'master',
+          RAZORPAY_KEY_ID: 'rzp_live_localmockonly000000',
+          RAZORPAY_KEY_SECRET: TEST_KEY_SECRET,
+          RAZORPAY_WEBHOOK_SECRET: TEST_WEBHOOK_SECRET,
+          PAYMENT_REFUND_POLICY_APPROVED: 'true',
+          RAZORPAY_TEST_MODE_VERIFIED: 'true',
+          RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+        }
+      )
+    );
+    assert(liveLeakRes.status === 409, 'Live webhook rejects test-mode ledger row with HTTP 409');
+    const liveLeakBody = (await liveLeakRes.json()) as Record<string, any>;
+    assert(
+      liveLeakBody.reason === 'mode_mismatch_test_ledger_in_live',
+      'Rejection reason identifies test-ledger-in-live mismatch'
+    );
+    assert(liveLeakBody.entitlementApplied === false, 'No entitlement granted for mismatched test ledger');
+    assert(liveLeakDb.ledgerUpdates === 0, 'Test ledger row remains unpaid when rejected in Live mode');
   } finally {
     restoreFetch();
   }

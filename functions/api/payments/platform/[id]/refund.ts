@@ -19,10 +19,10 @@ import {
 } from '../../../_shared';
 import {
   createRazorpayGatewayRefund,
-  getRazorpayPreviewStatus,
   isRazorpayPreviewRequest,
   isRazorpayProductionRequest,
   isRazorpayRequest,
+  resolveRazorpayRuntimeStatus,
 } from '../../../razorpay/_shared';
 
 function toIntegerPaise(amount: unknown): number {
@@ -58,7 +58,7 @@ export async function onRequestPost(context: PagesContext<{ id: string }>): Prom
   if (!isRazorpayRequest(env, request)) {
     return errorJson('Razorpay refunds are unavailable on this host.', 410);
   }
-  const rzpStatus = getRazorpayPreviewStatus(env);
+  const rzpStatus = await resolveRazorpayRuntimeStatus(env);
   if (!isRazorpayPreviewRequest(env, request) && rzpStatus.mode === 'test') {
     return json({ status: 'test_key_blocked', error: 'Test keys are blocked in Production.' }, 410);
   }

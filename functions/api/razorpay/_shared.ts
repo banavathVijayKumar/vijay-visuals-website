@@ -8,8 +8,10 @@
 
 import type { CloudflareEnv } from '../_shared';
 import { errorJson } from '../_shared';
+import { withEffectiveRefundPolicyEnv } from '../payments/_readiness';
 
 export const RAZORPAY_PREVIEW_BRANCH = 'preview/vijay-visuals-p0-safe-2026-11-26';
+export const RAZORPAY_PRODUCTION_BRANCH = 'release/vijay-visuals-37-template-20261205';
 export const RAZORPAY_PREVIEW_HOST = 'preview-vijay-visuals-p0-saf.vijay-visuals-site.pages.dev';
 const PRODUCTION_HOST = 'vijay-visuals-site.pages.dev';
 
@@ -106,12 +108,12 @@ export function isRazorpayProductionRequest(env: CloudflareEnv, request: Request
     return false;
   }
   const branch = envValue(env, 'CF_PAGES_BRANCH');
-  // A request tagged with the Preview branch is never a Production request,
+  // A request tagged with any Preview branch is never a Production request,
   // even if it is replayed against the Production hostname.
-  if (branch === RAZORPAY_PREVIEW_BRANCH) return false;
+  if (branch === RAZORPAY_PREVIEW_BRANCH || branch.startsWith('preview')) return false;
   if (hostname === PRODUCTION_HOST) return true;
   return (
-    (branch === 'master' || branch === 'main') &&
+    (branch === 'master' || branch === 'main' || branch === RAZORPAY_PRODUCTION_BRANCH) &&
     hostname.endsWith('.pages.dev') &&
     hostname !== RAZORPAY_PREVIEW_HOST
   );
@@ -295,11 +297,18 @@ export interface RazorpayTestOrder {
   status: string;
 }
 
+export async function resolveRazorpayRuntimeStatus(
+  env: CloudflareEnv
+): Promise<RazorpayPreviewStatus> {
+  const { env: effectiveEnv } = await withEffectiveRefundPolicyEnv(env);
+  return getRazorpayPreviewStatus(effectiveEnv || env);
+}
+
 export async function createRazorpayOrder(
   env: CloudflareEnv,
   input: CreateRazorpayTestOrderInput
 ): Promise<RazorpayTestOrder & { mode: 'test' | 'live' }> {
-  const status = getRazorpayPreviewStatus(env);
+  const status = await resolveRazorpayRuntimeStatus(env);
   if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
     throw new Error(status.message);
   }
@@ -406,7 +415,7 @@ export async function createRazorpayGatewayRefund(
   env: CloudflareEnv,
   input: CreateRazorpayRefundInput
 ): Promise<RazorpayGatewayRefund> {
-  const status = getRazorpayPreviewStatus(env);
+  const status = await resolveRazorpayRuntimeStatus(env);
   if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) {
     throw new Error(status.message);
   }
@@ -723,9 +732,11 @@ export async function verifyRazorpayPreviewAuth(
  * but credential authentication itself is still reported as PASS.
  */
 export async function verifyRazorpayAuth(
-  env: CloudflareEnv,
+  rawEnv: CloudflareEnv,
   request: Request
 ): Promise<{ httpCode: number; result: RazorpayAuthVerificationResult }> {
+  const { env: resolvedEnv } = await withEffectiveRefundPolicyEnv(rawEnv);
+  const env = resolvedEnv || rawEnv;
   const isProduction = isRazorpayProductionRequest(env, request);
   const keyId = envValue(env, 'RAZORPAY_KEY_ID');
   const keySecret = envValue(env, 'RAZORPAY_KEY_SECRET');

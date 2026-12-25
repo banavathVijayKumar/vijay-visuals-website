@@ -86,22 +86,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   // Customer creates a Razorpay order for a SaaS module (manual recharge/renew/upgrade). No auto-charge.
   const { env, request } = context;
   if (!isRazorpayRequest(env, request)) return errorJson('Razorpay is unavailable on this host.', 410);
-  const status = getRazorpayPreviewStatus(env);
+  const dbRefundApproved = await resolveRefundPolicyApproval(env);
+  const effectiveEnv = dbRefundApproved
+    ? ({ ...env, PAYMENT_REFUND_POLICY_APPROVED: 'true' } as typeof env)
+    : env;
+  const status = getRazorpayPreviewStatus(effectiveEnv);
   const isPreviewRequest = isRazorpayPreviewRequest(env, request);
   const isProductionRequest = isRazorpayProductionRequest(env, request);
   if (!isPreviewRequest && status.mode === 'test') return json({ status: 'test_key_blocked', mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
   if (status.mode === 'live' && !isProductionRequest) return json({ status: 'live_host_blocked', mode: 'live_blocked', message: 'Razorpay Live Mode is authorized only on the Production host.' }, 410);
-  const dbRefundApproved = await resolveRefundPolicyApproval(env);
-  const readiness = getPaymentReadiness(env);
-  const readinessWithDb = { ...readiness, refundPolicyApproved: dbRefundApproved, readyForLivePayments: dbRefundApproved && readiness.merchantApprovalVerified && readiness.livePaymentAuthorizationVerified };
+  const readiness = getPaymentReadiness(effectiveEnv);
+  const readinessWithDb = {
+    ...readiness,
+    refundPolicyApproved: dbRefundApproved,
+    readyForLivePayments:
+      readiness.readyForLivePayments ||
+      (dbRefundApproved && readiness.merchantApprovalVerified && readiness.livePaymentAuthorizationVerified && status.mode === 'live'),
+  };
   if (status.mode === 'test') {
-    if (!getPaymentReadiness(env).readyForTestPayments) return json({ status: 'checkout_blocked_test_mode', error: 'Razorpay Test Mode is not configured. Test keys (rzp_test_) are required.' }, 403);
+    if (!readiness.readyForTestPayments) return json({ status: 'checkout_blocked_test_mode', error: 'Razorpay Test Mode is not configured. Test keys (rzp_test_) are required.' }, 403);
   }
   if (status.mode === 'live') {
     if (!readinessWithDb.readyForLivePayments) return json({ status: 'checkout_blocked_refund_policy', error: PACKAGE_CHECKOUT_BLOCKED_NOTICE }, 403);
   }
   if (!status.configured || (status.mode !== 'test' && status.mode !== 'live')) return json({ status: 'setup_required', mode: status.mode, message: status.message }, status.mode === 'live_locked' ? 403 : 503);
-  const checkoutKeyId = getRazorpayCheckoutKeyId(env);
+  const checkoutKeyId = getRazorpayCheckoutKeyId(effectiveEnv);
   const expectedKeyPrefix = status.mode === 'live' ? 'rzp_live_' : 'rzp_test_';
   if (!checkoutKeyId || !checkoutKeyId.startsWith(expectedKeyPrefix)) return errorJson('Razorpay checkout key is unavailable.', 503);
 
@@ -137,7 +146,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   const notes = { gateway: `razorpay_${status.mode}`, purpose: 'saas_module', module_code: moduleCode, plan_code: planCode, user_id: auth.user.id, tenant_id: String(tenantId), billing_cycle: billingCycle, action };
 
   try {
-    const order = await createRazorpayOrder(env, { amountInr: totalAmountInr, currency: 'INR', receipt, notes });
+    const order = await createRazorpayOrder(effectiveEnv, { amountInr: totalAmountInr, currency: 'INR', receipt, notes });
     if (!order.id) return errorJson('Razorpay did not return an order id.', 502);
     await env.DB.prepare(
       `INSERT INTO platform_payments (

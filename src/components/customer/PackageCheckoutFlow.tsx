@@ -30,6 +30,7 @@ export function PackageCheckoutFlow({
   onClose,
 }: PackageCheckoutFlowProps) {
   const [showCongrats, setShowCongrats] = useState(false);
+  const [verifiedCallback, setVerifiedCallback] = useState<{ orderId: string; paymentId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const isLiveMode = isProductionCheckoutHost();
 
@@ -37,14 +38,15 @@ export function PackageCheckoutFlow({
     async (result: RazorpayVerifyResult, order: RazorpayServerOrder) => {
       setBusy(true);
       try {
-        // Notify parent that purchase is complete so entitlements can be activated
-        onPurchaseComplete(packageCode);
-        setShowCongrats(true);
+        setVerifiedCallback({
+          orderId: result?.razorpayOrderId || String(order?.order?.id || ''),
+          paymentId: result?.razorpayPaymentId || '',
+        });
       } finally {
         setBusy(false);
       }
     },
-    [packageCode, onPurchaseComplete]
+    []
   );
 
   if (showCongrats) {
@@ -144,10 +146,35 @@ export function PackageCheckoutFlow({
             />
           </div>
 
+          {verifiedCallback && (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 text-xs text-[#D8C7A5] space-y-2"
+            >
+              <p className="font-semibold text-amber-300">
+                Payment Signature Verified — Awaiting Webhook Settlement
+              </p>
+              <p>
+                Order {verifiedCallback.orderId} is verified. Entitlement and invoice activation complete
+                automatically once Razorpay&apos;s signed server webhook settles. Do not pay again.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  onPurchaseComplete(packageCode);
+                  onClose?.();
+                }}
+                className="inline-flex items-center justify-center rounded-md border border-[#D4AF37]/60 px-3 py-1.5 text-[11px] font-semibold text-[#ECC86A] hover:bg-[#D4AF37]/10"
+              >
+                Close &amp; Check Dashboard
+              </button>
+            </div>
+          )}
+
           {busy && (
             <div className="flex items-center gap-2 text-xs text-[#DFBA5A]">
               <div className="h-3 w-3 rounded-full border-2 border-[#DFBA5A] border-t-transparent rounded-full animate-spin" />
-              <span>Activating your package…</span>
+              <span>Checking payment status…</span>
             </div>
           )}
         </div>

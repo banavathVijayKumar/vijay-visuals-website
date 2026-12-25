@@ -21,12 +21,15 @@ import {
   isRazorpayRequest,
   RAZORPAY_PREVIEW_BRANCH,
   RAZORPAY_PREVIEW_HOST,
+  RAZORPAY_PRODUCTION_BRANCH,
+  resolveRazorpayRuntimeStatus,
   verifyRazorpayAuth,
 } from '../functions/api/razorpay/_shared';
-import { getPaymentReadiness } from '../functions/api/payments/_readiness';
+import { getPaymentReadiness, resolvePaymentReadiness } from '../functions/api/payments/_readiness';
 import { onRequestGet as getPaymentsReadiness } from '../functions/api/payments/readiness';
 import { getEdgeRazorpayStatus } from '../functions/api/payments/_razorpay';
 import { onRequestGet as paymentsConfig } from '../functions/api/payments/config';
+import { onRequestGet as razorpayConfig } from '../functions/api/razorpay/config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -386,6 +389,83 @@ async function main(): Promise<void> {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  check('Actual Production branch classifies hash pages.dev URLs as Production and rejects preview branches', () => {
+    const prodHashUrl = 'https://6a7484ec.vijay-visuals-site.pages.dev';
+    const releaseProdEnv = env({ CF_PAGES_BRANCH: RAZORPAY_PRODUCTION_BRANCH });
+    assert.equal(isRazorpayProductionRequest(releaseProdEnv, request(prodHashUrl)), true);
+
+    const previewUnifiedEnv = env({ CF_PAGES_BRANCH: 'preview-unified-completion' });
+    assert.equal(isRazorpayProductionRequest(previewUnifiedEnv, request(PRODUCTION_URL)), false);
+  });
+
+  await checkAsync('D1 refund_policy_approvals row synchronizes readiness and runtime Live status without env duplication', async () => {
+    const d1ApprovedDb = {
+      prepare(sql: string) {
+        return {
+          first: async () =>
+            sql.toLowerCase().includes('from refund_policy_approvals')
+              ? { id: 'rpa_active_1' }
+              : null,
+        };
+      },
+    };
+    const syncedEnv = env({
+      DB: d1ApprovedDb,
+      RAZORPAY_KEY_ID: LIVE_KEY,
+      CF_PAGES_BRANCH: RAZORPAY_PRODUCTION_BRANCH,
+      RAZORPAY_TEST_MODE_VERIFIED: 'true',
+      RAZORPAY_LIVE_PAYMENT_AUTHORIZED: 'true',
+      // Intentionally omit PAYMENT_REFUND_POLICY_APPROVED env var; D1 holds approval.
+    });
+
+    const readiness = await resolvePaymentReadiness(syncedEnv);
+    assert.equal(readiness.refundPolicyApproved, true);
+    assert.equal(readiness.readyForLivePayments, true);
+
+    const runtimeStatus = await resolveRazorpayRuntimeStatus(syncedEnv);
+    assert.equal(runtimeStatus.mode, 'live');
+    assert.equal(runtimeStatus.configured, true);
+
+    const readinessRes = await getPaymentsReadiness({
+      request: new Request(`${PRODUCTION_URL}/api/payments/readiness`),
+      env: syncedEnv,
+    } as any);
+    const readinessBody = (await readinessRes.json()) as any;
+    assert.equal(readinessRes.status, 200);
+    assert.equal(readinessBody.refundPolicyApproved, true);
+    assert.equal(readinessBody.liveReady, true);
+    assert.equal(readinessBody.readyForLivePayments, true);
+
+    const configRes = await razorpayConfig({
+      request: new Request(`${PRODUCTION_URL}/api/razorpay/config`),
+      env: syncedEnv,
+    } as any);
+    const configBody = (await configRes.json()) as any;
+    assert.equal(configRes.status, 200);
+    assert.equal(configBody.mode, 'live');
+    assert.equal(configBody.available, true);
+
+    // Without RAZORPAY_TEST_MODE_VERIFIED + RAZORPAY_LIVE_PAYMENT_AUTHORIZED, D1 approval alone still locks Live.
+    const partialSyncedEnv = env({
+      DB: d1ApprovedDb,
+      RAZORPAY_KEY_ID: LIVE_KEY,
+      CF_PAGES_BRANCH: RAZORPAY_PRODUCTION_BRANCH,
+    });
+    const partialRuntime = await resolveRazorpayRuntimeStatus(partialSyncedEnv);
+    assert.equal(partialRuntime.mode, 'live_locked');
+    assert.equal(partialRuntime.configured, false);
+  });
+
+  check('Frontend customer checkout uses host-aware config and explicit Live consent', () => {
+    const templateSales = fs.readFileSync(path.join(root, 'src/components/TemplateSalesPage.tsx'), 'utf8');
+    assert.ok(templateSales.includes('fetchRazorpayCheckoutConfig()'));
+    assert.ok(!templateSales.includes('fetchRazorpayPreviewConfig()'));
+
+    const checkoutWidget = fs.readFileSync(path.join(root, 'src/components/RazorpayTestCheckout.tsx'), 'utf8');
+    assert.ok(checkoutWidget.includes('razorpay-live-terms-checkbox'));
+    assert.ok(checkoutWidget.includes('isLiveMode && !termsAccepted'));
   });
 
   console.log('--------------------------------------------------------------------');

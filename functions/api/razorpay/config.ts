@@ -6,10 +6,10 @@
 import type { PagesContext } from '../_shared';
 import { json } from '../_shared';
 import {
-  getRazorpayPreviewStatus,
   isRazorpayProductionRequest,
   isRazorpayRequest,
   isRazorpayPreviewRequest,
+  resolveRazorpayRuntimeStatus,
 } from './_shared';
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -18,7 +18,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     return json({ gateway: 'Razorpay', available: false, message: 'Razorpay is unavailable on this host.' }, 410);
   }
 
-  const status = getRazorpayPreviewStatus(context.env);
+  const status = await resolveRazorpayRuntimeStatus(context.env);
   if (!isRazorpayPreviewRequest(context.env, context.request) && status.mode === 'test') {
     return json({ gateway: 'Razorpay', available: false, mode: 'test_blocked', message: 'Test keys are blocked in Production.' }, 410);
   }

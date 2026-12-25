@@ -97,3 +97,32 @@ export async function resolveRefundPolicyApproval(
   }
   return readBooleanFlag(env, 'PAYMENT_REFUND_POLICY_APPROVED');
 }
+
+/**
+ * Normalizes `env` so an active D1 `refund_policy_approvals` row is honored
+ * uniformly by every Razorpay helper (even synchronous status checks) without
+ * requiring a duplicate environment secret. Never bypasses any other gate.
+ */
+export async function withEffectiveRefundPolicyEnv(
+  env: CloudflareEnv | undefined
+): Promise<{ env: CloudflareEnv | undefined; refundPolicyApproved: boolean }> {
+  const refundPolicyApproved = await resolveRefundPolicyApproval(env);
+  if (!env || !refundPolicyApproved || readBooleanFlag(env, 'PAYMENT_REFUND_POLICY_APPROVED')) {
+    return { env, refundPolicyApproved };
+  }
+  return {
+    env: { ...env, PAYMENT_REFUND_POLICY_APPROVED: 'true' } as CloudflareEnv,
+    refundPolicyApproved: true,
+  };
+}
+
+/**
+ * Authoritative async readiness resolver combining D1 refund-policy approval
+ * with server-side Razorpay verification & authorization flags.
+ */
+export async function resolvePaymentReadiness(
+  env: CloudflareEnv | undefined
+): Promise<PaymentReadinessStatus> {
+  const { env: effectiveEnv } = await withEffectiveRefundPolicyEnv(env);
+  return getPaymentReadiness(effectiveEnv);
+}
