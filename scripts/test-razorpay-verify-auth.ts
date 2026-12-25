@@ -115,27 +115,27 @@ it('verify-auth.ts calls requireOwner before proceeding', () => {
     'verify-auth.ts documents Owner-only requirement'
   );
   assert(
-    endpointSrc.includes('import { verifyRazorpayPreviewAuth } from'),
+    endpointSrc.includes("import { verifyRazorpayAuth } from './_shared';"),
     'verify-auth.ts delegates Razorpay verification to _shared'
   );
   assert(
-    endpointSrc.includes('const verification = await verifyRazorpayPreviewAuth(context.env);'),
-    'verify-auth.ts calls verifyRazorpayPreviewAuth'
+    endpointSrc.includes('const verification = await verifyRazorpayAuth(context.env, context.request);'),
+    'verify-auth.ts calls verifyRazorpayAuth'
   );
 });
 
   // ---------------------------------------------------------------
-  // 5. verify-auth.ts is Preview-only, blocked on Production
+  // 5. verify-auth.ts enforces strict host/mode isolation via _shared
   // ---------------------------------------------------------------
-  it('verify-auth.ts blocks Production requests', () => {
+  it('verify-auth.ts blocks mismatched host requests via verifyRazorpayAuth', () => {
     const endpointSrc = fs.readFileSync(
       path.join(root, 'functions/api/razorpay/verify-auth.ts'),
       'utf8'
     );
 
     assert(
-      endpointSrc.includes('verifyRazorpayPreviewAuth(context.env)'),
-      'verify-auth.ts delegates Production/Preview checks to _shared'
+      endpointSrc.includes('verifyRazorpayAuth(context.env, context.request)'),
+      'verify-auth.ts delegates Production/Preview host checks to _shared'
     );
     assert(
       endpointSrc.includes('Enforces strict Preview (rzp_test_) vs Production (rzp_live_) isolation.'),
