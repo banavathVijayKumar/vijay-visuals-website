@@ -177,6 +177,9 @@ describe('Template Marketplace & Sales Readiness', () => {
     expect(salesSrc).toContain('isFreeCatalogTemplate');
     expect(salesSrc).toContain('Use Free Template in Builder');
     expect(salesSrc).toContain('Platform Owner Full Unlock:');
+    expect(salesSrc).toContain('freeAssignment');
+    expect(salesSrc).toContain('flex-wrap sm:flex-nowrap');
+    expect(salesSrc).not.toContain('Package not configured.');
 
     expect(customerModulesSrc).toContain('getTemplateEffectivePackage(item.id)');
     // Role escalation via Supabase profile string is explicitly blocked server-side.

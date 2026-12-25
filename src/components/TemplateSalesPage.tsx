@@ -40,9 +40,11 @@ import {
 import {
   TEMPLATE_PACKAGE_ASSIGNMENTS,
   getTemplatePackage,
+  getFreeTemplatePackage,
   APPROVED_PACKAGE_CODES,
   CINEBHARAT_STANDALONE_PRICE,
   type ApprovedPackageCode,
+  type FreeTemplateAssignment,
 } from '../lib/templatePackageMapping';
 import { planCodeForTemplate, CINEBHARAT_PLAN_CODE } from '@/functions/api/_planTiers';
 import { apiFetch } from '../lib/api';
@@ -121,6 +123,10 @@ export function TemplateSalesPage({
   const assignment = useMemo(
     () => getTemplatePackage(templateId),
     [templateId]
+  );
+  const freeAssignment = useMemo(
+    () => (assignment ? undefined : getFreeTemplatePackage(templateId)),
+    [assignment, templateId]
   );
   const packageInfo = assignment
     ? APPROVED_PACKAGE_CODES[assignment.packageCode]
@@ -405,17 +411,17 @@ export function TemplateSalesPage({
     <div className="min-h-screen bg-[#060609] text-[#E8E8ED] flex flex-col">
       {/* Header */}
       <header className="border-b border-[#14141e] bg-[#060609]/80 backdrop-blur sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 min-h-16 py-2 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-2 text-[#B8B8C8] hover:text-white transition-colors"
+            className="flex shrink-0 whitespace-nowrap items-center gap-1.5 text-[#B8B8C8] hover:text-white transition-colors"
           >
-            <ArrowRight className="w-4 h-4 rotate-180" />
-            <span className="text-sm font-medium">{translate(lang, 'Back to Templates', 'టెంప్లేట్లకు వెనుక')}</span>
+            <ArrowRight className="w-4 h-4 rotate-180 shrink-0" />
+            <span className="text-xs sm:text-sm font-medium">{translate(lang, 'Back to Templates', 'టెంప్లేట్లకు వెనుక')}</span>
           </button>
-          <h1 className="text-xl sm:text-2xl font-serif font-bold text-white">{template.name}</h1>
-          <div className="w-10" />
+          <h1 className="text-base sm:text-2xl font-serif font-bold text-white truncate text-right sm:text-center">{template.name}</h1>
+          <div className="hidden sm:block w-10 shrink-0" />
         </div>
       </header>
 
@@ -447,8 +453,8 @@ export function TemplateSalesPage({
                 </span>
               )}
             </div>
-            <div className="absolute inset-0 flex items-end justify-between gap-3 p-4">
-              <div className="flex items-end gap-2">
+            <div className="absolute inset-x-0 bottom-0 flex flex-wrap sm:flex-nowrap items-end justify-between gap-2.5 p-3 sm:p-4 bg-gradient-to-t from-[#060609]/90 via-[#060609]/55 to-transparent">
+              <div className="flex min-w-0 flex-1 basis-56 items-end gap-2">
                 <img
                   src={visual?.logo || `/templates/${template.id}/logo.svg`}
                   alt={visual?.businessName || template.name}
@@ -456,18 +462,18 @@ export function TemplateSalesPage({
                   height={48}
                   loading="lazy"
                   decoding="async"
-                  className="h-11 w-11 shrink-0 rounded-lg border border-white/25 bg-black/50 object-cover"
+                  className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-lg border border-white/25 bg-black/50 object-cover"
                 />
-                <div className="min-w-0 mb-1">
+                <div className="min-w-0 mb-0.5">
                   <div className="truncate text-sm font-semibold text-white">
                     {visual?.businessName || template.name}
                   </div>
-                  <p className="mt-0.5 text-[10px] leading-relaxed text-[#D8D8E6]">
+                  <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-[#D8D8E6]">
                     {visual?.subheadline || template.description}
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/85 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-[#08080A]/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-[#F0F0F8]">
                 Sample business · demo only
               </span>
             </div>
@@ -762,7 +768,7 @@ export function TemplateSalesPage({
                 </h3>
               </div>
               <div className="space-y-3 text-sm text-[#B8B8C8]">
-                {getCommerceCapabilities(assignment).map((cap, i) => (
+                {getCommerceCapabilities(assignment || freeAssignment).map((cap, i) => (
                   <div key={i} className="flex items-start gap-2">
                     <span className="w-3 h-3 shrink-0 mt-0.5 text-[#10B981]">✓</span>
                     <span>{cap}</span>
@@ -780,7 +786,7 @@ export function TemplateSalesPage({
                 </h3>
               </div>
               <div className="space-y-3 text-sm text-[#B8B8C8]">
-                {getContactCapabilities(assignment).map((cap, i) => (
+                {getContactCapabilities(assignment || freeAssignment).map((cap, i) => (
                   <div key={i} className="flex items-start gap-2">
                     <span className="w-3 h-3 shrink-0 mt-0.5 text-[#10B981]">✓</span>
                     <span>{cap}</span>
@@ -816,7 +822,7 @@ export function TemplateSalesPage({
                 </h3>
               </div>
               <ul className="space-y-3 text-sm text-[#B8B8C8] leading-relaxed">
-                {getUpgradeRequirements(assignment).map((item, i) => (
+                {getUpgradeRequirements(assignment, freeAssignment).map((item, i) => (
                   <li key={i} className="flex items-start gap-3">
                     <span className="w-3.5 h-3.5 text-[#8E8EA2] shrink-0 mt-0.5">→</span>
                     <span>{item}</span>
@@ -903,10 +909,10 @@ export function TemplateSalesPage({
                 )}
               </p>
               <p className="text-[10px] text-[#8E8EA2] leading-relaxed">
-                {assignment?.rationaleEn || ''}
+                {assignment?.rationaleEn || freeAssignment?.rationaleEn || ''}
               </p>
               <p className="text-[10px] text-[#8E8EA2] leading-relaxed mt-1">
-                {assignment?.rationaleTe || ''}
+                {assignment?.rationaleTe || freeAssignment?.rationaleTe || ''}
               </p>
 
               {/* Inclusions */}
@@ -915,7 +921,7 @@ export function TemplateSalesPage({
                   {translate(lang, 'Included', 'చేర్చబడింది')}
                 </p>
                 <ul className="space-y-1 text-xs text-[#C5C5D6]">
-                  {getPackageInclusions(assignment?.packageCode).map((item, i) => (
+                  {getPackageInclusions(assignment?.packageCode, freeAssignment).map((item, i) => (
                     <li key={i} className="flex items-start gap-1">
                       <Check className="w-3 h-3 text-[#10B981] shrink-0 mt-0.5" />
                       <span>{item}</span>
@@ -1433,7 +1439,22 @@ function getFutureExpansion(template: BusinessTemplate): string[] {
   ];
 }
 
-function getUpgradeRequirements(assignment: any): string[] {
+function getUpgradeRequirements(
+  assignment: any,
+  freeAssignment?: FreeTemplateAssignment
+): string[] {
+  if (!assignment && freeAssignment) {
+    const target = APPROVED_PACKAGE_CODES[freeAssignment.recommendedUpgradeCode];
+    const reqs = [
+      `Upgrade to ${target.name} (₹${target.price.toLocaleString('en-IN')}) when you need custom domain support, more pages, or extended onboarding.`,
+    ];
+    if (freeAssignment.recommendedUpgradeCode !== 'ecommerce-website') {
+      reqs.push(
+        `Upgrade to ${APPROVED_PACKAGE_CODES['ecommerce-website'].name} (₹${APPROVED_PACKAGE_CODES['ecommerce-website'].price.toLocaleString('en-IN')}) for online shopping cart, checkout, and inventory management.`
+      );
+    }
+    return reqs;
+  }
   const reqs: string[] = [];
   if (assignment?.packageCode === 'starter-website') {
     reqs.push('Upgrade to Gold for WhatsApp enquiry, enhanced catalogue and advanced branding');
@@ -1446,8 +1467,19 @@ function getUpgradeRequirements(assignment: any): string[] {
   return reqs;
 }
 
-function getPackageInclusions(packageCode: ApprovedPackageCode | undefined): string[] {
-  if (!packageCode) return ['Package not configured.'];
+function getPackageInclusions(
+  packageCode: ApprovedPackageCode | undefined,
+  freeAssignment?: FreeTemplateAssignment
+): string[] {
+  if (!packageCode && freeAssignment) {
+    return [
+      'Free Start design template included at ₹0 with selected Starter/Gold/Premium website package or complimentary grant',
+      'Business name, logo, brand colours and contact/WhatsApp setup in Website Builder',
+      'Responsive desktop and mobile layout preview',
+      'Service or product catalogue editor (enquiry-based)',
+    ];
+  }
+  if (!packageCode) return ['Select an approved package to review full inclusions.'];
   const base = [
     'One eligible demo template included at no extra template price',
     'Business name, logo, colours and details setup',
